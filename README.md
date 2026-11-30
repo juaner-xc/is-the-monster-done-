@@ -1,3 +1,16 @@
+## 2026-11-30 · 声音、料理食谱与扭蛋解锁汇总
+
+把本轮散在脚本和资源目录里的几套系统汇总到 README，方便后续继续接内容。
+
+- **声音**：`assets/Audio/` 里已备齐 UI、战斗、环境与音乐素材。通用入口 `scripts/ui_sfx.gd` 统一播放翻页、打字、挥锅、敌人受击、开门、升级、拾取、滚动、开关、锅具悬停和脚步等一次性音效（带音量与随机音高）；`scripts/combat_sfx.gd` 在命中点播放火/冰 3D 音效并设最小间隔，避免群攻叠成轰鸣；`scripts/lake_ambience.gd` 让湖水声按玩家与湖心距离淡入淡出，入水再增益；`town_piano.gd` / `furnace_rage_form.gd` / `scenes/npcs/winds_of_the_coast.tscn` 分别用到钢琴采样、烤炉台词与乐曲素材。目录里的 `music_loop.mp3`、`bard_dance.ogg`、`town_piano_g4.wav`、`furnace_please_stay.wav` 等保留为后续场景配乐与台词素材。
+- **料理食谱**：`scripts/recipe_system.gd` 的 `RECIPE_DETAILS` 现在是 6 条——爆炒火圈（辣椒 + 热油）、冰沙弹（魔法水果 + 冰块）、奶油菌卫（蘑菇 + 奶油）、酥皮护盾（面粉 + 奶油）、黑暗料理（黑盐 + 任意其他食材）、烤红薯（红薯 + 焦糖）。`scripts/travel_kitchen.gd::recipes()` 把战斗配方、`FoodData.RECIPES` 和焦糊配方合到同一张试做表；`recipe_book.gd` / `recipe_cook_ui.gd` / `recipe_arrival.gd` 共用这套说明，图鉴、本局配方窗口和厨房试做看到的材料与效果一致。背包任务物品显示也补上了扭蛋币与四种解锁道具。
+- **扭蛋奖励**：敌人击败有 50% 概率掉 `gacha_coin`，按 F 拾取并存档；扭蛋机每次消耗 1 枚，转动后按权重发放——驯鹿缰绳 / 热气球燃油 / 摩天轮门票 / 滑雪护具各 10%，其余 60% 为居民手册纸条。图标放在 `assets/ui/gacha/`，奖励进入背包后解锁对应载具：缰绳 → 雪橇、燃油 → 热气球、门票 → 摩天轮、护具 → 初始木屋旁的滑板；未拥有时对应交互会提示需要道具。
+- **传送阵**（与扭蛋奖励同批补进开场）：木屋西侧墙前开局就有蓝色传送阵，不用按 F；走进触发盒即弹「圣诞小镇 / 冰堡 / 山洞（第二章）/ 取消」，出生点不会误触。实现见 `scripts/wall_portal.gd`、`scripts/portal_fx.gd`、`scenes/portal_fx.tscn` 与 `shaders/portal_*.gdshader`。
+
+验证：音频文件已随工程导入（含 `.import`）；本轮扭蛋奖励抽样 1000 次分布为护具 118 / 燃油 101 / 门票 106 / 缰绳 82 / 纸条 593；传送阵无头检查为 `SPAWN portal_visible=true`、`SPAWN menu_open=false`、`WALK menu_open=true`；相关脚本 lint 0 错误、主场景冒烟无报错。
+
+---
+
 ## 2026-11-23 · 生活区排队区与公用道具
 
 按清单第 4 步，把「几个人站在空地上」改成「一处在发饭的现场」：

@@ -139,7 +139,6 @@ func _render_screen(target: String) -> void:
 	room_stage.add_child(room_status)
 	chapter_info = room_status
 	_fit_room()
-	_bind_click_sounds()
 
 func _fit_room() -> void:
 	if not is_instance_valid(room_stage): return
@@ -589,7 +588,6 @@ func _close_modal() -> void:
 func _modal_button(col: VBoxContainer, caption: String, action: Callable) -> Button:
 	var b := Book.button(caption,false)
 	b.add_theme_font_size_override("font_size",19)
-	b.pressed.connect(_play_click_sound)
 	b.pressed.connect(action)
 	col.add_child(b)
 	return b

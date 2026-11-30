@@ -59,7 +59,6 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				recipe_book.open_book()
 		elif event.unicode > 0 and (screen_name == "identity" or screen_name == "rename"):
-			# 输入名字时播放键盘音：只监听可打印字符，不挂 LineEdit 信号，避免干扰输入。
 			if typing_player != null and not typing_player.playing:
 				typing_player.play()
 
@@ -323,7 +322,7 @@ func _build_reveal(column: VBoxContainer) -> void:
 	var box := _panel_column(left, 11)
 	box.add_child(_label("人物档案  /  PLAYER 01", 17, Color("8d6249")))
 	box.add_child(_paragraph("%s，欢迎来到异界。" % RunState.player_name, 32, INK, 42))
-	box.add_child(_paragraph("你操纵的，是误打误撞打开裂缝的见习厨师奶龙。手中的平底锅能击退怪物；手边的食材，还能组成从未有人写下的料理。", 19, INK, 110))
+	box.add_child(_paragraph("你操纵的，是误打误撞打开裂缝的见习厨师奶蛙。手中的平底锅能击退怪物；手边的食材，还能组成从未有人写下的料理。", 19, INK, 110))
 	box.add_child(_paragraph("黄金菜谱被暴食领主撕碎。第一张残页落在雪原。带着你选择的名字，去看看这道料理会走向哪里。", 17, Color("5c514b"), 100))
 	_spacer(box, 8)
 	var embark := _button("前往第一章 · 雪原边境", COPPER)

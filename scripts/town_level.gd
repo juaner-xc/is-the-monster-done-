@@ -6,25 +6,18 @@ const HungerSet := preload("res://scripts/town_hunger_set.gd")
 const PERFORMANCE_STAGE := preload("res://scripts/town_performance_stage.gd")
 const PERFORMANCE_STAGE_POSITION := Vector3(19.8, 0.0, 11.15)
 
-# 小镇里所有带原生门的房屋（贴图 033~043，逐个四面实拍确认门所在面）。
-# town_house_door.gd 会把 GLB 自己的门面片裁成可旋转门板、挖出真门洞，
-# 不新建门、不替换贴图；side 是门所在的 AABB 面，offset 是沿墙面的横向偏移。
-# 其余房屋/树木仍走 trimesh 碰撞，外观完全不改。
-const OPENABLE_HOUSES := [
-	{"name": &"a01b35b0-7419-4f35-9272-1621a741fc6c", "side": "N", "offset": 0.0},   # 033
-	{"name": &"893f3ead-7640-4bfa-be81-ffdd4dcbfc89", "side": "S", "offset": 2.5},   # 034 原贴图门在门廊下面，offset 对准原门（默认位置挖洞会落在空墙中间）
-	{"name": &"bbea186d-092c-4708-9d10-2afcc9f1a6c5", "side": "E", "offset": -2.2},  # 035 门在东侧墙，offset 对准原贴图门
-	{"name": &"5f254460-3373-4388-83f3-e235a66bd0ab", "side": "S", "offset": 0.0,
-			"w": 1.7, "h": 2.4},  # 037 白色石拱框是独立几何，门扇只取中间木门
-	{"name": &"6fa79905-a412-49f5-ad98-19f2fb47c391", "side": "S", "offset": 0.0},   # 038 石拱门是独立凸出几何，门放在其右侧墙面才不会被挡住
-	{"name": &"b54bb732-a6ee-4b83-beee-140b84ab108d", "side": "E", "offset": 0.0},   # 039
-	# 040 / 042 的墙面三角形 UV 仿射会选到旁边红白柱 / 雪堆上，
-	# 给整张图集的无效范围让门回退到整洁木门，避免把装饰当门板贴出来。
-	{"name": &"e784b820-72c0-4746-91da-0347ed013d86", "side": "E", "offset": 0.0},  # 040
-	{"name": &"1239c116-510e-4786-860a-218fbaff3126", "side": "S", "offset": 0.0,
-			"w": 1.8, "h": 2.6},  # 041 图集底部那扇橙框木门
-	{"name": &"fa7d7f51-4b07-4f71-8ead-8691117eb0ca", "side": "S", "offset": 0.0},  # 042
-	{"name": &"07e5c264-6f59-4779-9269-387c0eae8367", "side": "E", "offset": 0.0},   # 043
+# 原生门的准确位置、宽高和贴图坐标由 town_house_door.gd 记录。
+const OPENABLE_HOUSES: Array[StringName] = [
+	&"a01b35b0-7419-4f35-9272-1621a741fc6c",
+	&"893f3ead-7640-4bfa-be81-ffdd4dcbfc89",
+	&"bbea186d-092c-4708-9d10-2afcc9f1a6c5",
+	&"5f254460-3373-4388-83f3-e235a66bd0ab",
+	&"6fa79905-a412-49f5-ad98-19f2fb47c391",
+	&"b54bb732-a6ee-4b83-beee-140b84ab108d",
+	&"e784b820-72c0-4746-91da-0347ed013d86",
+	&"1239c116-510e-4786-860a-218fbaff3126",
+	&"fa7d7f51-4b07-4f71-8ead-8691117eb0ca",
+	&"07e5c264-6f59-4779-9269-387c0eae8367",
 ]
 
 # 尺寸基准：所有房子的门都要明显高过角色头顶。
@@ -45,6 +38,11 @@ const RESIDENTS := [
 		"path": "res://assets/town_residents/cocoa_mug.glb",
 		"height": 1.62, "sway": 0.016,
 		"pos": Vector3(4.78, 0.0, -2.15), "yaw": 0.32,
+		"encore": [
+			"你弹到最后那个音时，连守夜的人都把灯放下了。",
+			"热锅边还剩一点雪绒奶油。拿去和摊贩的冬藏蜜糖一起煮，锅离了火也会暖一会儿。",
+		],
+		"gift": "snow_cream",
 		"lines": [
 			"……要一杯吗？今天的雪比糖霜还细。",
 			"锅里煮的不是可可。你别往下看。",
@@ -56,6 +54,10 @@ const RESIDENTS := [
 		"path": "res://scenes/npcs/residents/gingerbread_watch.tscn",
 		"height": 1.83, "sway": 0.010,
 		"pos": Vector3(4.55, 0.0, 3.60), "yaw": 0.44,
+		"encore": [
+			"刚才那四个音，像旧货运站的收工铃。第一年过冬，我们拿废车木板搭了舞台，还特意留了一块给夜里回来的搬运工坐。",
+			"要找旧货运站，从篝火广场往西走。站台边的道岔能把车引到空卸货台。",
+		],
 		"lines": [
 			"夜里别往巷子深处走。灯照不到的地方，路会自己换方向。",
 			"这条胳膊？烤的时候没守住。",
@@ -67,6 +69,11 @@ const RESIDENTS := [
 		"path": "res://scenes/npcs/residents/cinnamon_vendor.tscn",
 		"height": 1.69, "sway": 0.014,
 		"pos": Vector3(-4.40, 0.0, 2.75), "yaw": -0.38,
+		"encore": [
+			"本来想把蜜糖留给今年最后一盘肉桂卷。听完你那首曲子，倒想喝点热的了。",
+			"这是冬藏蜜糖。去找热可可太太，再到公共灶台把两样放在一起，就能煮一碗雪夜蜜乳。灶台的料理手艺，跟着旧食谱或去山口都能学。",
+		],
+		"gift": "winter_honey",
 		"lines": [
 			"最后一个肉桂卷了。真的，最后一个。",
 			"面团发得太快，昨天它自己爬出了烤盘。",
@@ -78,6 +85,9 @@ const RESIDENTS := [
 		"path": "res://scenes/npcs/residents/candy_cane_watch.tscn",
 		"height": 2.02, "sway": 0.022,
 		"pos": Vector3(-6.90, 0.0, -2.70), "yaw": -0.48,
+		"encore": [
+			"灯串一挂，送信的人就能从雪里认出广场。邮差说，在风雪里走久了，最想看的就是有人忘了熄的灯。",
+		],
 		"lines": [
 			"糖做的骨头，敲一下会响。要听吗？",
 			"雪停在半空的时候，别出声。",
@@ -226,6 +236,13 @@ func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector
 	_straighten_snowmen(model)
 	if HIDE_FLOATING_DECORATIONS:
 		_hide_floating_decorations(model)
+	# Only the old circus-tent group: remove before generating collision meshes.
+	var circus_tents := _find_mesh(model, &"35a0b803-1c30-4717-9fa1-81f8c1faed0a")
+	if circus_tents != null:
+		circus_tents.free()
+	# Clear the approach from the band to the shop. Shift the original meshes
+	# before collision creation so visual objects and collision stay aligned.
+	_relocate_curio_foreground(model)
 	_add_building_collisions(model)
 	_setup_openable_houses(model)
 	# 卖火柴的小姑娘：站在广场红色圣诞老人装饰那一排旁边（local 约 (12,3,5)），
@@ -239,6 +256,12 @@ func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector
 	stage.name = "ChristmasPerformanceStage"
 	stage.position = PERFORMANCE_STAGE_POSITION
 	add_child(stage)
+	var curio := preload("res://scripts/town_curio_shop.gd").new()
+	curio.name = "SnowNightCurioShop"
+	curio.position = Vector3(39.7, 0.0, 43.4)
+	var toward_stage := PERFORMANCE_STAGE_POSITION - curio.position
+	curio.rotation.y = atan2(toward_stage.x, toward_stage.z)
+	add_child(curio)
 	var plaza := Node3D.new()
 	plaza.name = "EntranceBonfireSquare"
 	plaza.transform = plaza_transform
@@ -248,10 +271,32 @@ func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector
 	hunger_set.gate_walk = plaza_walk
 	plaza.add_child(hunger_set)
 	_spawn_residents(plaza)
+	var shop := preload("res://scripts/town_leave_light_shop.gd").new()
+	shop.name = "LeaveLightShop"
+	add_child(shop)
+	shop.setup(self)
 
 	lights_errand = preload("res://scripts/snow_town_lights.gd").new()
 	lights_errand.name = "ChristmasLightsErrand"
 	plaza.add_child(lights_errand)
+
+
+func _relocate_curio_foreground(model: Node3D) -> void:
+	var shifts := {
+		# Large original snow tree, moved to the outer right fringe of the square.
+		&"e2c28713-79c1-4dde-9cf2-86e7d13fdc48": Vector3(21.0, 0.0, 3.0),
+		# Lamp and its adjacent bushes, moved together to the left edge.
+		&"b8a43f24-2708-40ba-a4a8-c7d3c2e81253": Vector3(-11.5, 0.0, 1.5),
+		&"d1257e3e-4c00-451a-9afa-044f25527cc0": Vector3(-11.5, 0.0, 1.5),
+		# Native oversized circus candy decorations no longer silhouette the roof.
+		&"6fe0269d-21f9-4133-886b-73615d5e3388": Vector3(-20.0, 0, 16.0),
+		&"c42c979b-3ebe-41bf-bdb0-d8ed585dc0db": Vector3(-20.0, 0, 16.0),
+		&"cca10b82-fa3b-4e1d-aa76-c91f474ea29c": Vector3(-20.0, 0, 16.0),
+	}
+	for id in shifts:
+		var prop := _find_mesh(model, id)
+		if prop != null:
+			prop.global_position += shifts[id]
 
 
 func _clear_dining_approach(model: Node3D, town_basis: Basis) -> void:
@@ -280,6 +325,8 @@ func _spawn_residents(plaza: Node3D) -> void:
 		npc.target_height = float(data["height"])
 		npc.sway = float(data["sway"])
 		npc.dialogue = data["lines"]
+		npc.encore_dialogue = data.get("encore", [])
+		npc.encore_ingredient = data.get("gift", "")
 		npc.ambient_dialogue = data.get("ambient", false)
 		npc.position = data["pos"]
 		npc.rotation.y = float(data["yaw"])
@@ -560,10 +607,7 @@ func _add_building_collisions(model: Node3D) -> void:
 
 
 func _is_openable(nm: StringName) -> bool:
-	for item in OPENABLE_HOUSES:
-		if item["name"] == nm:
-			return true
-	return false
+	return nm in OPENABLE_HOUSES
 
 
 func _is_decor_platform(nm: StringName) -> bool:
@@ -575,8 +619,7 @@ func _is_decor_platform(nm: StringName) -> bool:
 
 func _setup_openable_houses(model: Node3D) -> void:
 	var built := 0
-	for item in OPENABLE_HOUSES:
-		var nm: StringName = item["name"]
+	for nm in OPENABLE_HOUSES:
 		var house := model.find_child(String(nm), true, false) as MeshInstance3D
 		if house == null:
 			push_warning("可开门房屋网格未找到: " + String(nm))
@@ -585,9 +628,20 @@ func _setup_openable_houses(model: Node3D) -> void:
 		door.name = "OpenableHouse_" + String(nm).substr(0, 8)
 		door.top_level = true
 		add_child(door)
-		door.configure(house, String(item["side"]), float(item["offset"]),
-				float(item.get("w", 0.0)), float(item.get("h", 0.0)),
-				item.get("uv", []))
+		door.configure(house)
+		var border: MeshInstance3D
+		if String(nm).begins_with("5f254460"):
+			border = _find_mesh(model, &"18458457-7643-4dbd-93c1-3a534448e0da")
+		elif String(nm).begins_with("6fa79905"):
+			border = _find_mesh(model, &"b3e41df4-db9d-4e81-89d5-b8498c298056")
+		if border != null:
+			door.clear_approach(border)
+		if String(nm).begins_with("bbea186d"):
+			# The native snowman used to stand directly across this doorway.
+			var snowman := model.find_child("18c35239-829f-4107-b063-ed3e814cc0df", true, false) as Node3D
+			if snowman != null:
+				snowman.global_position += door.door_horiz() * 4.0 + door.door_outward() * 2.0
+
 		# 门洞按未旋转的世界坐标切割，建好后让门和碰撞跟随整座小镇。
 		var built_transform := door.global_transform
 		door.top_level = false

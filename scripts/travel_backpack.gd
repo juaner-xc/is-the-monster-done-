@@ -51,7 +51,7 @@ func setup(on_close: Callable, on_prep: Callable, on_station: Callable, on_quest
 	header.add_theme_constant_override("separation", 18)
 	content.add_child(header)
 	var title := Book.label("旅人背包", 36, Color("f1ddad"))
-	title.add_theme_font_override("font", preload("res://assets/ui/study/ye_font_liu_ye_ti.ttf"))
+	title.add_theme_font_override("font", preload("res://assets/ui/arcane_display_font.tres"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	_coins = Book.label("", 19, Book.GOLD)

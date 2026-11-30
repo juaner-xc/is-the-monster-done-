@@ -266,9 +266,6 @@ _surfaces = [{
 [sub_resource type="BoxMesh" id="BoxMesh_luhiv"]
 size = Vector3(1.05, 0.09, 0.3)
 
-[sub_resource type="SystemFont" id="SystemFont_fedb1"]
-font_names = PackedStringArray("KaiTi", "Microsoft YaHei", "SimHei", "Noto Sans CJK SC")
-
 [sub_resource type="BoxShape3D" id="BoxShape3D_h5k38"]
 size = Vector3(2.3, 1.5, 1.5)
 
@@ -610,7 +607,6 @@ text = "雪
 原
 边
 境"
-font = SubResource("SystemFont_fedb1")
 font_size = 150
 outline_size = 0
 line_spacing = -18.0

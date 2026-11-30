@@ -202,10 +202,7 @@ func _build_overlay() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "SimSun", "sans-serif"])
 	var theme := Theme.new()
-	theme.default_font = font
 	theme.default_font_size = 19
 	root.theme = theme
 	overlay.add_child(root)
@@ -232,9 +229,6 @@ func _build_overlay() -> void:
 	health_panel.add_child(col)
 	var title := Label.new()
 	title.text = "暴 食 烤 炉"
-	var name_font = SystemFont.new()
-	name_font.font_names = PackedStringArray(["STXingkai", "STKaiti", "KaiTi"])
-	title.add_theme_font_override("font", name_font)
 	title.add_theme_font_size_override("font_size", 24)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_color_override("font_color", Color("f8dfb5"))

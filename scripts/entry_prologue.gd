@@ -21,9 +21,6 @@ func _ready() -> void:
 		_return_home.call_deferred()
 		return
 	var ui_theme := Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC"])
-	ui_theme.default_font = font
 	theme = ui_theme
 	var dark := ColorRect.new()
 	dark.color = Color("101710")

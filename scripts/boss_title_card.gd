@@ -7,8 +7,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var latin := SystemFont.new()
 	latin.font_names = PackedStringArray(["Gabriola", "Palatino Linotype", "serif"])
-	var chinese := SystemFont.new()
-	chinese.font_names = PackedStringArray(["STXingkai", "华文行楷", "STKaiti", "KaiTi"])
+	var chinese := ThemeDB.fallback_font
 	var display_font: Font = latin
 	# Read the installed font in place; no system font file is copied into the game.
 	if FileAccess.file_exists("C:/Windows/Fonts/Gabriola.ttf"):
@@ -20,9 +19,7 @@ func _ready() -> void:
 	var text := "暴食烤炉"
 	for i in 4:
 		_label(text[i], Rect2(270+i*90, 71+(2 if i%2 else -2), 90, 90), chinese, 72, SILVER)
-	var small := SystemFont.new()
-	small.font_names = PackedStringArray(["Microsoft YaHei", "sans-serif"])
-	_label("雪原边境 · 被遗忘的守炉者", Rect2(210, 176, 480, 28), small, 16, SILVER)
+	_label("雪原边境 · 被遗忘的守炉者", Rect2(210, 176, 480, 28), chinese, 16, SILVER)
 
 func _label(text: String, bounds: Rect2, font: Font, pixels: int, color: Color) -> void:
 	var label := Label.new()

@@ -87,9 +87,6 @@ func _ready():
 	for side in [-1, 1]: _build_handle(side)
 	speech = Label3D.new()
 	speech.name = "PleadingSpeech"
-	var font = SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC"])
-	speech.font = font
 	speech.font_size = 40
 	speech.pixel_size = 0.006
 	speech.billboard = BaseMaterial3D.BILLBOARD_ENABLED

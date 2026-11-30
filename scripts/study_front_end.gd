@@ -2,7 +2,12 @@ extends "res://scripts/front_end.gd"
 ## Spatial bookroom menu. Original front-end remains available as the base class.
 
 const ART := "res://assets/ui/study/"
-const HOVER_FONT := preload("res://assets/ui/study/ye_font_liu_ye_ti.ttf")
+const HOVER_FONT := preload("res://assets/ui/arcane_display_font.tres")
+const ScrollMagic := preload("res://scripts/adventure_scroll_magic.gd")
+const SCROLL_TITLE := "冒险时序"
+const SCROLL_HEIGHT := 240.0
+const SCROLL_CLOCK_CENTER := Vector2(110, -240)
+const CHAPTER_COLORS := [Color("99def7"), Color("ffac68"), Color("d6adfb")]
 const FRAME := Vector2(1672, 941)
 const ARCHIVE_ANIMATION_RECT := Rect2(656,395,710,426)
 const RECIPE_ANIMATION_RECT := Rect2(369,557,585,311)
@@ -12,6 +17,10 @@ var room_stage: Control
 var chapter_scroll: PanelContainer
 var scroll_tween: Tween
 var scroll_open := false
+var scroll_committing := false
+var scroll_title: Label
+var scroll_invocation: Label
+var scroll_magic: ScrollMagic
 var hover_label: Label
 var hovered := ""
 var targets: Dictionary = {}
@@ -46,9 +55,6 @@ func _build_backdrop() -> void:
 	video_enabled = bool(room_config.get_value("display", "pot_animation", true))
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.001, float(room_config.get_value("audio", "volume", 0.8)))))
 	var ui_theme := Theme.new()
-	var ui_font := SystemFont.new()
-	ui_font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "sans-serif"])
-	ui_theme.default_font = ui_font
 	ui_theme.default_font_size = 20
 	theme = ui_theme
 	var dark := ColorRect.new()
@@ -81,6 +87,7 @@ func _render_screen(target: String) -> void:
 		clock_video = null
 		clock_open_still = null
 		clock_animating = false
+		scroll_committing = false
 		super._render_screen(target)
 		room_backdrop.modulate = Color(0.38, 0.38, 0.38)
 		return
@@ -93,6 +100,7 @@ func _render_screen(target: String) -> void:
 	targets.clear()
 	actors.clear()
 	scroll_open = false
+	scroll_committing = false
 	modal = null
 	hovered = ""
 	room_backdrop.modulate = Color.WHITE
@@ -120,7 +128,7 @@ func _render_screen(target: String) -> void:
 	_branding()
 	_hotspot("door", "离开书屋", Rect2(1010,292,185,310), _confirm_exit)
 	_hotspot("pot", "继续旅程" if RunState.has_profile() else "开始旅程", Rect2(260,443,345,208), _start_from_pot)
-	_hotspot("clock", "旅途时序 · 展开章节", Rect2(1260,130,365,397), _toggle_chapters)
+	_hotspot("clock", SCROLL_TITLE + " · 展开章节", Rect2(1260,130,365,397), _toggle_chapters)
 	_hotspot("recipes", "料理手记 · Tab", Rect2(412,665,497,193), _open_recipe_book)
 	_hotspot("archive", "旅人档案", Rect2(878,501,404,260), _open_archive)
 	_hotspot("settings", "设置", Rect2(1140,650,330,196), _open_settings)
@@ -368,10 +376,32 @@ func _open_recipe_book() -> void:
 
 func _reveal_chapters() -> void:
 	var clip := chapter_scroll.get_parent() as Control
-	clip.size.y = 240.0
+	if clip.visible: return
+	clip.size.y = SCROLL_HEIGHT
 	clip.show()
-	for b in chapter_buttons: b.disabled = false
-	chapter_buttons[0].grab_focus.call_deferred()
+	scroll_magic.set_parchment(true)
+	if reduced_motion:
+		_enable_chapters()
+		return
+	scroll_title.visible_characters = 0
+	scroll_title.modulate.a = 0.0
+	for button in chapter_buttons:
+		button.modulate.a = 0.0
+	scroll_magic.cast_spell(Vector2(109, 39), Vector2(109, 39), Color("ffe5a4"), 92.0, 0.62)
+	scroll_tween = create_tween().set_parallel(true)
+	scroll_tween.tween_property(scroll_title, "modulate:a", 1.0, 0.18)
+	scroll_tween.tween_property(scroll_title, "visible_characters", SCROLL_TITLE.length(), 0.34)
+	for i in chapter_buttons.size():
+		scroll_tween.tween_property(chapter_buttons[i], "modulate:a", 1.0, 0.22).set_delay(0.14 + i * 0.065)
+	scroll_tween.chain().tween_callback(_enable_chapters)
+
+
+func _enable_chapters() -> void:
+	if not scroll_open or chapter_buttons.is_empty(): return
+	for button in chapter_buttons:
+		button.disabled = false
+	if not recipe_book.is_open() and not is_instance_valid(modal):
+		chapter_buttons[0].grab_focus()
 
 func _refresh_video() -> void:
 	_refresh_archive_hover()
@@ -428,7 +458,7 @@ func _hotspot(id: String, caption: String, rect: Rect2, action: Callable) -> voi
 		button.mouse_entered.connect(_set_recipe_hover.bind(true))
 		button.mouse_exited.connect(_set_recipe_hover.bind(false))
 	button.pressed.connect(func() -> void:
-		if transitioning or loading_chapter or is_instance_valid(modal) or recipe_book.is_open(): return
+		if transitioning or loading_chapter or scroll_committing or is_instance_valid(modal) or recipe_book.is_open(): return
 		if scroll_open and id != "clock":
 			_set_scroll(false)
 		action.call()
@@ -464,74 +494,202 @@ func _build_scroll() -> void:
 	clip.clip_contents = true
 	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	room_stage.add_child(clip)
+
 	chapter_scroll = PanelContainer.new()
 	chapter_scroll.name = "ChapterScroll"
-	chapter_scroll.size = Vector2(218,240)
+	chapter_scroll.size = Vector2(218,SCROLL_HEIGHT)
+	chapter_scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var paper := StyleBoxFlat.new()
-	paper.bg_color = Color(0,0,0,0) if is_instance_valid(clock_video) else Color("d8c49c")
-	paper.content_margin_left = 10
-	paper.content_margin_right = 10
-	paper.content_margin_top = 8
-	paper.content_margin_bottom = 8
+	paper.bg_color = Color.TRANSPARENT if is_instance_valid(clock_video) else Color("dcc49b")
+	paper.content_margin_left = 13
+	paper.content_margin_right = 13
+	paper.content_margin_top = 9
+	paper.content_margin_bottom = 15
 	chapter_scroll.add_theme_stylebox_override("panel", paper)
 	clip.add_child(chapter_scroll)
+
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation",8)
+	col.add_theme_constant_override("separation", 5)
 	chapter_scroll.add_child(col)
-	col.add_child(_label("旅途时序",21,Color("55402b")))
+	scroll_title = _label(SCROLL_TITLE, 39, Color("40251b"))
+	scroll_title.name = "AdventureScrollTitle"
+	scroll_title.custom_minimum_size.y = 43
+	scroll_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	scroll_title.add_theme_font_override("font", HOVER_FONT)
+	scroll_title.add_theme_color_override("font_shadow_color", Color("ffe6a7"))
+	scroll_title.add_theme_constant_override("shadow_offset_y", 1)
+	scroll_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(scroll_title)
+
 	var roman := ["I", "II", "III"]
-	var chapter_names := ["雪原边境","火山洞窟","终宴大厅"]
-	var row_highlight := StyleBoxFlat.new()
-	row_highlight.bg_color = Color(0.33, 0.24, 0.12, 0.16)
-	row_highlight.set_corner_radius_all(5)
+	var chapter_names := ["雪原边境", "火山洞窟", "终宴大厅"]
 	var can_resume := Ch02State.has("ch03.after_battle_unlocked")
-	for i in range(3):
+	for i in chapter_names.size():
 		var id := String(RunState.CHAPTERS[i]["id"])
-		var b := Button.new()
-		b.name = "ChapterButton_" + id
-		b.text = "%s    %s" % [roman[i],chapter_names[i]]
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		b.tooltip_text = "直接试玩 · %s" % chapter_names[i]
-		b.custom_minimum_size = Vector2(196,42 if can_resume else 52)
-		b.add_theme_font_size_override("font_size",19)
-		b.add_theme_color_override("font_color",Color("4b3925"))
-		b.add_theme_color_override("font_hover_color",Color("332410"))
-		b.add_theme_color_override("font_focus_color",Color("332410"))
-		b.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
-		b.add_theme_stylebox_override("hover",row_highlight)
-		b.add_theme_stylebox_override("focus",row_highlight)
-		b.set_meta("chapter_id",id)
-		b.pressed.connect(_open_debug_chapter.bind(id))
-		col.add_child(b)
-		chapter_buttons.append(b)
+		var title := String(chapter_names[i])
+		var button := _make_scroll_button("ChapterButton_" + id, "%s   %s" % [roman[i], title],
+				"直接试玩 · " + title, CHAPTER_COLORS[i], 37.0 if can_resume else 48.0)
+		button.set_meta("chapter_id", id)
+		button.pressed.connect(_seal_chapter.bind(button, title, CHAPTER_COLORS[i], _open_debug_chapter.bind(id)))
+		col.add_child(button)
+		chapter_buttons.append(button)
 	if can_resume:
-		var resume := (chapter_buttons.back() as Button).duplicate(0) as Button
-		resume.name = "ChapterButton_third_aftermath"
-		resume.text = "继续 · 欠一味"
-		resume.tooltip_text = "回到末席停手以后"
-		resume.remove_meta("chapter_id")
-		resume.pressed.connect(_resume_final_banquet)
-		col.add_child(resume)
-		chapter_buttons.append(resume)
+		var title := "欠一味"
+		var button := _make_scroll_button("ChapterButton_third_aftermath", "继续 · " + title,
+				"回到末席停手以后", CHAPTER_COLORS[2], 37.0)
+		button.pressed.connect(_seal_chapter.bind(button, title, CHAPTER_COLORS[2], _resume_final_banquet))
+		col.add_child(button)
+		chapter_buttons.append(button)
+
+	scroll_magic = ScrollMagic.new()
+	scroll_magic.name = "AdventureScrollMagic"
+	scroll_magic.position = clip.position
+	scroll_magic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll_magic.z_index = 3
+	room_stage.add_child(scroll_magic)
+	scroll_invocation = _label("", 32, Color("ffecd0"))
+	scroll_invocation.name = "AdventureInvocation"
+	scroll_invocation.position = Vector2(-12, -90)
+	scroll_invocation.size = Vector2(242, 40)
+	scroll_invocation.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	scroll_invocation.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	scroll_invocation.add_theme_font_override("font", HOVER_FONT)
+	var invocation_plate := StyleBoxFlat.new()
+	invocation_plate.bg_color = Color(0.13, 0.07, 0.04, 0.90)
+	invocation_plate.border_color = Color("c39a56")
+	invocation_plate.set_border_width_all(1)
+	invocation_plate.set_corner_radius_all(8)
+	invocation_plate.shadow_color = Color(0.10, 0.06, 0.025, 0.70)
+	invocation_plate.shadow_size = 6
+	scroll_invocation.add_theme_stylebox_override("normal", invocation_plate)
+	scroll_invocation.add_theme_color_override("font_outline_color", Color("2a170d"))
+	scroll_invocation.add_theme_constant_override("outline_size", 6)
+	scroll_invocation.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll_magic.add_child(scroll_invocation)
+	scroll_invocation.hide()
 	clip.hide()
+
+
+func _make_scroll_button(id: String, title: String, hint: String, tint: Color, height: float) -> Button:
+	var button := Button.new()
+	button.name = id
+	button.text = title
+	button.tooltip_text = hint
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.custom_minimum_size = Vector2(192, height)
+	button.disabled = true
+	button.add_theme_font_override("font", HOVER_FONT)
+	button.add_theme_font_size_override("font_size", 27)
+	button.add_theme_color_override("font_color", Color("f5e5c6"))
+	button.add_theme_color_override("font_hover_color", Color("fff1cb"))
+	button.add_theme_color_override("font_pressed_color", Color("fff6df"))
+	button.add_theme_color_override("font_focus_color", Color("fff1cb"))
+	button.add_theme_color_override("font_disabled_color", Color("f5e5c6"))
+	var idle := StyleBoxFlat.new()
+	idle.bg_color = Color(0.24, 0.125, 0.065, 0.89)
+	idle.border_color = Color("b5874f").lerp(tint, 0.20)
+	idle.set_border_width_all(1)
+	idle.set_corner_radius_all(4)
+	idle.content_margin_left = 28.0
+	idle.content_margin_right = 9.0
+	var lit := idle.duplicate() as StyleBoxFlat
+	lit.bg_color = Color("40281e").lerp(tint.darkened(0.72), 0.5)
+	lit.border_color = Color("ffdf9d").lerp(tint, 0.55)
+	lit.shadow_color = Color(tint, 0.44)
+	lit.shadow_size = 5
+	var focus := lit.duplicate() as StyleBoxFlat
+	focus.draw_center = false
+	focus.set_border_width_all(2)
+	button.add_theme_stylebox_override("normal", idle)
+	button.add_theme_stylebox_override("disabled", idle)
+	button.add_theme_stylebox_override("hover", lit)
+	button.add_theme_stylebox_override("pressed", lit)
+	button.add_theme_stylebox_override("focus", focus)
+	var glyph := Control.new()
+	glyph.position = Vector2(15.0, height * 0.5)
+	glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glyph.draw.connect(_draw_chapter_glyph.bind(glyph, id, tint))
+	button.add_child(glyph)
+	return button
+
+
+func _draw_chapter_glyph(glyph: Control, id: String, tint: Color) -> void:
+	glyph.draw_circle(Vector2.ZERO, 9.0, Color(tint, 0.12), true, -1.0, true)
+	if id == "ChapterButton_snow":
+		for i in 6:
+			var at := Vector2.from_angle(i * TAU / 6.0) * 5.5
+			glyph.draw_line(Vector2.ZERO, at, tint, 1.2, true)
+			glyph.draw_circle(at, 1.0, tint, true, -1.0, true)
+	elif id == "ChapterButton_second":
+		glyph.draw_colored_polygon(PackedVector2Array([
+			Vector2(1, -7), Vector2(5, 1), Vector2(2, 5), Vector2(-3, 5), Vector2(-5, 1), Vector2(-2, -3), Vector2(-1, 0),
+		]), tint)
+	else:
+		glyph.draw_arc(Vector2.ZERO, 5.5, 0.5, TAU - 0.5, 18, tint, 1.1, true)
+		glyph.draw_colored_polygon(PackedVector2Array([
+			Vector2(0, -4), Vector2(2, 0), Vector2(0, 4), Vector2(-2, 0),
+		]), Color("fff0d2"))
+
+
+func _seal_chapter(button: Button, title: String, tint: Color, open_chapter: Callable) -> void:
+	if scroll_committing or not scroll_open or transitioning or loading_chapter or recipe_book.is_open(): return
+	scroll_invocation.text = "启封 · " + title
+	scroll_invocation.add_theme_color_override("font_color", tint.lerp(Color("ffedca"), 0.40))
+	scroll_invocation.visible_characters = -1
+	scroll_invocation.show()
+	if reduced_motion:
+		open_chapter.call()
+		return
+	scroll_committing = true
+	for entry in chapter_buttons:
+		entry.release_focus()
+		entry.disabled = true
+		entry.add_theme_stylebox_override("disabled", entry.get_theme_stylebox("normal"))
+		entry.add_theme_color_override("font_disabled_color", entry.get_theme_color("font_color"))
+	button.add_theme_stylebox_override("disabled", button.get_theme_stylebox("pressed"))
+	button.add_theme_color_override("font_disabled_color", button.get_theme_color("font_pressed_color"))
+	var origin := scroll_magic.get_global_transform_with_canvas().affine_inverse() * (
+			button.get_global_transform_with_canvas() * Vector2(button.size.x * 0.74, button.size.y * 0.5))
+	scroll_magic.cast_spell(origin, SCROLL_CLOCK_CENTER, tint, 92.0, 0.68)
+	scroll_invocation.visible_characters = 0
+	scroll_tween = create_tween()
+	scroll_tween.tween_property(scroll_invocation, "visible_characters", scroll_invocation.text.length(), 0.31)
+	scroll_tween.tween_interval(0.27)
+	scroll_tween.tween_callback(func() -> void:
+		scroll_committing = false
+		open_chapter.call()
+	)
+
 
 func _toggle_chapters() -> void:
 	_set_scroll(not scroll_open)
 
+
 func _set_scroll(opened: bool) -> void:
 	scroll_open = opened
+	scroll_committing = false
 	if is_instance_valid(scroll_tween): scroll_tween.kill()
 	var clip := chapter_scroll.get_parent() as Control
 	clip.hide()
 	clip.size.y = 0
-	for b in chapter_buttons: b.disabled = true
+	scroll_magic.reset()
+	scroll_invocation.hide()
+	scroll_title.modulate.a = 1.0
+	scroll_title.visible_characters = -1
+	for button in chapter_buttons:
+		button.modulate.a = 1.0
+		button.disabled = true
+		button.add_theme_stylebox_override("disabled", button.get_theme_stylebox("normal"))
+		button.add_theme_color_override("font_disabled_color", button.get_theme_color("font_color"))
 	clock_animating = false
 	if is_instance_valid(clock_video):
 		clock_video.stop()
 		clock_video.hide()
 		clock_open_still.hide()
 	if not opened: return
+	if not reduced_motion:
+		scroll_magic.cast_spell(SCROLL_CLOCK_CENTER, SCROLL_CLOCK_CENTER, Color("ffd88a"), 132.0, 0.86)
 	if is_instance_valid(clock_video):
 		if video_enabled and not reduced_motion:
 			clock_animating = true
@@ -541,6 +699,7 @@ func _set_scroll(opened: bool) -> void:
 			_finish_clock_open()
 	else:
 		_reveal_chapters()
+
 
 func _start_from_pot() -> void:
 	if RunState.has_profile(): _open_debug_chapter(RunState.chapter_id, true)
@@ -663,7 +822,7 @@ func _top_line() -> Control:
 	return row
 
 func _input(event: InputEvent) -> void:
-	if loading_chapter: return
+	if loading_chapter or scroll_committing: return
 	if event.is_action_pressed("ui_cancel") and screen_name == "title":
 		if is_instance_valid(recipe_book) and recipe_book.is_open(): return
 		if is_instance_valid(modal): _close_modal()

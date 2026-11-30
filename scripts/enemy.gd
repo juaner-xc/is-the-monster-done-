@@ -6,6 +6,15 @@ signal killed(experience_value: int, death_position: Vector3, was_boss: bool)
 const ENEMY_PROJECTILE_SCENE: PackedScene = preload("res://scenes/enemy_projectile.tscn")
 const FurnaceCombat = preload("res://scripts/furnace_combat.gd")
 const FURNACE_SCENE: PackedScene = preload("res://scenes/bosses/gluttonous_oven.tscn")
+const CookingFeedback = preload("res://scripts/enemy_cooking_feedback.gd")
+const COOKING_NAMES := {
+	"swelling_dough": "膨胀面团怪",
+	"mushroom": "喷孢蘑菇",
+	"toast": "面包怪",
+	"cargo_loader": "失控搬运机",
+}
+const SPORE_WINDUP := 0.85
+const COOKING_UI_RANGE_SQ := 14.0 * 14.0
 
 const STORY_MODELS := {
 	"cargo_loader": ["res://assets/story_enemies/cargo_loader.glb", 0.418],
@@ -65,6 +74,11 @@ var dead := false
 var tutorial_toast := false
 var furnace_collision: CollisionShape3D
 var furnace_brain: Node3D
+var _cooking_feedback: CookingFeedback
+var _frozen_left := 0.0
+var _stagger_left := 0.0
+var _spore_windup_left := 0.0
+var _wok_reaction_cooldown := 0.0
 
 
 func _ready() -> void:
@@ -94,6 +108,19 @@ func setup(player_target: Node3D, health_value: float, speed_value: float, kind:
 		body_material.emission = body_material.albedo_color * 0.12
 	if STORY_MODELS.has(enemy_type):
 		_install_story_model(STORY_MODELS[enemy_type])
+	if COOKING_NAMES.has(enemy_type):
+		_cooking_feedback = CookingFeedback.new()
+		_cooking_feedback.position.y = 1.7
+		if enemy_type == "toast":
+			_cooking_feedback.position.y = 2.1
+		elif enemy_type == "cargo_loader":
+			_cooking_feedback.position.y = 1.15
+		# Leave space below the bar for status text, even at a pitched camera angle.
+		_cooking_feedback.position.y += 0.48 / scale.y
+		_cooking_feedback.scale = Vector3.ONE / scale.y
+		add_child(_cooking_feedback)
+		_cooking_feedback.configure(COOKING_NAMES[enemy_type])
+		_cooking_feedback.hide()
 	if enemy_type == "toast" and body_mesh != null:
 		body_mesh.rotation_degrees.z = 90.0
 	if enemy_type in ["elite_cooker", "boss_furnace"]:
@@ -106,6 +133,8 @@ func setup(player_target: Node3D, health_value: float, speed_value: float, kind:
 
 
 func _process(delta: float) -> void:
+	if _cooking_feedback != null and not dead:
+		_update_cooking_feedback()
 	# The rice bowl has no legs: while moving it scoots on its rounded foot,
 	# rocking side to side, bobbing slightly and leaning into its run.
 	if enemy_type != "slime" or not is_instance_valid(story_model) or dead:
@@ -136,6 +165,9 @@ func _physics_process(delta: float) -> void:
 		return
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	special_cooldown = maxf(0.0, special_cooldown - delta)
+	_frozen_left = maxf(0.0, _frozen_left - delta)
+	_stagger_left = maxf(0.0, _stagger_left - delta)
+	_wok_reaction_cooldown = maxf(0.0, _wok_reaction_cooldown - delta)
 	if slow_time > 0.0:
 		slow_time -= delta
 	else:
@@ -145,10 +177,18 @@ func _physics_process(delta: float) -> void:
 	to_target.y = 0.0
 	var distance := to_target.length()
 	var sheltered := target.has_meta("snow_shelter") or target.has_meta("snow_town_safe")
+	if _frozen_left > 0.0 or _stagger_left > 0.0:
+		velocity.x = knockback_velocity.x
+		velocity.z = knockback_velocity.z
+		knockback_velocity = knockback_velocity.move_toward(Vector3.ZERO, delta * 12.0)
+		_apply_gravity(delta)
+		move_and_slide()
+		return
 	if home_position.is_finite():
 		if not _update_hunt(delta, distance, sheltered):
 			return
 	elif not is_boss and sheltered:
+		_spore_windup_left = 0.0
 		velocity = Vector3.ZERO
 		_apply_gravity(delta)
 		move_and_slide()
@@ -173,7 +213,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				_process_toast(to_target, distance)
 		"mushroom":
-			_process_mushroom(to_target, distance)
+			_process_mushroom(to_target, distance, delta)
 		"elite_cooker":
 			_process_elite(to_target, distance)
 		"boss_furnace":
@@ -200,6 +240,7 @@ func _update_hunt(delta: float, target_distance: float, sheltered: bool) -> bool
 		_hunt_state = HuntState.RETURNING
 		windup_time = 0.0
 		dash_time = 0.0
+		_spore_windup_left = 0.0
 		knockback_velocity = Vector3.ZERO
 		telegraph.hide()
 
@@ -234,7 +275,8 @@ func _process_chaser(to_target: Vector3, distance: float) -> void:
 
 func _process_fork_imp(to_target: Vector3, distance: float) -> void:
 	if special_cooldown <= 0.0 and distance < 11.0:
-		_begin_dash(to_target, 0.48)
+		var charge_time := 0.85 if enemy_type == "cargo_loader" and not target.has_meta("opening_combat") else 0.48
+		_begin_dash(to_target, charge_time)
 		return
 	velocity = to_target.normalized() * move_speed * slow_multiplier if distance > attack_range else Vector3.ZERO
 	_try_melee_attack(distance, 1.15)
@@ -252,13 +294,19 @@ func _process_toast(to_target: Vector3, distance: float) -> void:
 		_fire_projectile(to_target.normalized(), 10.0, Color("e78b45"), 9.5)
 
 
-func _process_mushroom(to_target: Vector3, distance: float) -> void:
+func _process_mushroom(to_target: Vector3, distance: float, delta: float) -> void:
+	if _spore_windup_left > 0.0:
+		velocity = Vector3.ZERO
+		_spore_windup_left = maxf(0.0, _spore_windup_left - delta)
+		if _spore_windup_left == 0.0:
+			special_cooldown = 2.8
+			_spawn_pulse(Color(0.62, 0.34, 0.76, 0.55), 4.4)
+			if distance <= 4.4 and target.has_method("take_damage"):
+				target.take_damage(attack_damage)
+		return
 	velocity = to_target.normalized() * move_speed * slow_multiplier if distance > 4.0 else Vector3.ZERO
-	if special_cooldown <= 0.0:
-		special_cooldown = 2.8
-		_spawn_pulse(Color(0.62, 0.34, 0.76, 0.55), 4.4)
-		if distance <= 4.4 and target.has_method("take_damage"):
-			target.take_damage(attack_damage)
+	if special_cooldown <= 0.0 and distance <= 4.2:
+		_spore_windup_left = SPORE_WINDUP
 
 
 func _process_elite(to_target: Vector3, distance: float) -> void:
@@ -325,6 +373,8 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 		furnace_brain.begin()
 		amount *= furnace_brain.damage_multiplier()
 	health -= amount
+	if _cooking_feedback != null:
+		_cooking_feedback.update_health(health / max_health)
 	if is_boss and is_instance_valid(furnace_brain) and furnace_brain.phase_two_enabled and not furnace_brain.phase_two_started and health <= max_health * 0.5:
 		health = max_health * 0.5
 		furnace_brain.start_phase_two()
@@ -345,6 +395,8 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 		model_hit.tween_property(story_model, "scale", Vector3.ONE, 0.12)
 	if health <= 0.0:
 		dead = true
+		if _cooking_feedback != null:
+			_cooking_feedback.finish_defeat()
 		if tutorial_toast:
 			set_physics_process(false)
 			set_deferred("collision_layer", 0)
@@ -367,6 +419,71 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 func apply_slow(strength: float, duration: float) -> void:
 	slow_multiplier = minf(slow_multiplier, 1.0 - clampf(strength, 0.0, 0.8))
 	slow_time = maxf(slow_time, duration)
+
+
+func take_ice_shot_hit(amount: float, knockback: Vector3, strength: float) -> void:
+	if not dead:
+		apply_slow(strength, 2.5)
+		if enemy_type == "swelling_dough":
+			_frozen_left = 2.5
+			_cancel_charge()
+		elif enemy_type == "cargo_loader" and windup_time > 0.0:
+			_cancel_charge()
+			_stagger_left = 1.15
+			_show_cooking_reaction("冷却卡轴")
+	take_damage(amount, knockback)
+
+
+func take_fire_ring_hit(amount: float, knockback: Vector3) -> void:
+	if not dead and enemy_type == "swelling_dough" and _frozen_left > 0.0:
+		_frozen_left = 0.0
+		_cancel_charge()
+		_stagger_left = 0.7
+		amount *= 1.5
+		_show_cooking_reaction("脆皮碎裂")
+	elif not dead and enemy_type == "mushroom" and _spore_windup_left > 0.0:
+		_spore_windup_left = 0.0
+		special_cooldown = 2.8
+		_show_cooking_reaction("烘干孢子")
+	take_damage(amount, knockback)
+
+
+func take_wok_hit(amount: float, knockback: Vector3) -> void:
+	if not dead and enemy_type == "toast" and _wok_reaction_cooldown <= 0.0:
+		_wok_reaction_cooldown = 1.8
+		_stagger_left = 0.6
+		special_cooldown = maxf(special_cooldown, 1.15)
+		amount *= 1.3
+		_show_cooking_reaction("焦边回香")
+	take_damage(amount, knockback)
+
+
+func _cancel_charge() -> void:
+	windup_time = 0.0
+	dash_time = 0.0
+	telegraph.hide()
+
+
+func _show_cooking_reaction(message: String) -> void:
+	_update_cooking_feedback()
+	_cooking_feedback.show_reaction(message)
+
+
+func _update_cooking_feedback() -> void:
+	_cooking_feedback.visible = (
+		is_instance_valid(target) and is_in_group("enemies")
+		and target.global_position.distance_squared_to(global_position) <= COOKING_UI_RANGE_SQ
+	)
+	if not _cooking_feedback.visible:
+		return
+	if _frozen_left > 0.0:
+		_cooking_feedback.update_status("❄ 冻结中 · 可触发脆裂", Color("b7eaff"))
+	elif _spore_windup_left > 0.0:
+		_cooking_feedback.update_status("蓄孢中", Color("e8b9ff"))
+	elif enemy_type == "cargo_loader" and windup_time > 0.0:
+		_cooking_feedback.update_status("冲锋蓄力", Color("ffce8d"))
+	else:
+		_cooking_feedback.update_status("", Color.WHITE)
 
 
 func _spawn_pulse(color: Color, radius: float) -> void:

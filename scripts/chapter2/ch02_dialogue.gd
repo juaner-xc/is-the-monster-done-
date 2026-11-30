@@ -178,10 +178,7 @@ func _build_ui() -> void:
 	_panel.name = "StoryLine"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_panel)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "SimHei"])
 	var theme := Theme.new()
-	theme.default_font = font
 	_panel.theme = theme
 
 	_style = StyleBoxFlat.new()

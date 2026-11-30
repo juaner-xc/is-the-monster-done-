@@ -46,8 +46,7 @@ const C_PATH := Color(0.42, 0.58, 0.72, 0.55)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	font = SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei"])
+	font = ThemeDB.fallback_font
 	set_process(not board_display)
 
 

@@ -21,8 +21,7 @@ var frame := Book.style(Color("251e1af5"), Color("ad915b"), 0)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var map_font := SystemFont.new()
-	map_font.font_names = PackedStringArray(["Microsoft YaHei"])
+	var map_font := ThemeDB.fallback_font
 	font = map_font
 
 

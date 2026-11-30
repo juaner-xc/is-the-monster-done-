@@ -30,9 +30,6 @@ func _ready() -> void:
 
 func _build() -> void:
 	var hud_theme := Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimSun"])
-	hud_theme.default_font = font
 	hud_theme.default_font_size = 17
 	theme = hud_theme
 

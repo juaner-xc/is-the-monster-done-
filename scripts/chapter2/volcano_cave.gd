@@ -97,6 +97,7 @@ var _map_refresh_t := 0.0
 
 
 func _ready() -> void:
+	_start_chapter_bgm()
 	_entry_handoff_active = CinematicFlow.from_film
 	# 转场影片（包括跳过影片）演的就是「陶陶初遇」，进场时这一章已经算认识她了：
 	# 闸门随营地一起打开，走近她听到的是工坊简报，不会再被拉着初遇一次。
@@ -567,7 +568,6 @@ func _build_topo_stairs_gate() -> void:
 		body.add_child(lamp)
 	var label := Label3D.new()
 	label.text = "三处前置未完成"
-	label.font = ThemeDB.fallback_font
 	label.font_size = 48
 	label.modulate = Color(1.0, 0.62, 0.30)
 	label.position = Vector3(0, 1.55, 0.0)
@@ -861,10 +861,7 @@ func _add_route_sign(base: Vector3, board_y: float, title: String, subtitle: Str
 	root.name = "RouteSign"
 	root.position = base
 	add_child(root)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimHei", "SimSun"])
 	var label := Label3D.new()
-	label.font = font
 	label.text = "%s\n%s" % [title, subtitle]
 	label.font_size = 56
 	label.pixel_size = 0.0045
@@ -1641,7 +1638,7 @@ func _ch02_map_markers() -> Array:
 		markers.append(_ch02_marker("kitchen", "备用小厨房", "kitchen",
 			(terrace_b as Node3D).global_position, target))
 	if tent_marker != null:
-		markers.append(_ch02_marker("tent", "大平台上的紫帐篷", "tent",
+		markers.append(_ch02_marker("tent", "千席宴炉外的紫帐篷", "tent",
 			(tent_marker as Node3D).global_position, target))
 	return markers
 
@@ -1774,9 +1771,6 @@ func _build_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
 	var theme := Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimSun"])
-	theme.default_font = font
 	theme.default_font_size = 19
 	root.theme = theme
 	_location_hud = preload("res://scripts/chapter2/ch02_location_hud.gd").new()
@@ -2038,12 +2032,19 @@ func _build_terrace_b() -> void:
 	terrace_b.setup(center)
 
 
-## 旧帐篷：立在中层大平台（台地 D）的西侧空地，门朝广场中央。
 ## 剧情文档里它是「魔法师当年试菜的地方」，也是《黄金食谱》前半本与那锅汤的所在。
+const TENT_YAW := PI * 0.5
+## 帐篷整体放大倍数：把形体做大，但不碰 ch02_tent.gd 里那套局部坐标。
+## 放大后帐体进深 10.5 → 13.1 m，所以台面必须往西多铺一截（见 ch02_blocks.gd）。
+const TENT_SCALE := 1.25
+
+
 func _ch02_tent_anchor() -> Vector3:
-	# 运输站上去之后的那块空地（4F 控制区前庭）：楼梯上来先看到这一片空场。
-	# 门朝 +Z（南），正对从运输站上来的楼梯。
-	return Vector3(-49.0, L3_Y + 0.02, -59.0)
+	# 上来的门洞是 x -42..-36（南墙正中 6 m），帐体东墙必须退到 -42 以西才不挡路。
+	# 放大 1.25 倍后帐体进深 13.1 m，东沿在 -42.92，西沿（台基斜面外缘）压在 -55.99，
+	# 台面铺到 -56 —— 帐背正好贴着西侧台边，不再留一截空台沿。
+	# 南北向帐体 13.9 m 居中在 z=-71.8：南边离门洞墙 1.8 m，北边离 Boss 门 6.2 m。
+	return Vector3(-49.96, L3_Y + 0.02, -71.8)
 
 
 func _build_ch02_tent() -> void:
@@ -2057,7 +2058,79 @@ func _build_ch02_tent() -> void:
 	tent.set("host", self)
 	add_child(tent)
 	tent.call("setup", workshop_hub, self, _ch02_tent_anchor())
+	tent.scale = Vector3.ONE * TENT_SCALE
+	tent.rotation.y = TENT_YAW
+	_tent_heat_pipe(tent)
 	tent_marker = tent
+
+
+## 帐篷里那根细管：从帐篷北墙穿出来，贴着帐外北侧往东走，再下到控制台脚下的地面管口。
+## 剧本里「听见管里往回吸就关侧阀」全靠这根管子读得出来，不能让它断在帐篷里；
+## 也不能再横在正立面 2.3m 高——那样正好把门和木牌挡掉。
+func _tent_heat_pipe(tent: Node3D) -> void:
+	if tent == null:
+		return
+	var copper := StandardMaterial3D.new()
+	copper.albedo_color = Color("c07a3e")
+	copper.roughness = 0.55
+	copper.metallic = 0.6
+	var run := Node3D.new()
+	run.name = "TentPipeRun"
+	add_child(run)
+	# 起点由帐篷自己报：墙上那个穿管口，跟着它一起挪
+	var start: Vector3 = tent.call("pipe_exit_world")
+	var y := start.y
+	# 贴着帐外北墙走：横段不能用写死的 z，帐体放大/挪位以后会直接穿进屋里
+	var wall_z := start.z - 0.14
+	# 帐体挪西之后管子要横穿大半个前庭，1.5 m 高就成了拦在腰上的栏杆，
+	# 改成顺墙升到顶、走头顶上空再落到控制台，视野和人行的道都让开
+	var high_y := L3_Y + 3.2
+	var pts := [
+		start,
+		Vector3(start.x, y, wall_z),
+		Vector3(start.x, high_y, wall_z),
+		Vector3(-36.7, high_y, wall_z),
+		Vector3(-36.7, high_y, -74.9),
+		Vector3(-36.7, L3_Y + 0.1, -74.9),
+	]
+	for i in range(pts.size() - 1):
+		_tent_pipe_segment(run, pts[i], pts[i + 1], 0.07, copper)
+	for pt in pts:
+		var joint := SphereMesh.new()
+		joint.radius = 0.09
+		joint.height = 0.18
+		var node := MeshInstance3D.new()
+		node.mesh = joint
+		node.position = pt
+		node.material_override = copper
+		run.add_child(node)
+	# 墙上的穿管法兰，别让管子像是插进布里
+	var flange := CylinderMesh.new()
+	flange.top_radius = 0.16
+	flange.bottom_radius = 0.16
+	flange.height = 0.06
+	var disc := MeshInstance3D.new()
+	disc.mesh = flange
+	disc.position = start + Vector3(0.0, 0.0, -0.05)
+	disc.rotation.x = PI * 0.5
+	disc.material_override = copper
+	run.add_child(disc)
+
+
+func _tent_pipe_segment(parent: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material) -> void:
+	var length := a.distance_to(b)
+	if length < 0.05:
+		return
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = length
+	var node := MeshInstance3D.new()
+	node.mesh = cyl
+	node.position = (a + b) * 0.5
+	node.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
+	node.material_override = mat
+	parent.add_child(node)
 
 
 ## 台地挪位之后再钉一次帐篷，否则它会留在建场景时的原点附近
@@ -2065,6 +2138,8 @@ func _place_ch02_tent() -> void:
 	if tent_marker == null or not is_instance_valid(tent_marker):
 		return
 	tent_marker.global_position = _ch02_tent_anchor()
+	tent_marker.scale = Vector3.ONE * TENT_SCALE
+	tent_marker.rotation.y = TENT_YAW
 
 
 ## 清理两个实测会挡住主路的窄梁/墙头：运输站东门内和 S1 桥口。
@@ -3168,3 +3243,21 @@ func _restage_courtyard() -> void:
 		for part in backdrop.get_children():
 			if String(part.name).begins_with(holder_name) and part is Node3D:
 				(part as Node3D).position.x += shift
+
+## One non-positional music source follows the entire volcanic cave/workshop map.
+func _start_chapter_bgm() -> void:
+	var soundtrack := load("res://assets/Audio/chapter2_central_square.mp3") as AudioStreamMP3
+	if soundtrack == null:
+		push_warning("Chapter 2 background music could not be loaded.")
+		return
+	soundtrack = soundtrack.duplicate() as AudioStreamMP3
+	soundtrack.loop = true
+	var music := AudioStreamPlayer.new()
+	music.name = "Chapter2BGM"
+	music.stream = soundtrack
+	music.bus = &"Master"
+	music.volume_db = -35.0
+	music.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(music)
+	music.play()
+	create_tween().tween_property(music, "volume_db", -14.0, 1.4)

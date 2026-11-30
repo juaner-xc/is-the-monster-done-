@@ -590,7 +590,7 @@ func serve() -> void:
 	var wave: Node3D = preload("res://scenes/fire_ring_effect.tscn").instantiate()
 	game.add_child(wave)
 	soup_wave = wave
-	wave.configure(player.global_position, 45.0, SOUP_REACH, 0.52, false, foes)
+	wave.configure(player.global_position, 45.0, SOUP_REACH, 0.52, false, foes, false)
 
 
 func _has_live_foes(reach := INF) -> bool:

@@ -62,10 +62,7 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "SimHei", "sans-serif"])
 	var ui_theme := Theme.new()
-	ui_theme.default_font = font
 	ui_theme.default_font_size = 23
 	theme = ui_theme
 	_build_backdrop()

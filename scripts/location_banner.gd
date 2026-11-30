@@ -3,7 +3,7 @@ extends Control
 
 enum ThemeKind { SNOW, VOLCANO, BANQUET }
 
-const TITLE_FONT := preload("res://assets/ui/study/ye_font_liu_ye_ti.ttf")
+const TITLE_FONT := preload("res://assets/ui/arcane_display_font.tres")
 const PALETTES := [Color("b9d7dd"), Color("e7a165"), Color("dcb281")]
 
 var _kind := ThemeKind.VOLCANO

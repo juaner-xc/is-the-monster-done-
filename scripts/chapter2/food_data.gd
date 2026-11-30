@@ -8,6 +8,19 @@ const BURNT := "burnt_scraps"
 
 # 食材：shape 用于没有模型时程序化生成外观（bar/block/can/crystals）
 const INGREDIENTS := {
+	"snow_cream": {
+		"name": "雪绒奶油",
+		"color": "f1e6cf",
+		"shape": "can",
+		"model": "res://assets/models/cream.glb",
+		"desc": "热可可太太的首演谢礼。和冬藏蜜糖一起煮，能做成雪夜蜜乳。",
+	},
+	"winter_honey": {
+		"name": "冬藏蜜糖",
+		"color": "d89b43",
+		"shape": "crystals",
+		"desc": "肉桂卷摊贩的首演谢礼。和雪绒奶油一起煮，能做成雪夜蜜乳。",
+	},
 	BURNT: {"name": "糊掉的东西", "color": "392d27", "desc": "可以和另一种食材试做黑暗料理。"},
 	"chocolate": {
 		"name": "巧克力",
@@ -50,6 +63,13 @@ const BUFF_LABELS := {
 # 配方：inputs 为两种食材 id（顺序无关）
 const RECIPES := [
 	{
+		"id": "snow_night_honey_milk",
+		"inputs": ["snow_cream", "winter_honey"],
+		"dish": "dish_snow_night_honey_milk",
+		"buff": "heal",
+		"desc": "淡金色的蜜糖在温奶油里化开，喝完手也暖了。",
+	},
+	{
 		"id": "lava_pudding",
 		"inputs": ["chocolate", "cream"],
 		"dish": "dish_lava_pudding",
@@ -80,6 +100,7 @@ const RECIPES := [
 ]
 
 const DISHES := {
+	"dish_snow_night_honey_milk": {"name": "雪夜蜜乳", "color": "e9c58b"},
 	"dish_lava_pudding": {"name": "熔岩甜羹", "color": "ff9a52"},
 	"dish_caramel_oil": {"name": "焦香糖油", "color": "e8b23a"},
 	"dish_lava_candy": {"name": "熔岩硬糖", "color": "e05243"},

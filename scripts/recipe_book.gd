@@ -53,8 +53,6 @@ func button(parent,value,pos,box):
 func _ready():
  layer=20;process_mode=Node.PROCESS_MODE_ALWAYS
  overlay=ColorRect.new();overlay.name="RecipeBookOverlay";overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);overlay.color=Color(0.035,0.055,0.045,0.88);overlay.mouse_filter=Control.MOUSE_FILTER_STOP;add_child(overlay)
- var font=SystemFont.new();font.font_names=PackedStringArray(["KaiTi","STKaiti","Microsoft YaHei","SimSun"])
- overlay.theme=Theme.new();overlay.theme.default_font=font
  stage=Control.new();stage.name="OpenCookbook";stage.size=DESIGN;stage.mouse_filter=Control.MOUSE_FILTER_IGNORE;overlay.add_child(stage)
  surface=Surface.new();surface.size=DESIGN;stage.add_child(surface)
  content=Control.new();content.size=DESIGN;content.mouse_filter=Control.MOUSE_FILTER_IGNORE;stage.add_child(content)

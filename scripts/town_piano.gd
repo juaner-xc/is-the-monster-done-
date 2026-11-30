@@ -6,7 +6,6 @@ signal performance_completed(amount: int)
 
 const NOTES := [60, 62, 64, 65, 67, 69, 71, 72]
 const TUNE := [1, 3, 5, 3, 2, 4, 6, 4, 3, 5, 8, 7, 6, 5, 2, 1]
-const TIP := 12
 const PLAY_DISTANCE := 1.65
 const PIANO_SAMPLE := preload("res://assets/Audio/town_piano_g4.wav")
 const GOLD := Color("f7d894")
@@ -198,17 +197,26 @@ func _play_key(index: int) -> void:
 		_show_step()
 		return
 	_completed = true
-	_feedback.text = "台前有 %d 枚打赏金币" % TIP
+	var first_show := RunState.record_town_performance()
+	var tips := RunState.TOWN_PERFORMANCE_TIP if first_show else 0
+	if first_show:
+		_feedback.text = "台前可拾 %d 枚金币 · 篝火广场有人想见你" % tips
+	elif RunState.town_first_performance_done:
+		_feedback.text = "谢谢返场！" if RunState.town_tips_remaining() == 0 else "谢谢返场！首演打赏还在台前"
+	else:
+		_feedback.text = "演奏完成 · 首演记录未能保存，请稍后再试"
 	_color_keys(0)
-	performance_completed.emit(TIP)
+	performance_completed.emit(tips)
 
 
-func show_audience_view(overview: Marker3D) -> void:
+func show_audience_view(overview: Marker3D, duration: float) -> void:
 	if not _seated or not is_instance_valid(_player.camera):
 		return
+	if _view_return != null:
+		_view_return.kill()
 	_player.camera.set_scene_framing(overview)
 	_view_return = create_tween()
-	_view_return.tween_interval(2.7)
+	_view_return.tween_interval(duration)
 	_view_return.tween_callback(func() -> void:
 		if _seated and is_instance_valid(_player) and is_instance_valid(_player.camera):
 			_player.camera.set_scene_framing(_view)

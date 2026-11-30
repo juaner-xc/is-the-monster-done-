@@ -4640,9 +4640,6 @@ roughness = 0.5
 radius = 0.1
 height = 0.2
 
-[sub_resource type="SystemFont" id="SystemFont_u3cxq"]
-font_names = PackedStringArray("KaiTi", "STKaiti", "SimHei", "SimSun")
-
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_f2myq"]
 albedo_color = Color(0.26, 0.21, 0.19, 1)
 metallic = 0.55
@@ -10731,7 +10728,6 @@ pixel_size = 0.008
 modulate = Color(1, 0.9137255, 0.72156864, 1)
 outline_modulate = Color(0.14, 0.07, 0.04, 1)
 text = "火山洞窟"
-font = SubResource("SystemFont_u3cxq")
 font_size = 220
 outline_size = 26
 

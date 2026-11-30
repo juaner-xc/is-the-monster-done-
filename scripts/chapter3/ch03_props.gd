@@ -23,7 +23,6 @@ var soot: StandardMaterial3D
 var teal: StandardMaterial3D
 var purple: StandardMaterial3D
 var paper: StandardMaterial3D
-var font: SystemFont
 
 
 func _init() -> void:
@@ -37,8 +36,6 @@ func _init() -> void:
 	teal = mat("ResidentBranch", Color("49c7bc"), 0.3, 0.7)
 	purple = mat("ExtractingMagic", Color("a263df"), 0.2, 1.3)
 	paper = mat("LedgerPaper", Color("ccbc98"))
-	font = SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC"])
 
 
 # ---------------------------------------------------------------- 公共工具
@@ -154,7 +151,6 @@ func label(parent: Node3D, name_: String, value: String, pos: Vector3, size := 3
 	var n = Label3D.new()
 	n.name = name_
 	n.text = value
-	n.font = font
 	n.font_size = size
 	n.pixel_size = 0.012
 	n.billboard = BaseMaterial3D.BILLBOARD_ENABLED

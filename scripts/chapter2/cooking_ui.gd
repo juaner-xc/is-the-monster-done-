@@ -290,9 +290,6 @@ func _on_craft_pressed() -> void:
 # ------------------------------------------------------------------ 样式
 func _apply_theme(root: Control) -> void:
 	var theme := Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimSun"])
-	theme.default_font = font
 	theme.default_font_size = 19
 	root.theme = theme
 

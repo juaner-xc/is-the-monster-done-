@@ -33,8 +33,7 @@ func _ready() -> void:
 	if not mini:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_build_hint()
-	_font = SystemFont.new()
-	_font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimSun"])
+	_font = ThemeDB.fallback_font
 	visible = false
 
 

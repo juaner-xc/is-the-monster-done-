@@ -144,6 +144,7 @@ func _build_title(column: VBoxContainer) -> void:
 	left.add_child(spacer)
 	var story := Book.button("从序章开始新冒险", false)
 	story.name = "StartAdventureButton"
+	story.add_theme_font_override("font", preload("res://assets/ui/arcane_display_font.tres"))
 	story.pressed.connect(func(): _transition_to("identity"))
 	left.add_child(story)
 	if RunState.has_profile():
@@ -165,6 +166,7 @@ func _build_title(column: VBoxContainer) -> void:
 		row.add_child(rename)
 	var recipes := Book.button("料理图鉴 / Tab", false)
 	recipes.name = "RecipeEncyclopediaButton"
+	recipes.add_theme_font_override("font", preload("res://assets/ui/arcane_display_font.tres"))
 	recipes.pressed.connect(_open_recipe_book)
 	left.add_child(recipes)
 	var right := VBoxContainer.new()
@@ -196,6 +198,7 @@ func _build_title(column: VBoxContainer) -> void:
 		words.add_child(_label(String(data["debug_hint"]), 16, Book.MUTED))
 		var enter := Book.button("进入第%s章" % ["一", "二", "三"][index], true)
 		enter.name = "ChapterButton_"+String(data["id"])
+		enter.add_theme_font_override("font", preload("res://assets/ui/arcane_display_font.tres"))
 		enter.custom_minimum_size = Vector2(140, 62)
 		enter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		enter.add_theme_font_size_override("font_size", 20)

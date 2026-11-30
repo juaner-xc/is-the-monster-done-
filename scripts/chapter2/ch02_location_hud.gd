@@ -27,10 +27,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_banner = Banner.new()
 	add_child(_banner)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "SimHei"])
 	theme = Theme.new()
-	theme.default_font = font
 
 	_objective = PanelContainer.new()
 	_objective.name = "ActiveObjective"

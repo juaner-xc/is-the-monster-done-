@@ -93,10 +93,7 @@ func _build_ui() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(root)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC"])
 	var skin := Theme.new()
-	skin.default_font = font
 	skin.default_font_size = 18
 	root.theme = skin
 	_hint_label = Label.new()

@@ -3,6 +3,7 @@ extends RefCounted
 static func ensure() -> void:
 	_bind(&"dodge", KEY_SHIFT)
 	_bind(&"jump", KEY_SPACE)
+	_bind(&"recover_position", KEY_H)
 
 static func _bind(action: StringName, key: Key) -> void:
 	if not InputMap.has_action(action):

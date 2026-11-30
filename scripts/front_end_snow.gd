@@ -150,6 +150,7 @@ func _build_title(column: VBoxContainer) -> void:
 		actions.add_child(rename)
 	var recipe_button := Book.button("料理图鉴  /  Tab", false)
 	recipe_button.name = "RecipeEncyclopediaButton"
+	recipe_button.add_theme_font_override("font", preload("res://assets/ui/arcane_display_font.tres"))
 	recipe_button.pressed.connect(_open_recipe_book)
 	left_box.add_child(recipe_button)
 	var right := _panel(Color("222c24"), COPPER)

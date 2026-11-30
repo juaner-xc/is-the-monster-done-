@@ -1,8 +1,17 @@
 extends CharacterBody3D
 
 const HeroInput = preload("res://scripts/hero_input.gd")
+var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var _jumping := false
+var _curio_mode := ""
+var _curio_model: Node3D
+var _curio_air_jump := false
+var _curio_flight_floor := 0.0
+var _curio_flight_landing := false
+var _curio_stride := 0.0
+var _curio_rider_height := 0.85
+
 
 const PanHeat = preload("res://scripts/pan_heat.gd")
 var pan_heat := PanHeat.new()
@@ -116,6 +125,19 @@ func _physics_process(delta: float) -> void:
 	pan_heat.tick(delta, not staff_mode)
 	if health <= 0.0:
 		return
+	var recovery_allowed: bool = not cooking and (camera == null or not camera.get("cinematic_locked"))
+	if unstuck.tick(self, delta, is_on_floor() and not climbing and not in_water and dodge_time <= 0.0 and not is_on_wall(), recovery_allowed):
+		_clear_curio()
+		climbing = false
+		_ladder_lock = 0.8
+		_jumping = false
+		dodge_time = 0.0
+		dodge_invulnerable_time = 0.0
+		invulnerable_time = 0.0
+		dodge_presentation.cancel()
+		_finish_dodge(false)
+		if camera != null: camera.set("initialized", false)
+		return
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
 	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
@@ -134,6 +156,11 @@ func _physics_process(delta: float) -> void:
 		right.y = 0.0
 		movement = right.normalized() * input_vector.x - forward * input_vector.y
 
+	if not _curio_mode.is_empty() and (not has_meta("snow_town_safe") or not RunState.curio_owned.has(_curio_mode)):
+		_clear_curio()
+	if _curio_mode in ["clockwork_deer", "flying_pan"]:
+		_curio_move(movement, delta)
+		return
 	# ---- 爬梯 ----
 	if _ladder_lock > 0.0:
 		_ladder_lock -= delta
@@ -186,9 +213,16 @@ func _physics_process(delta: float) -> void:
 		dodge_invulnerable_time = DODGE_IFRAME
 		_play_dodge_visual()
 
-	if Input.is_action_just_pressed("jump") and is_on_floor() and dodge_time <= 0.0:
-		velocity.y = JUMP_SPEED
-		_jumping = true
+	if is_on_floor():
+		_curio_air_jump = false
+	if Input.is_action_just_pressed("jump") and dodge_time <= 0.0:
+		if is_on_floor():
+			velocity.y = 12.0 if _curio_mode == "spring_boots" else JUMP_SPEED
+			_jumping = true
+		elif _curio_mode == "spring_boots" and not _curio_air_jump:
+			_curio_air_jump = true
+			velocity.y = 8.2
+			_jumping = true
 
 	if dodge_time > 0.0:
 		dodge_time = maxf(0.0, dodge_time - delta)
@@ -400,6 +434,7 @@ func _basic_attack() -> void:
 	var forward := -global_transform.basis.z
 	var hit_targets: Dictionary = {}
 	var heat_damage := pan_heat.damage_scale()
+	var wok_breath := pan_heat.has_wok_breath()
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(enemy):
 			continue
@@ -407,7 +442,12 @@ func _basic_attack() -> void:
 		offset.y = 0.0
 		var reach := attack_radius + (1.25 if enemy.is_boss else 0.0)
 		if offset.length() <= reach and forward.dot(offset.normalized()) > -0.05:
-			enemy.take_damage(basic_damage * damage_multiplier * heat_damage, offset.normalized() * 5.5)
+			var damage := basic_damage * damage_multiplier * heat_damage
+			var knockback := offset.normalized() * 5.5
+			if wok_breath and enemy.has_method("take_wok_hit"):
+				enemy.take_wok_hit(damage, knockback)
+			else:
+				enemy.take_damage(damage, knockback)
 			hit_targets[enemy] = true
 	if not travel_combat and not pan_heat.is_cold() and active_recipes.has("fire_ring"):
 		# 火环伤害交给波前逐个结算：扫到敌人才弹开并炸出冲击环
@@ -543,7 +583,118 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 	return null
 
 
+func _clear_curio() -> void:
+	if _curio_mode in ["clockwork_deer", "flying_pan"] and hero_motion != null and hero_motion.action == &"PianoRest":
+		hero_motion.action = &""
+		hero_motion.update(0.0, move_speed, 0.0, false)
+	if is_instance_valid(_curio_model):
+		_curio_model.queue_free()
+	_curio_model = null
+	_curio_mode = ""
+	_curio_air_jump = false
+	_curio_flight_landing = false
+	if is_instance_valid(visual_root):
+		visual_root.position.y = 0.85
+
+
+func _toggle_curio(id: String) -> void:
+	if not is_physics_processing() or not has_meta("snow_town_safe") or not RunState.curio_owned.has(id):
+		return
+	if cooking or climbing or dodge_time > 0.0 or health <= 0.0:
+		return
+	if _curio_mode == id:
+		if id == "flying_pan" and not is_on_floor():
+			_curio_flight_landing = true
+		else:
+			_clear_curio()
+		return
+	if not is_on_floor():
+		return
+	_clear_curio()
+	var filenames := {"spring_boots":"spring_frog_boots.glb", "clockwork_deer":"caramel_clockwork_deer.glb", "flying_pan":"windward_flying_pan.glb"}
+	var packed := load("res://assets/town_props/curio/" + str(filenames[id])) as PackedScene
+	if packed == null:
+		return
+	_curio_mode = id
+	_curio_model = packed.instantiate() as Node3D
+	_curio_model.name = "EquippedCurio"
+	_curio_model.rotation.y = PI
+	add_child(_curio_model)
+	_curio_stride = 0.0
+	if id == "spring_boots":
+		_curio_model.scale = Vector3.ONE * 0.46
+		_curio_model.position = Vector3(0, -0.05, 0.08)
+		visual_root.position.y = 1.12
+	elif id == "clockwork_deer":
+		_curio_model.scale = Vector3.ONE * 0.78
+		visual_root.position.y = 2.43
+	else:
+		_curio_model.scale = Vector3.ONE * 0.86
+		visual_root.position.y = 1.49
+		_curio_flight_floor = global_position.y
+		_curio_flight_landing = false
+	if id in ["clockwork_deer", "flying_pan"] and hero_motion != null:
+		hero_motion.action = &""
+		hero_motion.perform(&"PianoRest")
+		hero_motion.player.advance(0.1)
+		hero_motion.skeleton.force_update_all_bone_transforms()
+		var bone := hero_motion.skeleton.find_bone("Thigh.L")
+		if bone >= 0:
+			var hip := hero_motion.skeleton.to_global(hero_motion.skeleton.get_bone_global_pose(bone).origin)
+			var seat := 2.01 * 0.78 if id == "clockwork_deer" else 0.89 * 0.86
+			visual_root.position.y += clampf(global_position.y + seat + 0.13 - hip.y, -0.55, 0.55)
+	_curio_rider_height = visual_root.position.y
+
+
+func _curio_move(movement: Vector3, delta: float) -> void:
+	var riding_deer := _curio_mode == "clockwork_deer"
+	var speed := 11.8 if riding_deer else 8.5
+	if not riding_deer and Input.is_physical_key_pressed(KEY_SHIFT):
+		speed = 12.3
+	if _curio_flight_landing:
+		movement = Vector3.ZERO
+	velocity.x = move_toward(velocity.x, movement.x * speed, delta * 22.0)
+	velocity.z = move_toward(velocity.z, movement.z * speed, delta * 22.0)
+	if riding_deer:
+		if Input.is_action_just_pressed("jump") and is_on_floor():
+			velocity.y = 8.6
+		elif is_on_floor() and velocity.y <= 0.0:
+			velocity.y = -0.8
+		else:
+			velocity.y -= gravity * delta
+	else:
+		var desired_y := 0.0
+		if _curio_flight_landing or Input.is_physical_key_pressed(KEY_CTRL):
+			desired_y = -3.8
+		elif Input.is_physical_key_pressed(KEY_SPACE) and global_position.y < _curio_flight_floor + 11.0:
+			desired_y = 4.0
+		velocity.y = move_toward(velocity.y, desired_y, delta * 10.0)
+	move_and_slide()
+	if movement.length_squared() > 0.02:
+		var angle := atan2(-movement.x, -movement.z)
+		rotation.y = lerp_angle(rotation.y, angle, 1.0-exp(-8.0*delta))
+	_curio_stride += delta * (7.0 if movement.length_squared() > 0.05 else 2.0)
+	if is_instance_valid(_curio_model):
+		if riding_deer:
+			var bounce := 0.045 * absf(sin(_curio_stride))
+			_curio_model.position.y = bounce
+			visual_root.position.y = _curio_rider_height + bounce
+		else:
+			_curio_model.rotation.z = lerpf(_curio_model.rotation.z, -movement.x * 0.12, delta*5.0)
+	if _curio_flight_landing and is_on_floor():
+		_clear_curio()
+		return
+	if hero_motion != null:
+		hero_motion.update(0.0, move_speed, 0.0, false)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Z, KEY_X, KEY_C]:
+		var item: String = {KEY_Z:"spring_boots", KEY_X:"clockwork_deer", KEY_C:"flying_pan"}[event.physical_keycode]
+		if has_meta("snow_town_safe") and RunState.curio_owned.has(item):
+			_toggle_curio(item)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_V:
 		if is_physics_processing() and not climbing and dodge_time <= 0.0 and play_hero_action(&"Wave"):
 			if camera != null:

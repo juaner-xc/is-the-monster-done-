@@ -21,15 +21,17 @@ var _mat: StandardMaterial3D
 var _finishing := false
 var _visual_only := false
 var _targets: Array = []
+var _triggers_cooking := true
 
 
-func configure(center: Vector3, damage: float, max_radius: float, duration: float, visual_only := false, targets: Array = []) -> void:
+func configure(center: Vector3, damage: float, max_radius: float, duration: float, visual_only := false, targets: Array = [], triggers_cooking := true) -> void:
 	_center = center
 	_damage = damage
 	_max_radius = max_radius
 	_duration = duration
 	_visual_only = visual_only
 	_targets = targets.duplicate()
+	_triggers_cooking = triggers_cooking
 	position = Vector3(center.x, 0.12, center.z)
 
 
@@ -75,7 +77,11 @@ func _physics_process(delta: float) -> void:
 			var hit_point: Vector3 = enemy.global_position + Vector3.UP * (0.7 * enemy.scale.y)
 			ImpactRing3D.spawn_fire_hit(get_tree().current_scene, hit_point)
 			if not _visual_only and _damage > 0.0:
-				enemy.take_damage(_damage, push.normalized() * HIT_KNOCKBACK)
+				var knockback := push.normalized() * HIT_KNOCKBACK
+				if _triggers_cooking and enemy.has_method("take_fire_ring_hit"):
+					enemy.take_fire_ring_hit(_damage, knockback)
+				else:
+					enemy.take_damage(_damage, knockback)
 			else:
 				enemy.take_damage(0.0, push.normalized() * HIT_KNOCKBACK)
 			enemy_hit.emit(enemy)

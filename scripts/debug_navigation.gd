@@ -19,9 +19,6 @@ func _ready():
 	home_button.focus_mode = Control.FOCUS_NONE
 	home_button.custom_minimum_size = Vector2(152, 25)
 	home_button.add_theme_font_size_override("font_size", 13)
-	var font = SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei"])
-	home_button.add_theme_font_override("font",font)
 	for state in ["normal","hover","pressed"]:
 		home_button.add_theme_stylebox_override(state,Book.style(Color("173039ee"),Book.GOLD,3))
 	home_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)

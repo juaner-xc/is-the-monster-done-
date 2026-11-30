@@ -9,7 +9,6 @@ var wood: StandardMaterial3D
 var gold: StandardMaterial3D
 var teal: StandardMaterial3D
 var purple: StandardMaterial3D
-var font: SystemFont
 
 func build(target: Node3D):
 	root = target
@@ -21,8 +20,6 @@ func build(target: Node3D):
 	gold = mat("GoldenLight", Color("e5bd6a"), 0.3, 0.8)
 	teal = mat("ResidentBranch", Color("49c7bc"), 0.3, 0.7)
 	purple = mat("ExtractingMagic", Color("a263df"), 0.2, 1.3)
-	font = SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC"])
 	_build_shell()
 	var ceiling = preload("res://scripts/banquet_ceiling.gd").new()
 	ceiling.build()
@@ -96,7 +93,6 @@ func text(parent, label, value: String, pos: Vector3, size := 38):
 	var n = Label3D.new()
 	n.name = label
 	n.text = value
-	n.font = font
 	n.font_size = size
 	n.pixel_size = 0.015
 	n.billboard = BaseMaterial3D.BILLBOARD_ENABLED

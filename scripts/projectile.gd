@@ -113,9 +113,17 @@ func _on_lance_hit(pos: Vector3, normal: Vector3, collider: Object) -> void:
 	# 打到东西才破碎；打空（飞到 max_distance / timeout）collider 为 null，不生成碎冰
 	_spawn_shatter(pos + normal * 0.15, normal)
 	if collider.is_in_group("enemies") and collider.has_method("take_damage"):
-		collider.take_damage(damage, direction * 4.0)
-		if slow_strength > 0.0 and collider.has_method("apply_slow"):
-			collider.apply_slow(slow_strength, 2.5)
+		_apply_hit(collider)
+
+
+func _apply_hit(enemy: Node) -> void:
+	var knockback := direction * 4.0
+	if slow_strength > 0.0 and enemy.has_method("take_ice_shot_hit"):
+		enemy.take_ice_shot_hit(damage, knockback, slow_strength)
+	else:
+		enemy.take_damage(damage, knockback)
+		if slow_strength > 0.0 and enemy.has_method("apply_slow"):
+			enemy.apply_slow(slow_strength, 2.5)
 
 
 ## 命中处生成碎冰，挂在 current_scene 下独立存活，播完自行释放。
@@ -151,9 +159,7 @@ func _on_body_entered(body: Node) -> void:
 	if _hits_left > 0 and not _hit_targets.has(body.get_instance_id()) and body.is_in_group("enemies") and body.has_method("take_damage"):
 		_hit_targets[body.get_instance_id()] = true
 		_hits_left -= 1
-		body.take_damage(damage, direction * 4.0)
-		if slow_strength > 0.0 and body.has_method("apply_slow"):
-			body.apply_slow(slow_strength, 2.5)
+		_apply_hit(body)
 		if _hits_left == 0:
 			queue_free()
 

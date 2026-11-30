@@ -41,6 +41,7 @@ const DISH_DESCRIPTIONS := {
 	"spicy": ["fire_ring", "食用后强化接下来三次攻击料理。"],
 	"bitter": ["pudding", "4 秒内持续回血，期间移动变慢。"],
 	"dish_lava_pudding": ["pudding", "4 秒内持续回血。"],
+	"dish_snow_night_honey_milk": ["pudding", "食用后立刻恢复 20% 最大生命。"],
 	"dish_caramel_oil": ["sauce", "移动速度提高 15%，持续 10 秒。"],
 	"dish_lava_candy": ["candy", "伤害提高 15%，持续 10 秒。"],
 	"dish_smooth_sauce": ["sauce", "受到的伤害降低 20%，持续 8 秒。"],
@@ -360,6 +361,7 @@ func build_guide() -> void:
 		"F 交互／继续对白　V 挥手",
 		"R 备餐　Tab 背包　B 装备",
 		"F1 手册　Esc 设置／关闭",
+		"H 脱困（回到附近安全位置，不重置进度）",
 		"锅　左键挥锅　右键放爆炒火圈",
 		"法杖　按住右键瞄准　左键发射冰沙弹",
 		"获得法杖后　滚轮上切法杖，下切锅",
@@ -527,6 +529,7 @@ func use_food(id: String) -> void:
 		"cold": hero.pan_heat.adjust(-30);hero.timed[id]=3.0
 		"crust": hero.crust_hits=2;hero.timed[id]=10.0
 		"spicy": hero.spicy_shots=3
+		"dish_snow_night_honey_milk": hero.heal(hero.max_health * 0.20)
 		"bitter","dish_lava_pudding": hero.timed[id]=4.0
 		"dish_smooth_sauce": hero.timed[id]=8.0
 		_: hero.timed[id]=10.0

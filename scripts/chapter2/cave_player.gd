@@ -2,6 +2,7 @@ class_name CavePlayer
 extends CharacterBody3D
 
 const HeroInput = preload("res://scripts/hero_input.gd")
+var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var travel_combat := false
 var staff_mode := false
@@ -121,6 +122,16 @@ func _physics_process(delta: float) -> void:
 	pan_heat.tick(delta, not staff_mode)
 	if travel_combat and health > 0 and health_regeneration > 0 and health < max_health: heal(health_regeneration*delta)
 	if health <= 0.0:
+		return
+	var recovery_allowed: bool = not movement_locked and not cooking and (camera == null or not camera.get("cinematic_locked"))
+	if unstuck.tick(self, delta, is_on_floor() and dodge_time <= 0.0 and not is_on_wall(), recovery_allowed):
+		_jumping = false
+		dodge_time = 0.0
+		dodge_invulnerable_time = 0.0
+		invulnerable_time = 0.0
+		dodge_presentation.cancel()
+		_finish_dodge(false)
+		if camera != null: camera.set("initialized", false)
 		return
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)

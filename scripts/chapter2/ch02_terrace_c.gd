@@ -48,6 +48,7 @@ var _photo_guard := 0.0
 var _world_unhandled: Array[Node] = []
 var _drink_tween: Tween
 var _photo_point: Node3D
+var _cooking_station: CookingStation
 @export var compact_floor := false
 
 
@@ -560,6 +561,14 @@ func _build_prep_row() -> void:
 	_steam_at(Vector3(hob_x - 0.30, center.y + 1.55, z0), 0.16, 7)
 	_deco_cyl(0.19, 0.15, 0.22, Vector3(hob_x + 0.30, center.y + 1.24, z0), Ch02Materials.iron(Color(0.24, 0.22, 0.19)))
 
+	# 料理台就架在右边这口灶眼上：全程唯一一处「拿料就能做」的灶。
+	_build_cooking_station(hob_x + 0.30, z0)
+	# 台前地上两只筐：居民先把料搁在这儿，等人来备餐
+	_add_ingredient_spot("sugar", Vector3(x0 + 3.0, center.y + 0.7, z0 + 1.15),
+			"ch02.ing_kitchen_sugar")
+	_add_ingredient_spot("cream", Vector3(x0 + 4.6, center.y + 0.7, z0 + 1.15),
+			"ch02.ing_kitchen_cream")
+
 	# 台面陈设：案板、蔬菜、陶罐、香料罐
 	_deco_box(Vector3(0.95, 0.05, 0.55), Vector3(x0 + 2.95, center.y + 1.03, z0 + 0.10),
 			Ch02Materials.wood(Color(0.46, 0.30, 0.16)))
@@ -598,6 +607,26 @@ func _build_prep_row() -> void:
 	body.add_child(shape)
 	body.position = Vector3(mid, center.y + 0.55, z0)
 	add_child(body)
+
+
+## 料理台：架在双灶眼的右眼上，位置就贴着操作台。
+## 能源接给奶蛙的锅时这里只剩冷灶——能备餐，但不能「再烧半格」。
+func _build_cooking_station(x: float, z: float) -> void:
+	_cooking_station = CookingStation.new()
+	_cooking_station.name = "KitchenCookingStation"
+	_cooking_station.station_name = "备用小灶"
+	_cooking_station.interact_range = 3.2
+	_cooking_station.position = Vector3(x, center.y + 1.05, z)
+	add_child(_cooking_station)
+
+
+func _add_ingredient_spot(id: String, pos: Vector3, flag: String) -> void:
+	var node := CaveIngredient.new()
+	node.name = "Ingredient_%s" % id
+	node.ingredient_id = id
+	node.flag_key = flag
+	node.position = pos
+	add_child(node)
 
 
 # ------------------------------------------------------------------ 宫廷窗
@@ -1561,6 +1590,8 @@ func _apply_state() -> void:
 	var supply := bool(Ch02State.get_flag("volc_workshop_supply_ready", false))
 	for flame in _flames:
 			flame.visible = supply
+	if _cooking_station != null:
+			_cooking_station.set_heat(supply)
 	if supply:
 			_spawn_residents()
 	else:

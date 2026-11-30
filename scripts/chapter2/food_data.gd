@@ -5,7 +5,8 @@ extends RefCounted
 
 const BattleRecipes = preload("res://scripts/recipe_system.gd")
 const BURNT := "burnt_scraps"
-
+## 帐篷那锅汤：不在配方表里，是剧情做出来的第一道菜，只发一次
+const TENT_SOUP := "dish_tent_soup"
 # 食材：shape 用于没有模型时程序化生成外观（bar/block/can/crystals）
 const INGREDIENTS := {
 	"snow_cream": {
@@ -97,6 +98,20 @@ const RECIPES := [
 		"buff": "defense",
 		"desc": "奶油与黄油打发成的乳酱，口感柔滑。",
 	},
+	{
+		"id": "cocoa_butter",
+		"inputs": ["chocolate", "butter"],
+		"dish": "dish_cocoa_butter",
+		"buff": "speed",
+		"desc": "可可和黄油搅在一起，抹在什么都香。",
+	},
+	{
+		"id": "sweet_cream",
+		"inputs": ["cream", "sugar"],
+		"dish": "dish_sweet_cream",
+		"buff": "heal",
+		"desc": "奶油打到发白，糖一撒就化。",
+	},
 ]
 
 const DISHES := {
@@ -105,6 +120,9 @@ const DISHES := {
 	"dish_caramel_oil": {"name": "焦香糖油", "color": "e8b23a"},
 	"dish_lava_candy": {"name": "熔岩硬糖", "color": "e05243"},
 	"dish_smooth_sauce": {"name": "柔滑乳酱", "color": "f0e2b8"},
+	"dish_cocoa_butter": {"name": "熔岩可可抹酱", "color": "8a5a3a"},
+	"dish_sweet_cream": {"name": "雪顶奶霜", "color": "fff4de"},
+	"dish_tent_soup": {"name": "帐篷那锅汤", "color": "d8a05a"},
 }
 
 
@@ -183,8 +201,16 @@ static func find_recipe(id_a: String, id_b: String) -> Dictionary:
 			return recipe
 	if id_a == BURNT or id_b == BURNT:
 		var other := id_b if id_a == BURNT else id_a
-		var dark: String = {"black_salt":"dark_dish","chili":"spicy","caramel":"bitter","ice":"cold","flour":"crust"}.get(other,"")
-		return {} if dark.is_empty() else {"id":dark,"dish":dark}
+		# 火山段这四样也能救回来：糊掉的东西 + 任意一份料 = 一道黑暗料理，
+		# 失败不是纯亏，只是要拿一份好料去赔。
+		var dark_map := {
+			"black_salt": "dark_dish", "chili": "spicy", "caramel": "bitter",
+			"ice": "cold", "flour": "crust",
+			"chocolate": "dark_dish", "cream": "cold",
+			"butter": "bitter", "sugar": "bitter",
+		}
+		var dark: String = String(dark_map.get(other, ""))
+		return {} if dark.is_empty() else {"id": dark, "dish": dark}
 	for id in BattleRecipes.RECIPE_DETAILS:
 		var inputs: Array = BattleRecipes.RECIPE_DETAILS[id]["ingredients"]
 		if inputs.has(id_a) and inputs.has(id_b):

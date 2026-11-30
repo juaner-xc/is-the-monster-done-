@@ -1,4 +1,5 @@
 extends CharacterBody3D
+const UiSfx := preload("res://scripts/ui_sfx.gd")
 
 const HeroInput = preload("res://scripts/hero_input.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
@@ -97,8 +98,12 @@ var _action_flash_mesh: CylinderMesh
 var _climb_dir := Vector3.UP
 var _ladder_lock := 0.0  # 到顶翻越后的爬梯锁定，防止在坡顶被重新吸附
 
+var footstep_timer := 0.0
+var footstep_player: AudioStreamPlayer
+
 func _ready() -> void:
 	HeroInput.ensure()
+	footstep_player = UiSfx.create_footstep_player(self)
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_to_group("player")
 	add_to_group("Player")
@@ -156,7 +161,7 @@ func _physics_process(delta: float) -> void:
 		right.y = 0.0
 		movement = right.normalized() * input_vector.x - forward * input_vector.y
 
-	if not _curio_mode.is_empty() and (not has_meta("snow_town_safe") or not RunState.curio_owned.has(_curio_mode)):
+	if not _curio_mode.is_empty() and (not _curio_allowed(_curio_mode) or not RunState.curio_owned.has(_curio_mode)):
 		_clear_curio()
 	if _curio_mode in ["clockwork_deer", "flying_pan"]:
 		_curio_move(movement, delta)
@@ -269,6 +274,16 @@ func _physics_process(delta: float) -> void:
 	else:
 		ripple_timer = 0.0
 	move_and_slide()
+	var hs := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and hs > 0.5 and not climbing and dodge_time <= 0.0:
+		footstep_timer -= delta
+		if footstep_timer <= 0.0:
+			footstep_timer = lerpf(0.52, 0.30, clampf(hs / maxf(move_speed, 0.01), 0.0, 1.0))
+			if footstep_player != null and not footstep_player.playing:
+				footstep_player.pitch_scale = 1.0 + randf_range(-0.12, 0.12)
+				footstep_player.play()
+	else:
+		footstep_timer = 0.0
 	if _jumping and is_on_floor() and velocity.y <= 0.0:
 		_jumping = false
 		if not dodge_presentation.active:
@@ -460,6 +475,7 @@ func _basic_attack() -> void:
 	var hit_count := hit_targets.size()
 	pan_heat.stir(hit_count)
 	if hit_count > 0:
+		UiSfx.play_enemy_hit(self)
 		camera_shake_requested.emit(minf(0.3, 0.11 + hit_count * 0.025), 0.14)
 
 
@@ -597,8 +613,14 @@ func _clear_curio() -> void:
 		visual_root.position.y = 0.85
 
 
+func _curio_allowed(id: String) -> bool:
+	var host := get_tree().current_scene
+	if host != null and host.has_method("snow_curio_allowed"):
+		return host.snow_curio_allowed(id)
+	return has_meta("snow_town_safe")
+
 func _toggle_curio(id: String) -> void:
-	if not is_physics_processing() or not has_meta("snow_town_safe") or not RunState.curio_owned.has(id):
+	if not is_physics_processing() or not _curio_allowed(id) or not RunState.curio_owned.has(id):
 		return
 	if cooking or climbing or dodge_time > 0.0 or health <= 0.0:
 		return
@@ -856,6 +878,7 @@ func _configure_skin_materials(model: Node) -> void:
 
 
 func _play_pan_swing() -> void:
+	UiSfx.play_pan_swing(self)
 	if hero_motion != null:
 		play_hero_action(&"PanSwing")
 		return

@@ -55,7 +55,7 @@ func _build_interface() -> void:
 	left.add_child(Book.label("雪原边境",56,Book.INK))
 	left.add_child(Book.rule())
 	left.add_child(Book.paragraph("风雪掩住了来路，\n却掩不住一缕炊烟。",23,Color("56452e")))
-	left.add_child(Book.paragraph("一次失控的料理，把你带到了陌生的雪原。风雪中，一位老人正俯身看着你。带上平底锅，寻找回去的线索。",18,Color("66543d")))
+	left.add_child(Book.paragraph("一次失控的料理，把你带到了陌生的雪原。这里的居民用被丢弃的旧物建起家园，山口却有一座从不停火的烤炉。带上平底锅，寻找回家的线索。",18,Color("66543d")))
 	var space := Control.new()
 	space.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(space)
@@ -71,7 +71,7 @@ func _build_interface() -> void:
 	body.add_child(right)
 	right.add_child(Book.label("北 境 见 闻    /    THE FROSTLANDS",16,Color("755d38")))
 	right.add_child(Book.map_picture(260))
-	var quote := Book.paragraph("“火焰能煮熟食物。什么才能填满饥饿？”",19,Color("65523a"))
+	var quote := Book.paragraph("“总有一盏灯，是留给还没回来的人。”",19,Color("65523a"))
 	quote.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(quote)
 	var footer := HBoxContainer.new()

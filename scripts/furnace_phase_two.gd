@@ -11,6 +11,7 @@ var transforming := false
 var active := false
 var elapsed := 0.0
 var damage_clock := 1.5
+var cooling_left := 0.0
 var pieces: Array = []
 var parts: Node3D
 var fx: Node3D
@@ -123,6 +124,10 @@ func _add_piece(mesh, mat, rest: Transform3D, random):
 	var scatter = Vector3(cos(angle) * radius, maxf(0.5, rest.origin.y + random.randf_range(0.8, 2.1)), sin(angle) * radius)
 	pieces.append({"node": node, "rest": rest, "scatter": scatter, "spin": Vector3(random.randf_range(-2.5, 2.5), random.randf_range(-3, 3), random.randf_range(-2.5, 2.5)), "seed": random.randf_range(0, TAU)})
 
+func cool_with_ice() -> void:
+	if not active or transforming: return
+	cooling_left = 3.0
+
 func tick(delta: float):
 	if not is_instance_valid(enemy) or enemy.dead:
 		stop()
@@ -135,14 +140,15 @@ func tick(delta: float):
 		_animate_parts()
 		if elapsed >= DURATION: finish_transform()
 	if active and not was_transforming:
+		cooling_left = maxf(0.0, cooling_left - delta)
 		damage_clock -= delta
 		if damage_clock <= 0:
 			damage_clock = 1.0
 			var offset = actor.global_position - enemy.global_position
 			if Vector2(offset.x, offset.z).length() <= RADIUS and absf(offset.y) < 6.0:
-				actor.take_damage(HEAT_DAMAGE)
+				actor.take_damage(HEAT_DAMAGE * (0.5 if cooling_left > 0.0 else 1.0))
 				damage_ticks += 1
-	if is_instance_valid(light): light.light_energy = (3.2 if active else 1.4) + sin(elapsed * 5) * 0.35
+	if is_instance_valid(light): light.light_energy = (1.6 if cooling_left > 0.0 else (3.2 if active else 1.4)) + sin(elapsed * 5) * 0.35
 	if active:
 		for mat in visual.hot_materials: mat.emission_energy_multiplier = 2.5 + sin(elapsed * 6) * 0.25
 	if is_instance_valid(field_mat): field_mat.set_shader_parameter("clock", elapsed)

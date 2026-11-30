@@ -667,6 +667,7 @@ func _toggle_chapters() -> void:
 
 
 func _set_scroll(opened: bool) -> void:
+	UiSfx.play_page_turn(self)
 	scroll_open = opened
 	scroll_committing = false
 	if is_instance_valid(scroll_tween): scroll_tween.kill()
@@ -800,6 +801,7 @@ func _open_settings() -> void:
 	_modal_button(col,"返回书屋",_close_modal).grab_focus()
 
 func _confirm_exit() -> void:
+	UiSfx.play_door_open(self)
 	var col := _new_modal("离开书屋？")
 	var message := "已保存的旅程记录会保留。" if RunState.PERSIST_PROGRESS else "退出后，本次试玩进度会清除。"
 	col.add_child(_label(message,18,Color("cbbf9f")))

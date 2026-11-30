@@ -2,6 +2,7 @@ class_name CavePlayer
 extends CharacterBody3D
 
 const HeroInput = preload("res://scripts/hero_input.gd")
+const AUDIO = preload("res://scripts/chapter2/ch02_audio.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var travel_combat := false
@@ -15,6 +16,8 @@ var damage_reduction := 0.0
 var health_regeneration := 0.0
 const FIRE_RING_WAVE = preload("res://scenes/fire_ring_effect.tscn")
 var _jumping := false
+## 脚步节流：跑起来约 0.42 秒一步
+var _step_timer := 0.0
 
 const PanHeat = preload("res://scripts/pan_heat.gd")
 var pan_heat := PanHeat.new()
@@ -92,6 +95,8 @@ var damage_cooldown := 0.0
 ## 死亡后回到哪里（熔岩即死用）
 var respawn_point := Vector3.ZERO
 var _health_fill: ColorRect
+var _dish_label: Label
+var _dish_text := ""
 
 var _focus: Node = null
 var _locomotion_clip: StringName
@@ -254,11 +259,26 @@ func _physics_process(delta: float) -> void:
 			attack_dish_missing.emit("fire_ring")
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_footsteps(delta)
 	if movement_locked:
 		return
 	if Input.is_action_just_pressed("interact"):
 		_try_interact()
+
+
+## 脚步：落地、没在闪避、水平速度够快才响；pitch 抖动出四个变体的错觉
+func _update_footsteps(delta: float) -> void:
+	if movement_locked or not is_on_floor() or dodge_time > 0.0 or health <= 0.0:
+		_step_timer = 0.0
+		return
+	if Vector2(velocity.x, velocity.z).length() < 1.2:
+		_step_timer = 0.0
+		return
+	_step_timer -= delta
+	if _step_timer <= 0.0:
+		_step_timer = 0.42
+		AUDIO.play_step(self, global_position, -17.0)
 
 
 func _try_interact() -> void:
@@ -700,6 +720,7 @@ func take_damage(amount: float) -> void:
 	health = maxf(0.0, health - amount)
 	health_changed.emit(health, max_health)
 	_flash_damage()
+	AUDIO.play_3d(self, "player_hurt", global_position, -7.0, 22.0)
 	if health <= 0.0:
 		_on_defeated()
 	elif amount > 0.0:
@@ -808,6 +829,33 @@ func _build_health_bar() -> void:
 		count.text = "%d / %d" % [ceili(maxf(0.0, current)), roundi(maximum)]
 	health_changed.connect(refresh)
 	refresh.call(health, max_health)
+	_build_dish_meter(root)
+
+
+## 锅里还剩几份：锅模式 / 法杖模式各显示对应料理的余量。
+func _build_dish_meter(root: Control) -> void:
+	var panel := PanelContainer.new()
+	panel.name = "DishMeter"
+	panel.position = Vector2(26, 113)
+	panel.custom_minimum_size.x = 214
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(panel)
+	var card := StyleBoxFlat.new()
+	card.bg_color = Color("241614ed")
+	card.border_color = Color("946040")
+	card.border_width_left = 2
+	card.border_width_bottom = 1
+	card.set_corner_radius_all(4)
+	card.content_margin_left = 10
+	card.content_margin_right = 10
+	card.content_margin_top = 4
+	card.content_margin_bottom = 5
+	panel.add_theme_stylebox_override("panel", card)
+	_dish_label = Label.new()
+	_dish_label.text = "锅里　—"
+	_dish_label.add_theme_font_size_override("font_size", 13)
+	_dish_label.add_theme_color_override("font_color", Color("edc2a2"))
+	panel.add_child(_dish_label)
 
 
 func _on_pan_burned() -> void:
@@ -826,6 +874,11 @@ func spend_dish(id: String) -> bool:
 	inv.changed.emit()
 	return true
 
+## 这道菜的效果还剩多少秒（0 = 没在生效）。Boss 那边读它做料理联动。
+func buff_left(id: String) -> float:
+	return maxf(0.0, float(timed.get(id, 0.0)))
+
+
 func meal_power() -> float:
 	var boosted := spicy_shots > 0
 	pan_heat.adjust(-10.0 if boosted else -18.0)
@@ -843,8 +896,8 @@ func _tick_kitchen(delta: float) -> void:
 		input_latch = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	for id in timed.keys():
 		var step := minf(delta, float(timed[id]))
-		if id == "dish_lava_pudding" or id == "bitter":
-			heal(max_health * (0.05 if id == "dish_lava_pudding" else 0.0625) * step)
+		if id == "dish_lava_pudding" or id == "bitter" or id == "dish_sweet_cream" or id == "dish_tent_soup":
+			heal(max_health * (0.05 if id != "bitter" else 0.0625) * step)
 		timed[id] -= step
 		if timed[id] <= 0:
 			timed.erase(id)
@@ -856,9 +909,14 @@ func _tick_kitchen(delta: float) -> void:
 	health_regeneration = 0.35 if "cream_guard" in guards else 0.0
 	damage_reduction = 0.08 * (int("pastry_shield" in guards) + int("baked_sweet_potato" in guards)) + 0.2 * int(timed.has("dish_smooth_sauce"))
 	damage_multiplier = 1.0 + 0.28 * int("dark_dish" in guards) + 0.15 * int(timed.has("dish_lava_candy"))
-	move_speed = 6.2 * (1.15 if timed.has("dish_caramel_oil") else 1.0) * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
+	move_speed = 6.2 * (1.15 if timed.has("dish_caramel_oil") or timed.has("dish_cocoa_butter") else 1.0) * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
 	if hero_motion != null:
 		hero_motion.wardrobe.combat_mode = "staff" if staff_mode else "pan"
 		hero_motion.wardrobe.update(hero_motion.current, false)
+	if _dish_label != null:
+		var dish_text := kitchen_status()
+		if dish_text != _dish_text:
+			_dish_text = dish_text
+			_dish_label.text = "锅里　%s" % dish_text
 	if camera != null:
 		camera.fov = lerpf(camera.fov, 50.0 if staff_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))

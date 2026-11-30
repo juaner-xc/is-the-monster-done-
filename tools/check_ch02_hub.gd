@@ -55,6 +55,20 @@ func _run() -> void:
 	scene.call("_on_npc_talk", taotao)
 	_check(bool(dialogue.call("is_playing")), "初遇对白已开始")
 	var first: Array = Ch02Lines.taotao_first()
+	# 影片末她已经推着车走远，场景开场必须先把她接回坡口，否则和影片对不上
+	_check(first.size() > 0 and String(first[0].get("text", "")).contains("推回来"),
+			"初遇开场交代陶陶把车推回坡口")
+	# 山道上那辆车要「先听见、后看见」：带车轮的铃声必须排在岩壁卸货铃之前
+	var idx_cart := -1
+	var idx_bell := -1
+	for i in first.size():
+		var f := String((first[i] as Dictionary).get("fx", ""))
+		if f == "bell_cart" and idx_cart < 0:
+			idx_cart = i
+		if f == "bell" and idx_bell < 0:
+			idx_bell = i
+	_check(idx_cart >= 0 and idx_bell >= 0 and idx_cart < idx_bell,
+			"带车轮的铃声排在近处卸货铃之前")
 	var lines = dialogue.get("_lines")
 	_check(lines is Array and (lines as Array).size() == first.size(), "初遇对白句数与数据一致")
 	for i in first.size():

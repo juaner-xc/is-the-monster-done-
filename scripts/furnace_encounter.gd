@@ -99,7 +99,9 @@ func _process(delta: float) -> void:
 			if phase.active:
 				phase_label.text = "Ⅱ  双把手护芯 · 减伤 82% · 热场 12 m" if boss.furnace_brain.is_guarding_core() else "Ⅱ  张嘴发狂 · 减伤 55% · 小心面包雨"
 				if boss.furnace_brain.state == "cool": phase_label.text = "Ⅱ  把手松开 · 炉芯暴露 · 伤害 ×1.65"
-			phase_label.add_theme_color_override("font_color", Color("ffad73"))
+			if phase.active and phase.cooling_left > 0.0:
+				phase_label.text += " · 冰沙降温（热场伤害减半）"
+		phase_label.add_theme_color_override("font_color", Color("ffad73"))
 		for smoke in get_tree().get_nodes_in_group("furnace_chimney_smoke"):
 			var size_factor = 1.5 if is_instance_valid(phase) and phase.active else 1.0
 			smoke.global_position = boss.global_position + boss.global_basis * Vector3(0.27, 3.45, 0.15) * size_factor
@@ -133,6 +135,7 @@ func _begin_combat() -> void:
 	_start_intro()
 
 func _clear_other_enemies() -> void:
+	game.reset_interrupted_story_encounters()
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if enemy != boss:
 			enemy.set_physics_process(false)

@@ -45,6 +45,9 @@ const DISH_DESCRIPTIONS := {
 	"dish_caramel_oil": ["sauce", "移动速度提高 15%，持续 10 秒。"],
 	"dish_lava_candy": ["candy", "伤害提高 15%，持续 10 秒。"],
 	"dish_smooth_sauce": ["sauce", "受到的伤害降低 20%，持续 8 秒。"],
+	"dish_cocoa_butter": ["sauce", "移动速度提高 15%，持续 10 秒。"],
+	"dish_sweet_cream": ["pudding", "4 秒内持续回血。"],
+	"dish_tent_soup": ["pudding", "喝一口就暖起来：8 秒内持续回血。"],
 }
 
 func setup(game, chapter_number := 1) -> void:
@@ -188,8 +191,9 @@ func show_page(which: String, focus_category: int = -1) -> void:
 			if from_settings:
 				button("返回设置", func(): show_page("设置"))
 		"任务物品":
-			var names := {"ice_castle_keys": "冰堡钥匙", "coins": "豆奶给的零钱", "matches": "干燥的火柴", "old_recipe_book": "旧食谱"}
+			var names := {"snow_freight_tag": "第07线旧货签", "ice_castle_keys": "冰堡钥匙", "coins": "豆奶给的零钱", "matches": "干燥的火柴", "old_recipe_book": "旧食谱", "gacha_coin": "扭蛋币", "reins": "驯鹿缰绳", "fuel": "热气球燃油", "ferris_ticket": "摩天轮门票", "protective_gear": "滑雪护具"}
 			for id in RunState.quest_items:
+				if String(id).begins_with("curio_cache_"): continue
 				line("%s  ×%d" % [names.get(id, id), RunState.quest_items[id]])
 			button("返回背包", show_page.bind("背包"))
 		"备餐":
@@ -294,8 +298,8 @@ func _meal_entries() -> Array[Dictionary]:
 			description += " 背包另有 %d 份。" % stock
 		var entry := _item("meal_" + id, dish_name(id), data[0], badge, description)
 		if chapter == 2:
-			entry.description = "已收进背包。火山工坊可在灶台合成料理。"
-		elif not paused_before:
+			entry.description = "在火山工坊的灶上做的。现在吃一份，能顶一阵。"
+		if not paused_before and not (chapter == 2 and id in GUARDS):
 			_set_meal_action(entry, id, equipped)
 		entries.append(entry)
 	return entries
@@ -531,9 +535,12 @@ func use_food(id: String) -> void:
 		"spicy": hero.spicy_shots=3
 		"dish_snow_night_honey_milk": hero.heal(hero.max_health * 0.20)
 		"bitter","dish_lava_pudding": hero.timed[id]=4.0
+		"dish_tent_soup": hero.timed[id]=8.0
 		"dish_smooth_sauce": hero.timed[id]=8.0
 		_: hero.timed[id]=10.0
 	RunState.save_progress()
+	if chapter == 2:
+		notice("吃了一份%s。" % FoodData.dish_name(id))
 
 func at_station() -> bool:
 	return chapter == 1 and bool(host.shelter_active)
@@ -546,6 +553,7 @@ func _show_missing_attack_dish(id: String) -> void:
 
 func notice(message: String) -> void:
 	if chapter == 1: host.hud.show_notice(message)
+	elif chapter == 2 and host != null and host.has_method("_notice"): host.call("_notice", message)
 	elif host.has_method("show_notice"): host.show_notice(message)
 	elif host.has_method("_show_notice"): host._show_notice(message)
 	elif host.has_method("_notice"): host._notice(message)

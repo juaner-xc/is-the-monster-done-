@@ -1,0 +1,318 @@
+class_name Ch02Audio
+extends RefCounted
+## 第二章音频：全部用 AudioStreamWAV 在运行时合成，不依赖外部素材。
+## 首次取某个 id 时算一次波形并存进静态缓存，之后复用；
+## 播放器按宿主节点做小池，避免清怪/脚步这类密集事件反复 new + queue_free。
+##
+## 只负责发声，不读也不写任何剧情旗标。
+
+const RATE := 22050
+const POOL_SIZE := 6
+
+## 预热与自检都按这份清单走，新增音效记得同步
+const IDS := [
+	"bell", "bell_cart", "clank", "lid_knock", "plate_clink",
+	"pipe_suck", "valve_turn", "cart_roll", "slime_hit", "slime_die",
+	"player_hurt", "step", "boss_roar", "amb_lava", "pot_bubble", "cook_fail",
+]
+
+static var _cache: Dictionary = {}
+
+
+# ---------------------------------------------------------------- 对外接口
+
+static func stream_for(id: String) -> AudioStreamWAV:
+	if _cache.has(id):
+		return _cache[id] as AudioStreamWAV
+	var made := _make(id)
+	if made != null:
+		_cache[id] = made
+	return made
+
+
+## 进场景时把全部波形先算一遍，避免第一次触发时算 12 秒底噪造成卡顿
+static func prewarm() -> void:
+	for id in IDS:
+		stream_for(String(id))
+
+
+static func play_3d(host: Node, id: String, at: Vector3, db := -8.0, max_dist := 35.0) -> void:
+	var stream := stream_for(id)
+	if stream == null or host == null or not is_instance_valid(host):
+		return
+	var p := _pooled(host, true) as AudioStreamPlayer3D
+	if p == null:
+		return
+	p.stream = stream
+	p.volume_db = db
+	p.max_distance = max_dist
+	p.unit_size = 4.0
+	p.global_position = at
+	p.play()
+
+
+static func play_2d(host: Node, id: String, db := -12.0) -> void:
+	var stream := stream_for(id)
+	if stream == null or host == null or not is_instance_valid(host):
+		return
+	var p := _pooled(host, false) as AudioStreamPlayer
+	if p == null:
+		return
+	p.stream = stream
+	p.volume_db = db
+	p.play()
+
+
+## 脚步：同一份波形靠 pitch 抖动出四个变体，省三份内存
+static func play_step(host: Node, at: Vector3, db := -16.0) -> void:
+	var stream := stream_for("step")
+	if stream == null or host == null or not is_instance_valid(host):
+		return
+	var p := _pooled(host, true) as AudioStreamPlayer3D
+	if p == null:
+		return
+	p.stream = stream
+	p.volume_db = db
+	p.max_distance = 18.0
+	p.unit_size = 3.0
+	p.pitch_scale = randf_range(0.92, 1.09)
+	p.global_position = at
+	p.play()
+
+
+## 场景常驻底噪：一个 AudioStreamPlayer 从 -26dB 淡入到 -18dB
+static func spawn_ambience(host: Node) -> AudioStreamPlayer:
+	if host == null or not is_instance_valid(host):
+		return null
+	var stream := stream_for("amb_lava")
+	if stream == null:
+		return null
+	var p := AudioStreamPlayer.new()
+	p.name = "Ch02Ambience"
+	p.stream = stream
+	p.volume_db = -26.0
+	host.add_child(p)
+	p.play()
+	var tween := host.create_tween()
+	tween.tween_property(p, "volume_db", -18.0, 3.0)
+	return p
+
+
+# ---------------------------------------------------------------- 播放池
+
+static func _pooled(host: Node, is_3d: bool) -> Node:
+	var key := "__ch02_audio_3d" if is_3d else "__ch02_audio_2d"
+	var pool: Array = host.get_meta(key, []) as Array
+	for p in pool:
+		if is_instance_valid(p) and not bool((p as Node).get("playing")):
+			return p
+	if pool.size() >= POOL_SIZE:
+		# 全在响就抢最早那个：短音重叠到 6 个已经很密，再开新节点不划算
+		return pool[0] as Node
+	var player: Node = AudioStreamPlayer3D.new() if is_3d else AudioStreamPlayer.new()
+	host.add_child(player)
+	pool.append(player)
+	host.set_meta(key, pool)
+	return player
+
+
+# ---------------------------------------------------------------- 配方
+
+static func _make(id: String) -> AudioStreamWAV:
+	match id:
+		"bell":
+			return tone([[880.0, 1.0], [1317.0, 0.35], [2203.0, 0.15]], 1.1, 5.0, 0.35)
+		"bell_cart":
+			# 远处滚过来的车先出声，铃在后半段压上来
+			return _concat([
+				roll(1.15, 0.30),
+				tone([[880.0, 1.0], [1317.0, 0.35], [2203.0, 0.15]], 1.0, 6.0, 0.30),
+			])
+		"clank":
+			return sweep(140.0, 55.0, 0.48, 11.0, 0.45, 0.35, 901)
+		"lid_knock":
+			# 锅盖磕两下：一记 0.26s 的金属碰响 + 0.24s 空档 + 同一记
+			var knock := tone([[1210.0, 1.0], [1847.0, 0.42]], 0.26, 25.0, 0.30)
+			return _concat([knock, silence(0.24), knock])
+		"plate_clink":
+			return tone([[1634.0, 1.0], [2494.0, 0.40]], 0.18, 30.0, 0.26)
+		"pipe_suck":
+			return sweep(420.0, 85.0, 0.85, 3.2, 0.42, 0.55, 311)
+		"valve_turn":
+			return ratchet(0.55, 0.11, 0.34, 505)
+		"cart_roll":
+			return roll(1.2, 0.36)
+		"slime_hit":
+			return noise(0.14, 26.0, 0.34, 71, 0.45)
+		"slime_die":
+			return sweep(210.0, 60.0, 0.34, 9.0, 0.40, 0.50, 73)
+		"player_hurt":
+			return sweep(320.0, 140.0, 0.28, 14.0, 0.34, 0.30, 91)
+		"step":
+			return noise(0.09, 38.0, 0.22, 415, 0.30)
+		"boss_roar":
+			return sweep(96.0, 38.0, 1.6, 2.4, 0.42, 0.45, 137)
+		"amb_lava":
+			return loop_ambience(12.0)
+		"pot_bubble":
+			# 开盖时锅里顶着热气冒的三下泡
+			return _concat([
+				sweep(190.0, 96.0, 0.16, 10.0, 0.28, 0.30, 613),
+				silence(0.09),
+				sweep(165.0, 88.0, 0.14, 12.0, 0.24, 0.30, 617),
+				silence(0.12),
+				sweep(205.0, 104.0, 0.18, 9.0, 0.22, 0.28, 619),
+			])
+		"cook_fail":
+			# 糊锅：一声闷下去的低频 + 底噪
+			return sweep(240.0, 70.0, 0.52, 6.0, 0.34, 0.55, 733)
+	return null
+
+
+# ---------------------------------------------------------------- 基元
+
+## 多泛音 + 指数衰减：铃、锅盖、碗碟都按这套叠
+static func tone(freqs: Array, dur: float, decay: float, gain: float) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedByteArray()
+	out.resize(n * 2)
+	for i in n:
+		var t := float(i) / RATE
+		var v := 0.0
+		for pair in freqs:
+			v += float((pair as Array)[1]) * sin(TAU * float((pair as Array)[0]) * t)
+		v *= exp(-t * decay) * gain
+		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	return _wav(out)
+
+
+## 频率下滑 + 噪声底：撞击、倒吸、史莱姆塌陷
+static func sweep(f0: float, f1: float, dur: float, decay: float,
+		gain: float, noise_mix: float, seed_value: int) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedByteArray()
+	out.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var phase := 0.0
+	var grain := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var u := t / dur
+		# u² 让下落前慢后快，像气被抽走
+		phase += TAU * lerpf(f0, f1, u * u) / RATE
+		grain = lerpf(grain, rng.randf_range(-1.0, 1.0), 0.35)
+		var v := (sin(phase) * (1.0 - noise_mix) + grain * noise_mix)
+		v *= exp(-t * decay) * gain
+		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	return _wav(out)
+
+
+## 低通噪声：脚步、布料、短促摩擦。smooth 越小越闷
+static func noise(dur: float, decay: float, gain: float, seed_value: int, smooth: float) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedByteArray()
+	out.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var grain := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		grain = lerpf(grain, rng.randf_range(-1.0, 1.0), smooth)
+		var v := grain * exp(-t * decay) * gain
+		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	return _wav(out)
+
+
+## 周期性颗粒：阀门一格一格转过去的感觉
+static func ratchet(dur: float, period: float, gain: float, seed_value: int) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedByteArray()
+	out.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var grain := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var ph := fmod(t, period)
+		grain = lerpf(grain, rng.randf_range(-1.0, 1.0), 0.40)
+		var v := grain * exp(-ph * 46.0) * gain * minf(1.0, t / 0.03)
+		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	return _wav(out)
+
+
+## 车轮压过碎石：低频颗粒 + 6.5Hz 的路面起伏
+static func roll(dur: float, gain: float) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedByteArray()
+	out.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 640
+	var grain := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		grain = lerpf(grain, rng.randf_range(-1.0, 1.0), 0.10)
+		var bump := 0.62 + 0.38 * sin(TAU * 6.5 * t)
+		var v := (grain * 0.55 + sin(TAU * 78.0 * t) * 0.22) * bump * gain
+		v *= minf(1.0, t / 0.15) * minf(1.0, (dur - t) / 0.30)
+		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	return _wav(out)
+
+
+## 熔岩底噪：47/73Hz 在 12 秒里正好整数个周期，循环接缝听不出来；
+## 三处爆裂都放在内部，不贴首尾。
+static func loop_ambience(dur: float) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedByteArray()
+	out.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var grain := 0.0
+	var bursts := [2.0, 5.6, 9.2]
+	for i in n:
+		var t := float(i) / RATE
+		grain = lerpf(grain, rng.randf_range(-1.0, 1.0), 0.06)
+		var rumble := sin(TAU * 47.0 * t) * 0.30 + sin(TAU * 73.0 * t) * 0.16
+		var v := (rumble + grain * 0.42) * 0.34
+		for b in bursts:
+			var dt := t - float(b)
+			if dt >= 0.0 and dt < 0.45:
+				v += sin(TAU * (70.0 - 90.0 * dt) * dt) * exp(-dt * 9.0) * 0.42
+		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	return _wav(out, true)
+
+
+# ---------------------------------------------------------------- 波形拼装
+
+static func silence(dur: float) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedByteArray()
+	out.resize(n * 2)
+	return _wav(out)
+
+
+static func _concat(parts: Array) -> AudioStreamWAV:
+	var total := 0
+	for part in parts:
+		total += ((part as AudioStreamWAV).data.size())
+	var out := PackedByteArray()
+	out.resize(total)
+	var at := 0
+	for part in parts:
+		var data := (part as AudioStreamWAV).data
+		for i in data.size():
+			out[at + i] = data[i]
+		at += data.size()
+	return _wav(out)
+
+
+static func _wav(samples: PackedByteArray, loop := false) -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = samples
+	if loop:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = samples.size() / 2
+	return stream

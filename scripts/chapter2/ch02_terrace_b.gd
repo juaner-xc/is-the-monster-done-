@@ -69,6 +69,7 @@ func _build() -> void:
 	_build_ceiling_and_wall_decor()
 	_build_shelves()
 	_build_console()
+	_build_ingredient_spots()
 	if not RunState.has_gear("ember_lantern"):
 		var cache := LanternPickup.new()
 		cache.name = "EmberLanternCache"
@@ -80,6 +81,17 @@ func _build() -> void:
 	_spawn_guards()
 	_restore_state()
 	call_deferred("_clear_room_scatter")
+
+
+## 仓库里能翻出一块黄油：原料仓库本来就该有能吃的东西。
+## 带旗标，拿过就不会再刷。
+func _build_ingredient_spots() -> void:
+	var butter := CaveIngredient.new()
+	butter.name = "Ingredient_butter"
+	butter.ingredient_id = "butter"
+	butter.flag_key = "ch02.ing_warehouse_butter"
+	butter.position = center + Vector3(-9.4, 0.7, -7.2)
+	add_child(butter)
 
 
 func _clear_room_scatter() -> void:
@@ -785,10 +797,16 @@ class RecordPickup extends Node3D:
 		add_child(glow)
 
 	func get_prompt() -> String:
+		# 副本在拿走第一份之后还留在货架上：提示改成「再翻一遍」，
+		# 不能让玩家以为这里还能再拾取一次。
+		if bool(Ch02State.get_flag("player_has_transport_record", false)):
+			return "按 [F] 再翻一遍运输记录（看过了）"
 		return "按 [F] 收起运输记录"
 
 	func interact(_who: Node) -> void:
+		var already := bool(Ch02State.get_flag("player_has_transport_record", false))
 		Ch02State.set_flag("player_has_transport_record", true)
 		if terrace != null:
 			terrace.call("_say", LINES.record_pages())
-		queue_free()
+		if not already:
+			queue_free()

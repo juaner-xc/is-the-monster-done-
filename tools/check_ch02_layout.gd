@@ -138,6 +138,9 @@ func _check_boss_flow() -> void:
 	state.call("set_flag", "ch02.has_energy", true)
 	state.call("set_flag", "ch02.energy_branch", "stove")
 	state.call("set_flag", "ch02.energy_branch_set", true)
+	# 控制台现在还要卡帐篷线（食谱 + 那锅汤），缺了它就打不开 Boss 门
+	state.call("set_flag", "ch02.recipe_found", true)
+	state.call("set_flag", "ch02.soup_done", true)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check(scene.find_child("Topo_StairsGate", true, false) == null, "三前置满足后 3F→4F 门已打开")
@@ -203,8 +206,16 @@ func _check_boss_flow() -> void:
 			after.call("close")
 		await get_tree().process_frame
 		hub.call("_show_ending_card")
-		await get_tree().create_timer(4.2).timeout
+		await get_tree().create_timer(5.6).timeout
 		_check(scene.find_child("EndingCard", true, false) == null, "章节结束卡会自动收起")
+		# 章末过场（黑屏旁白 → 残页对白）会把玩家锁住：这里收掉它，
+		# 否则后面的路线走查刚起步就被摁停。
+		var ending_dialogue = hub.get("dialogue")
+		if ending_dialogue != null and bool(ending_dialogue.call("is_playing")):
+			ending_dialogue.call("set_block_signals", true)
+			ending_dialogue.call("stop")
+			ending_dialogue.call("set_block_signals", false)
+		player.set("movement_locked", false)
 
 
 func _check_route() -> void:

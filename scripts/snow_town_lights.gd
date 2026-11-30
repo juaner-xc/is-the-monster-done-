@@ -18,6 +18,7 @@ var _trail: Node3D
 var _spare_bowl: Node3D
 var _marker: Label3D
 var _moving := false
+var _manifest_read := false
 
 
 func _ready() -> void:
@@ -44,13 +45,13 @@ func _process(_delta: float) -> void:
 	if not game.finished and not game.aftermath_active and RunState.snow_route_unlocked and RunState.snow_town_lights_stage == 0 and near_square:
 		_set_stage(1)
 		get_parent().get_node("candy").say_briefly("放下，那是我家屋顶！")
-		game.hud.show_notice("今年还能亮灯吗 · 顺着掉在雪里的灯去旧货运站")
+		game.hud.show_notice("今年还能亮灯吗 · 灯串被当成废品运走了，顺着地上的灯找货运站")
 	_marker.visible = not _moving and not get_tree().paused and not task_text().is_empty()
 
 
 func task_text() -> String:
 	match RunState.snow_town_lights_stage:
-		1: return "在旧站台扳动道岔"
+		1: return "旧站台 · 查看货单" if not _manifest_read else "旧站台 · 扳动道岔，引向空卸货台"
 		2: return "到空卸货台取回灯串"
 		3: return "把灯串送回篝火广场"
 	return ""
@@ -69,6 +70,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	match RunState.snow_town_lights_stage:
 		1:
+			if not _manifest_read:
+				_manifest_read = true
+				_sync_stage()
+				game.hud.show_notice("货单 07 · 误收节日灯串。主线轨道通往山口，左侧支线是空卸货台。再按 F 分流。")
+				return
 			_moving = true
 			_lever.rotation.z = -0.58
 			var motion := create_tween()
@@ -84,7 +90,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		3:
 			_set_stage(4)
 			get_parent().get_node("cocoa").say_briefly("那副碗是给你留的，回来还在。")
-			game.hud.show_notice("今年还能亮灯吗 · 已完成。长桌边给奶蛙留了一只碗。")
+			game.hud.show_notice("灯串已归位 · 长桌为奶蛙留了一只碗。")
 
 
 func _set_stage(stage: int) -> void:
@@ -121,7 +127,7 @@ func _build_station() -> void:
 	_box(self, sign_at + Vector3.UP * 0.75, Vector3(0.12, 1.5, 0.12), WOOD)
 	_box(self, sign_at + Vector3.UP * 1.5, Vector3(1.45, 0.38, 0.12), WOOD)
 	var sign := Label3D.new()
-	sign.text = "旧货运站"
+	sign.text = "旧货运站 · 清退车次 07"
 	sign.font_size = 36
 	sign.pixel_size = 0.0075
 	sign.position = sign_at + Vector3(0, 1.5, 0.068)

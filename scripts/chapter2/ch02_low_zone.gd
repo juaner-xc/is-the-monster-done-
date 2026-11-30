@@ -11,6 +11,7 @@ extends Node3D
 ##  - 熔岩 = 直接死亡（接 Terrain_Main/LavaPools/*/LavaZone）
 
 const HAZARD_GROUP := "ch02_hazard"
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 var player: Node3D
 var hub: Node3D
@@ -34,7 +35,43 @@ func _build() -> void:
 	_built = true
 	add_to_group("zone_lower_entrance")
 	_build_bell_point()
+	_build_ingredient_spots()
 	_hook_lava_hazard()
+
+
+## 低区两处补给：剩下那点巧克力与奶油藏在搬空的屋里。
+## 洞内绕路的人有料可拿，直走的人也不会空手（运输站还有一个配料箱）。
+func _build_ingredient_spots() -> void:
+	var spots := [
+		["chocolate", Vector3(-7.0, 0.7, -6.5)],
+		["cream", Vector3(9.0, 0.7, 7.5)],
+	]
+	for spec in spots:
+		var node := CaveIngredient.new()
+		var id := String(spec[0])
+		node.name = "Ingredient_%s" % id
+		node.ingredient_id = id
+		node.flag_key = "ch02.ing_low_" + id
+		node.position = entry_point + (spec[1] as Vector3)
+		add_child(node)
+	_build_respawn_spots()
+
+
+## 会长回来的两处「余温」采集点：不写旗标，拿走之后要等一阵才重新冒出来。
+## 位置取在两处已知落脚点之间，保证踩得到实地；只给愿意多绕一圈的人一点余量。
+func _build_respawn_spots() -> void:
+	var spots := [
+		["chocolate", Vector3(-1.0, 0.7, -7.5), "HotChocolate"],
+		["sugar", Vector3(7.2, 0.7, 8.2), "WarmSugar"],
+	]
+	for spec in spots:
+		var node := CaveIngredient.new()
+		var id := String(spec[0])
+		node.name = "Respawn_%s" % String(spec[2])
+		node.ingredient_id = id
+		node.respawn_seconds = 80.0
+		node.position = entry_point + (spec[1] as Vector3)
+		add_child(node)
 
 
 # ------------------------------------------------------------------ 涂鸦
@@ -221,6 +258,8 @@ func has_bell() -> bool:
 
 func ring_bell() -> void:
 	announce("铃声在隧道里荡开。远处有轮子开始转。")
+	# 铃头就在入口斜前方，和 _build_bell_point 用的是同一个偏移
+	AUDIO.play_3d(self, "bell", entry_point + Vector3(1.5, 1.2, -4.2), -5.0, 50.0)
 	Ch02State.set_flag("ch02.bell_used", true)
 	_spawn_delivery_machine()
 	await get_tree().create_timer(1.6).timeout

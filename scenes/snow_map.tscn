@@ -32,6 +32,7 @@
 [ext_resource type="PackedScene" path="res://scenes/key_pickup.tscn" id="scr_pickup"]
 
 [ext_resource type="Shader" path="res://assets/shaders/snow_surface.gdshader" id="36_snow_surface"]
+[ext_resource type="Script" path="res://scripts/lake_ambience.gd" id="37_lakeamb"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
@@ -739,6 +740,10 @@ material_override = SubResource("StandardMaterial3D_lakewater")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 129.5, 0, -49.7)
 script = ExtResource("24_waterzone")
 groups = Array[String](["water_zone"])
+
+[node name="LakeAmbience" type="Node3D" parent="WaterZone"]
+script = ExtResource("37_lakeamb")
+center = Vector3(129.5, 0, -49.7)
 
 [node name="Bridge" parent="." instance=ExtResource("30_bridge")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 135, 1.0, -55)

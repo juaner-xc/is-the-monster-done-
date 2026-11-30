@@ -3,9 +3,9 @@ extends Node3D
 const ART := "res://assets/town_props/curio/"
 const Book := preload("res://scripts/book_ui.gd")
 const PRODUCTS := [
-	{"id":"spring_boots","name":"弹簧蛙靴","price":25,"desc":"黄铜魔法弹簧。装备后高跳，并可在空中再跳一次。","file":"spring_frog_boots.glb"},
-	{"id":"clockwork_deer","name":"焦糖机械鹿","price":60,"desc":"木雕与黄铜结合的圣诞驯鹿。骑乘时可快速穿越雪地。","file":"caramel_clockwork_deer.glb"},
-	{"id":"flying_pan","name":"逐风飞行锅","price":80,"desc":"内置一颗魔法炉心的锅形飞行器。可在小镇低空飞行。","file":"windward_flying_pan.glb"},
+	{"id":"spring_boots","name":"弹簧蛙靴","price":25,"desc":"黄铜魔法弹簧。装备后高跳，并可在空中再跳一次。可在小镇与雪原探索。镇门上方有一个旧礼盒。","file":"spring_frog_boots.glb"},
+	{"id":"clockwork_deer","name":"焦糖机械鹿","price":60,"desc":"木雕与黄铜结合的圣诞驯鹿。骑乘时可快速穿越雪地；接近山口烤炉时自动收回。摩天轮附近的旧路上有邮差遗落的行李。","file":"caramel_clockwork_deer.glb"},
+	{"id":"flying_pan","name":"逐风飞行锅","price":80,"desc":"内置一颗魔法炉心的锅形飞行器。可在小镇低空飞行。篝火广场上空漂着一个节日礼盒。","file":"windward_flying_pan.glb"},
 ]
 var _player: CharacterBody3D
 var _prompt: Label3D

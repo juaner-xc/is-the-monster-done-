@@ -195,6 +195,7 @@ var guards: Array = []
 var cooking_journal: Array[String] = []
 
 # ---- 冰堡支线：任务道具与状态 ----
+var wall_portal_unlocked := false
 var quest_items: Dictionary = {}
 var ice_castle_keys_returned := false
 
@@ -319,6 +320,7 @@ func save_progress() -> Error:
 	config.set_value("snow_story", "match_errand_stage", match_girl_stage)
 	config.set_value("snow_story", "town_lights_stage", snow_town_lights_stage)
 	config.set_value("snow_story", "quest_items", quest_items)
+	config.set_value("snow_story", "wall_portal_unlocked", wall_portal_unlocked)
 	config.set_value("snow_story", "ice_castle_keys_returned", ice_castle_keys_returned)
 	config.set_value("journey", "chapter", chapter_id)
 	config.set_value("journey", "completed_chapters", completed_chapters)
@@ -371,6 +373,7 @@ func load_progress() -> void:
 	snow_portrait_seen = bool(config.get_value("snow_story", "portrait_seen", false))
 	snow_route_unlocked = bool(config.get_value("snow_story", "route_unlocked", false))
 	snow_pass_recipe_taught = bool(config.get_value("snow_story", "pass_recipe_taught", false))
+	wall_portal_unlocked = bool(config.get_value("snow_story", "wall_portal_unlocked", false))
 	var saved_quest_items: Variant = config.get_value("snow_story", "quest_items", {})
 	quest_items = saved_quest_items if saved_quest_items is Dictionary else {}
 	ice_castle_keys_returned = bool(config.get_value("snow_story", "ice_castle_keys_returned", false))
@@ -450,6 +453,7 @@ func reset_run() -> void:
 	match_girl_stage = 0
 	snow_town_lights_stage = 0
 	quest_items.clear()
+	wall_portal_unlocked = false
 	ice_castle_keys_returned = false
 	recipe_arrival_seen = false
 	chapter_mode = false

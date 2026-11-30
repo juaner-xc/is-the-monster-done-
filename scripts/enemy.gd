@@ -423,6 +423,8 @@ func apply_slow(strength: float, duration: float) -> void:
 
 func take_ice_shot_hit(amount: float, knockback: Vector3, strength: float) -> void:
 	if not dead:
+		if is_boss and is_instance_valid(furnace_brain) and is_instance_valid(furnace_brain.phase_two):
+			furnace_brain.phase_two.cool_with_ice()
 		apply_slow(strength, 2.5)
 		if enemy_type == "swelling_dough":
 			_frozen_left = 2.5

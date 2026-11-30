@@ -14,6 +14,7 @@ const DIALOGUE_SCRIPT := preload("res://scripts/chapter2/ch02_dialogue.gd")
 const CHOICE_SCRIPT := preload("res://scripts/chapter2/ch02_choice_ui.gd")
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
 const VALVE_SCRIPT := preload("res://scripts/chapter2/ch02_valve.gd")
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 const CLOTH := Color("5f3789")
 const CLOTH_DARK := Color("42245e")
@@ -69,6 +70,9 @@ var _drawer_home := Vector3.ZERO
 var _recipe_book: Node3D
 var _flap: Node3D
 var _door_block: StaticBody3D
+## 日记与抽屉的交互点：看完要把提示改成「看过了」，否则同一个 F 提示永远不变
+var _diary_spot: Node3D
+var _drawer_spot: Node3D
 
 var _m_cloth: StandardMaterial3D
 var _m_wing: StandardMaterial3D
@@ -100,6 +104,9 @@ func setup(hub_node: Node3D, host_node: Node, at: Vector3) -> void:
 	_build_lighting()
 	_build_spots()
 	_sync_visuals()
+	# 老存档：汤已经做完了，但当时还没有「盛一碗」这回事，这里补上
+	if Ch02State.has("ch02.soup_done") and not Ch02State.has("ch02.soup_bowl"):
+		_grant_tent_soup(true)
 
 
 ## 细管从帐篷里出去的那个点（世界坐标），火山洞那边照着接
@@ -1059,9 +1066,9 @@ func _build_spots() -> void:
 		"按 [F] 掀开帐篷门帘", _on_door)
 	_add_spot("TentCookSpot", Vector3(3.0, FLOOR + 1.15, 0.15), 2.5,
 		"按 [F] 用魔法台把那锅汤烧开", _on_cook)
-	_add_spot("TentDiarySpot", Vector3(1.72, FLOOR + 0.95, -2.8), 2.2,
+	_diary_spot = _add_spot("TentDiarySpot", Vector3(1.72, FLOOR + 0.95, -2.8), 2.2,
 		"按 [F] 翻开摊开的日记", _on_diary)
-	_add_spot("TentDrawerSpot", Vector3(2.92, FLOOR + 0.68, 0.86), 1.9,
+	_drawer_spot = _add_spot("TentDrawerSpot", Vector3(2.92, FLOOR + 0.68, 0.86), 1.9,
 		"按 [F] 拉开魔法台下的浅抽屉", _on_drawer)
 	_add_spot("TentBootsSpot", Vector3(-3.75, FLOOR + 0.45, -1.55), 2.0,
 		"按 [F] 看看床边那双靴子", _on_boots)
@@ -1073,6 +1080,20 @@ func _build_spots() -> void:
 	_add_marker(Vector3(1.72, FLOOR + 1.06, -3.22), Color(0.95, 0.78, 0.42))
 	_add_marker(Vector3(2.9, FLOOR + 1.34, 0.86), Color(0.95, 0.72, 0.35))
 	_add_marker(Vector3(3.12, FLOOR + 1.3, 0.12), Color(1.0, 0.62, 0.32))
+
+
+
+## 日记与抽屉只该「看过一次」：看完把提示改成回执，
+## 否则同一个 F 提示永远不变，玩家会以为还有没读到的东西，反复按同一段。
+func _sync_spot_prompts() -> void:
+	var read := bool(Ch02State.get_flag("ch02.diary_read", false))
+	var found := bool(Ch02State.get_flag("ch02.recipe_found", false))
+	if _diary_spot != null and is_instance_valid(_diary_spot):
+		_diary_spot.set("prompt", "按 [F] 再翻一遍日记（看过了）" if read
+				else "按 [F] 翻开摊开的日记")
+	if _drawer_spot != null and is_instance_valid(_drawer_spot):
+		_drawer_spot.set("prompt", "按 [F] 看看抽屉里的食谱（看过了）" if found
+				else "按 [F] 拉开魔法台下的浅抽屉")
 
 
 func _add_spot(node_name: String, at: Vector3, reach: float, prompt: String, handler: Callable) -> Node3D:
@@ -1172,6 +1193,7 @@ func _swing_flap() -> void:
 func _on_diary() -> void:
 	Ch02State.set_flag("ch02.diary_read", true)
 	_refresh_markers()
+	_sync_spot_prompts()
 	_say(LINES.diary_pages())
 
 
@@ -1179,6 +1201,7 @@ func _on_drawer() -> void:
 	if not Ch02State.get_flag("ch02.recipe_found", false):
 		Ch02State.set_flag("ch02.recipe_found", true)
 		_refresh_markers()
+		_sync_spot_prompts()
 		if _drawer != null:
 			var tween := create_tween()
 			tween.tween_property(_drawer, "position:x", _drawer_home.x - 0.46, 0.45) \
@@ -1254,6 +1277,8 @@ func _on_soup_choice(id: String) -> void:
 	_backdraft = true
 	_apply_soup_stage()
 	_burst_steam()
+	# 管子开始往回吸：位置钉在管道出口那面墙
+	AUDIO.play_3d(self, "pipe_suck", to_global(PIPE_EXIT), -5.0, 22.0)
 	if _valve != null:
 		_valve.window_open = true
 	_say(LINES.soup_overboiled())
@@ -1274,11 +1299,26 @@ func _finish_soup() -> void:
 	Ch02State.set_flag("ch02.soup_done", true)
 	_soup_stage = 4
 	_backdraft = false
+	# 锅盖磕两下：一团热气顶起来又落回去
+	AUDIO.play_3d(self, "lid_knock", to_global(Vector3(0.0, FLOOR + 1.0, 0.0)), -6.0, 20.0)
 	_refresh_markers()
 	_apply_soup_stage()
 	if _valve != null:
 		_valve.window_open = false
+	_grant_tent_soup()
 	_say(LINES.soup_done())
+
+
+## 这锅汤是料理线的起点：盛一碗给他，记进料理手记（只发一次）
+func _grant_tent_soup(quiet := false) -> void:
+	if Ch02State.has("ch02.soup_bowl"):
+		return
+	Ch02State.set_flag("ch02.soup_bowl", true)
+	RunState.cooking_inventory.add_dish(FoodData.TENT_SOUP, 1)
+	RunState.record_cooked_recipe("tent_soup")
+	RunState.save_progress()
+	if not quiet:
+		_announce("盛了一碗汤带走。这是料理手记里的第一道菜。")
 
 
 ## 把「这一刻的锅、灯、表针、观察镜」一次性对齐
@@ -1324,6 +1364,7 @@ func _sync_visuals() -> void:
 		if _recipe_book != null:
 			_recipe_book.visible = true
 	_refresh_markers()
+	_sync_spot_prompts()
 
 
 func _set_needle(angle: float, seconds: float) -> void:

@@ -1,6 +1,7 @@
 extends Node3D
 ## 圣诞小镇的布景、可开门房屋和碰撞。第一章继续使用同一位玩家。
 
+const GACHA_MACHINE := preload("res://scripts/gacha_machine.gd")
 const TownHouseDoorScript = preload("res://scripts/town_house_door.gd")
 const HungerSet := preload("res://scripts/town_hunger_set.gd")
 const PERFORMANCE_STAGE := preload("res://scripts/town_performance_stage.gd")
@@ -256,6 +257,10 @@ func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector
 	stage.name = "ChristmasPerformanceStage"
 	stage.position = PERFORMANCE_STAGE_POSITION
 	add_child(stage)
+	var gacha := GACHA_MACHINE.new()
+	gacha.name = "GachaMachine"
+	gacha.position = Vector3(1.85, 0.0, -26.30)
+	add_child(gacha)
 	var curio := preload("res://scripts/town_curio_shop.gd").new()
 	curio.name = "SnowNightCurioShop"
 	curio.position = Vector3(39.7, 0.0, 43.4)

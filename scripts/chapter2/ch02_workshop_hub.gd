@@ -14,6 +14,7 @@ const NpcScript = preload("res://scripts/chapter2/ch02_npc.gd")
 const DialogueScript = preload("res://scripts/chapter2/ch02_dialogue.gd")
 const LinesScript = preload("res://scripts/chapter2/ch02_lines.gd")
 const PropScript := preload("res://scripts/chapter2/ch02_prop.gd")
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 const TITLE_SCENE := "res://scenes/front_end.tscn"
 
@@ -67,6 +68,7 @@ var _deck_stone: StandardMaterial3D
 var _furnace_light: OmniLight3D
 var _alarm_active := false
 var _dock_bell: Node3D
+var _hub_station: CookingStation
 var _dock_steam: Array[Node3D] = []
 var _alarm_time := 0.0
 
@@ -79,6 +81,8 @@ var _card: PanelContainer
 var _gate: StaticBody3D
 var _gate_opened := false
 var _ending := false
+## 战后黑屏过渡旁白（只在 _start_ending 期间存在）
+var _ending_caption: Label
 ## 台地 D（维修平台），由 volcano_cave 在构建后注入
 var terrace_d
 var _junction_pos := Vector3(-3.0, 0.0, -6.2)
@@ -621,6 +625,8 @@ func _cylinder(radius: float, height: float) -> CylinderMesh:
 func _ring_dock_bell() -> void:
 	if _dock_bell == null or not is_instance_valid(_dock_bell):
 		return
+	# 铃挂在岩壁高处：给远场衰减，听起来才像"从山那边过来"
+	AUDIO.play_3d(self, "bell", _dock_bell.global_position, -3.0, 70.0)
 	var tween := create_tween()
 	tween.tween_property(_dock_bell, "rotation:z", 0.34, 0.16)
 	tween.tween_property(_dock_bell, "rotation:z", -0.28, 0.18)
@@ -1350,6 +1356,8 @@ func _on_line_shown(_index: int, line: Dictionary) -> void:
 		_alarm_active = true
 		# 撞车：先响铃，白汽再翻上来（只挡视线，不挡路）
 		_ring_dock_bell()
+		# 车斗砸在卸货台上的闷响，比铃低一个八度
+		AUDIO.play_3d(self, "clank", global_position + Vector3(0.0, 1.0, 0.0), -4.0, 45.0)
 		_show_dock_steam()
 		# 新流程：这句旁白就是「车撞了」。写旗标，任务卡从「跟陶陶去最后一户」切到清运输线
 		Ch02State.set_flag("ch02.crash", true)
@@ -1366,6 +1374,13 @@ func _on_line_shown(_index: int, line: Dictionary) -> void:
 		var host3 := _host_node()
 		if host3 != null and host3.has_method("_ch02_flash_objective"):
 			host3.call("_ch02_flash_objective")
+		return
+	if fx == "bell_cart":
+		# 山道上先滚过来的那一辆：比岩壁的卸货铃更远，音量压到 -13dB
+		var far := global_position + Vector3(0.0, 6.0, -18.0)
+		if _dock_bell != null and is_instance_valid(_dock_bell):
+			far = _dock_bell.global_position + Vector3(0.0, 2.0, -10.0)
+		AUDIO.play_3d(self, "bell_cart", far, -13.0, 90.0)
 		return
 	if fx == "bell":
 		_ring_dock_bell()
@@ -1711,10 +1726,13 @@ func _on_energy_chosen(id: String) -> void:
 	_start_ending(id)
 
 
-## 战后收尾：淡出 → 传回生活区 → 按选择切世界状态 → 残页对白 → 章节结束
+## 战后收尾：淡出 → 黑屏过渡旁白 → 传回生活区 → 按选择切世界状态 → 残页对白 → 章节结束
 func _start_ending(energy: String) -> void:
 	_ending = true
 	_alarm_active = false
+	# 黑屏这段时间玩家看不见自己，按键乱走会让他回来时站在莫名其妙的地方
+	if player != null:
+		player.movement_locked = true
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
@@ -1725,7 +1743,7 @@ func _start_ending(energy: String) -> void:
 	layer.add_child(fade)
 
 	var out_tween := create_tween()
-	out_tween.tween_property(fade, "color:a", 1.0, 1.0)
+	out_tween.tween_property(fade, "color:a", 1.0, 0.9)
 	await out_tween.finished
 
 	# 送回生活区，站在陶陶面前（她在哪就回到哪，中央广场/生活区都适用）
@@ -1746,12 +1764,49 @@ func _start_ending(energy: String) -> void:
 			_main_light.light_color = Color(0.84, 0.72, 0.62)
 			_main_light.light_energy = 4.6
 
+	# 黑屏还没散，把「怎么回来的」交代掉：直接亮起来就是瞬移。
+	await _show_ending_caption(layer, energy)
+
 	var in_tween := create_tween()
-	in_tween.tween_property(fade, "color:a", 0.0, 1.0)
+	in_tween.tween_property(fade, "color:a", 0.0, 0.9)
 	await in_tween.finished
 	layer.queue_free()
 
 	_start_dialogue(LinesScript.taotao_ending(energy), "")
+
+
+## 黑屏过渡旁白：两句，一句交代回程，一句复盘那点能源接在了哪。
+## 台词只描述画面，不替任务卡说话；能源两种接法各一句，不共用模糊说法。
+func _show_ending_caption(layer: CanvasLayer, energy: String) -> void:
+	var lines: Array[String] = [
+		"升降台的缆绳一路往下。热浪退到身后，铁扶手慢慢凉下来。",
+	]
+	if energy == "stove":
+		lines.append("穿过闸门时，灶台那盏灯还亮着。有人端着锅，正往餐车那边走。")
+	else:
+		lines.append("穿过闸门时，灶台已经凉了。你锅里的余温还够撑一段路。")
+
+	_ending_caption = Label.new()
+	_ending_caption.text = "\n\n".join(lines)
+	_ending_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ending_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ending_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ending_caption.add_theme_font_size_override("font_size", 22)
+	_ending_caption.add_theme_color_override("font_color", CREAM)
+	_ending_caption.add_theme_constant_override("line_spacing", 8)
+	_ending_caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ending_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ending_caption.modulate.a = 0.0
+	layer.add_child(_ending_caption)
+
+	var tween := create_tween()
+	tween.tween_property(_ending_caption, "modulate:a", 1.0, 0.45)
+	tween.tween_interval(1.9)
+	tween.tween_property(_ending_caption, "modulate:a", 0.0, 0.45)
+	await tween.finished
+	if is_instance_valid(_ending_caption):
+		_ending_caption.queue_free()
+	_ending_caption = null
 
 
 func _finish_chapter() -> void:
@@ -2171,18 +2226,24 @@ func _record_chapter_complete() -> void:
 	RunState.save_progress()
 
 
+## 生活区这台只做「第一次教学」：让玩家在出发前知道料理台长什么样。
 func _build_cooking_station() -> void:
 	var station := CookingStation.new()
+	station.name = "HubCookingStation"
+	station.station_name = "营地厨台"
+	station.set_heat(true)
 	station.position = Vector3(-8.4, 0.4, 4.4) if docked else Vector3(-6.8, 0.4, 4.2)
 	add_child(station)
+	_hub_station = station
 	var spots := {
-		"chocolate": Vector3(-10.6, 0.25, 3.7),
-		"cream": Vector3(-8.9, 0.25, 3.7),
-		"butter": Vector3(-7.2, 0.25, 3.7),
-		"sugar": Vector3(-5.5, 0.25, 3.7),
+		"chocolate": Vector3(-10.6, 0.7, 3.7),
+		"cream": Vector3(-8.9, 0.7, 3.7),
+		"butter": Vector3(-7.2, 0.7, 3.7),
+		"sugar": Vector3(-5.5, 0.7, 3.7),
 	}
 	for id in spots:
 		var ingredient := CaveIngredient.new()
 		ingredient.ingredient_id = id
+		ingredient.flag_key = "ch02.ing_hub_" + String(id)
 		ingredient.position = spots[id]
 		add_child(ingredient)

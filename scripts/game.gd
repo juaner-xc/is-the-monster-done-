@@ -14,7 +14,13 @@ const SnowMapView = preload("res://scripts/snow_map_view.gd")
 const SNOW_WORLD: PackedScene = preload("res://scenes/snow_map.tscn")
 const LAMP_POST: PackedScene = preload("res://scenes/lamp_post.tscn")
 const FERRIS_WHEEL: PackedScene = preload("res://scenes/ferris_wheel.tscn")
+const SleighRideScript = preload("res://scripts/sleigh_ride.gd")
+const LakeBalloonRideScript = preload("res://scripts/lake_balloon_ride.gd")
+const SkateboardRideScript = preload("res://scripts/skateboard_ride.gd")
+const WallPortalScript = preload("res://scripts/wall_portal.gd")
 const IngredientPickupScript = preload("res://scripts/ingredient_pickup.gd")
+const GachaCoinPickupScript = preload("res://scripts/gacha_coin_pickup.gd")
+const UiSfx = preload("res://scripts/ui_sfx.gd")
 const INGREDIENT_IDS := ["chili", "oil", "fruit", "ice", "mushroom", "cream", "flour", "black_salt", "sweet_potato", "caramel"]
 const RUN_DURATION := 120.0
 const BOSS_TIME := 60.0
@@ -76,6 +82,9 @@ var map_open := false
 var map_mini: Control
 var map_large: Control
 var holiday_presents: Node3D
+var sleigh_ride: Node3D
+# Fixed story encounters supplement, rather than replace, wilderness spawns.
+var _chapter_encounters: Dictionary = {}
 
 
 func _ready() -> void:
@@ -115,6 +124,8 @@ func _process(delta: float) -> void:
 			_ride_button.visible = d < 9.0
 		else:
 			_ride_button.visible = false
+		if not _riding:
+			_ride_button.text = "按 [Enter] 乘坐摩天轮" if RunState.has_item("ferris_ticket") else "暂未解锁 · 需要摩天轮门票"
 		if _riding and (player == null or not is_instance_valid(player)):
 			_riding = false
 			if ferris_wheel != null and ferris_wheel.is_riding():
@@ -139,6 +150,7 @@ func _process(delta: float) -> void:
 		return
 	if debug_report_position and (Engine.get_process_frames() < 10 or Engine.get_process_frames() % 30 == 0) and player != null:
 		print("DEBUG_PLAYER_POSITION=", player.global_position, " TERRAIN=", _terrain_height(player.global_position.x, player.global_position.z))
+	_update_story_encounters()
 	# Preparation still advances enemy waves; the pass encounter has no expiry.
 	time_left = maxf(0.0, time_left - delta)
 	elite_cooldown -= delta
@@ -431,6 +443,7 @@ func _random_spot(used: Array[Vector2]) -> Vector2:
 
 
 func _on_pickup_collected(id: String) -> void:
+	UiSfx.play_pickup(self)
 	RunState.cooking_inventory.add_ingredient(id)
 	hud.show_notice("+ " + FoodData.ingredient_name(id))
 
@@ -495,6 +508,67 @@ func _update_wave() -> void:
 	var wave_length := maxf(14.0, (run_duration - boss_time) / 4.0)
 	current_wave = clampi(int(elapsed / wave_length) + 1, 1, 4)
 
+
+# Deterministic combat on the paths players actually follow.
+func _update_story_encounters() -> void:
+	if not RunState.chapter_mode or not _can_spawn_wilderness_enemies():
+		return
+	var p := Vector2(player.global_position.x, player.global_position.z)
+	if not RunState.ice_castle_keys_returned and not RunState.has_item("ice_castle_keys"):
+		if p.distance_to(Vector2(SnowRoute.KEY.x, SnowRoute.KEY.z)) < 19.0:
+			_start_story_encounter("key", SnowRoute.KEY, ["swelling_dough", "mushroom"], ["fruit", "ice"], "路标旁的面团与蘑菇 · 击退它们再寻找钥匙")
+	if RunState.snow_route_unlocked:
+		if p.distance_to(Vector2(64, -119)) < 17.0:
+			_start_story_encounter("pass", Vector3(64, 0, -119), ["toast", "cargo_loader", "swelling_dough"], ["chili", "oil", "flour"], "旧运输道 · 清除失控货物，收集食材再去山口备餐")
+		if RunState.snow_town_lights_stage < 4 and p.distance_to(Vector2(SnowRoute.TOWN_JUNCTION.x, SnowRoute.TOWN_JUNCTION.z)) < 15.0:
+			_start_story_encounter("town", Vector3(21, 0, 27), ["cargo_loader", "toast"], ["mushroom", "cream"], "小镇外的旧运输道 · 清除失控的搬运机")
+
+func _start_story_encounter(id: String, center: Vector3, kinds: Array, rewards: Array, message: String) -> void:
+	if _chapter_encounters.has(id): return
+	_chapter_encounters[id] = kinds.size()
+	for i in kinds.size():
+		var at := center + Vector3((i - (kinds.size() - 1) * 0.5) * 5.0, 0, 4.0 if i % 2 == 0 else -3.0)
+		at.y = _terrain_height(at.x, at.z) + 0.2
+		var foe := ENEMY_SCENE.instantiate()
+		foe.position = at
+		add_child(foe)
+		foe.setup(player, 52.0 if id == "key" else 68.0, 2.5, kinds[i])
+		foe.set_home()
+		foe.killed.connect(_on_enemy_killed)
+		foe.killed.connect(_on_story_enemy_killed.bind(id, String(rewards[i])))
+	hud.show_notice(message)
+
+func reset_interrupted_story_encounters() -> void:
+	for id in _chapter_encounters.keys():
+		if int(_chapter_encounters[id]) > 0:
+			_chapter_encounters.erase(id)
+
+func snow_curio_allowed(id: String) -> bool:
+	if not RunState.chapter_mode or cinematic_entry or finished or aftermath_active or shelter_active:
+		return false
+	if not is_instance_valid(player) or player.has_meta("opening_combat") or player.has_meta("snow_shelter"):
+		return false
+	if is_instance_valid(furnace_encounter) and (furnace_encounter.observed or furnace_encounter.started):
+		return false
+	# Flight remains inside the town; ground curios can travel throughout the snowfield.
+	return id != "flying_pan" or snow_town.is_town_position(player.global_position)
+
+func chapter_key_guard_active() -> bool:
+	return int(_chapter_encounters.get("key", 0)) > 0
+
+func _on_story_enemy_killed(_xp: int, at: Vector3, _boss: bool, id: String, ingredient: String) -> void:
+	if aftermath_active or finished: return
+	var pickup: Area3D = IngredientPickupScript.new()
+	pickup.ingredient_id = ingredient
+	pickup.position = Vector3(at.x, _terrain_height(at.x, at.z) + 0.85, at.z)
+	pickup.collected.connect(_on_pickup_collected)
+	add_child(pickup)
+	_chapter_encounters[id] = maxi(0, int(_chapter_encounters.get(id, 1)) - 1)
+	if int(_chapter_encounters[id]) == 0:
+		match id:
+			"key": hud.show_notice("路标附近安全了 · 找到钥匙，并收下凝结的食材")
+			"pass": hud.show_notice("运输道清理完毕 · 记得拾取食材，可在山口灶台备餐")
+			"town": hud.show_notice("小镇外的路畅通了 · 广场与居民都很安全")
 
 func _on_spawn_timer() -> void:
 	if not _can_spawn_wilderness_enemies():
@@ -601,9 +675,19 @@ func _spawn_furnace(at: Vector3) -> Node:
 	return enemy
 
 
+func _spawn_gacha_coin(death_position: Vector3) -> void:
+	var pickup := GachaCoinPickupScript.new()
+	pickup.name = "GachaCoinPickup"
+	var ground_y := _terrain_height(death_position.x, death_position.z) + 0.7
+	add_child(pickup)
+	pickup.global_position = Vector3(death_position.x, ground_y, death_position.z)
+
+
 func _on_enemy_killed(experience_value: int, death_position: Vector3, was_boss: bool) -> void:
 	if aftermath_active or finished or player == null or not is_instance_valid(player):
 		return
+	if randf() < 0.5:
+		_spawn_gacha_coin(death_position)
 	if was_boss:
 		_begin_furnace_aftermath()
 		# The furnace can also earn an ingredient choice.
@@ -659,6 +743,7 @@ func _on_level_up_requested() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	map_mini.hide()
+	UiSfx.play_level_up(self)
 	hud.update_condensation(player.experience, player.experience_needed, player.level)
 	hud.show_upgrade(recipe_system.get_upgrade_options(3), player.has_meta("opening_combat"),
 			progress.level - progress.pending + 1)
@@ -685,7 +770,8 @@ func _update_quest_hint() -> void:
 		elif RunState.snow_portrait_seen and not RunState.snow_route_unlocked:
 			text = "主线 · 在礼堂查看旧运输路线图"
 		elif RunState.snow_route_unlocked:
-			text = "主线 · 沿旧运输路线前往山口（M 查看地图）"
+			text = "主线 · 追查旧运输线，前往山口（M 查看地图）"
+			if int(_chapter_encounters.get("pass", 0)) > 0: text += "  |  清理运输道"
 			match RunState.match_girl_stage:
 				1: text += "    |    支线 · 去圣诞小镇买火柴"
 				2: text += "    |    支线 · 把火柴带回礼堂门房"
@@ -757,6 +843,10 @@ func _finish_run(won: bool) -> void:
 		return
 	finished = true
 	last_result_won = won
+	if not won:
+		# 死亡/失败后才解锁复活点墙面的传送阵，避免影响开局剧情。
+		RunState.wall_portal_unlocked = true
+		RunState.save_progress()
 	get_tree().paused = true
 	hud.show_end_screen(won)
 
@@ -802,6 +892,21 @@ func _spawn_defeat_burst(position: Vector3, color: Color) -> void:
 	cleanup.timeout.connect(root.queue_free)
 
 
+func _place_lake_balloon(parent: Node3D) -> void:
+	# 乘坐脚本内部加载 GLB，并负责缩放、中空吊篮碰撞、座位和 F 交互。
+	var ride := LakeBalloonRideScript.new()
+	ride.name = "LakeHotAirBalloon"
+	parent.add_child(ride)
+	ride.global_position = Vector3(150.0, 0.0, -8.0)
+	ride.rotation.y = -0.55
+	# 动态树不要刷进气球
+	var streamer := parent.get_node_or_null("TreeStreamer")
+	if streamer != null:
+		var zones: Array = streamer.get("no_spawn_zones")
+		zones.append(Vector3(150.0, -8.0, 10.0))
+		streamer.set("no_spawn_zones", zones)
+
+
 func _build_world() -> void:
 	var snow_world := SNOW_WORLD.instantiate()
 	snow_world.name = "SnowWorld"
@@ -809,6 +914,35 @@ func _build_world() -> void:
 	snow_world_active = true
 	holiday_presents = snow_world.get_node("KendeqiChristmasTree/HolidayPresents")
 	holiday_presents.host = self
+	# 冰堡门口雪橇：模型车头在局部 +Z，旋转 180° 后朝向城堡大门（世界 -Z）。
+	sleigh_ride = SleighRideScript.new()
+	sleigh_ride.name = "IceCastleSleighRide"
+	sleigh_ride.position = Vector3(110.0, 0.0, -128.8)
+	sleigh_ride.rotation.y = PI
+	snow_world.add_child(sleigh_ride)
+	# 初始木屋门口的滑板
+	var skateboard := SkateboardRideScript.new()
+	skateboard.name = "StarterCabinSkateboard"
+	skateboard.position = Vector3(16.5, 0.0, 14.2)
+	skateboard.rotation.y = -0.25
+	snow_world.add_child(skateboard)
+	var board_streamer := snow_world.get_node_or_null("TreeStreamer")
+	if board_streamer != null:
+		var board_zones: Array = board_streamer.get("no_spawn_zones")
+		board_zones.append(Vector3(16.5, 14.2, 5.0))
+		board_streamer.set("no_spawn_zones", board_zones)
+	# 复活点木屋外墙的传送阵：开局就挂到朝出生点的西侧墙，正面朝西。
+	var wall_portal := WallPortalScript.new()
+	wall_portal.name = "StarterCabinWallPortal"
+	snow_world.add_child(wall_portal)
+	var house := snow_world.get_node_or_null("House") as Node3D
+	if house != null:
+		wall_portal.global_position = house.to_global(Vector3(-6.48, 0.28, 0.0))
+		wall_portal.global_rotation.y = house.global_rotation.y - PI * 0.5
+	else:
+		wall_portal.global_position = Vector3(1.45, 1.03, 0.0)
+		wall_portal.rotation.y = -PI * 0.5
+	_place_lake_balloon(snow_world)
 	var embedded_camera := snow_world.get_node_or_null("Camera3D") as Camera3D
 	if embedded_camera != null:
 		embedded_camera.current = false
@@ -987,6 +1121,9 @@ func _on_ride_pressed() -> void:
 		_riding = false
 		_ride_button.text = "按 [Enter] 乘坐摩天轮"
 	else:
+		if not RunState.has_item("ferris_ticket"):
+			hud.show_notice("摩天轮暂未解锁：扭蛋机有概率摇到摩天轮门票", "摩天轮")
+			return
 		ferris_wheel.ride(player)
 		_riding = true
 		_ride_button.text = "按 [Enter] 下梯 · 结束乘坐"

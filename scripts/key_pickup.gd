@@ -2,6 +2,7 @@ extends Node3D
 
 const QuestNoticeRes := preload("res://scripts/quest_notice.gd")
 const RouteSignboard := preload("res://scripts/route_signboard.gd")
+const UiSfx := preload("res://scripts/ui_sfx.gd")
 
 ## 雪地里冻着的一串钥匙（占位几何）+ 歪倒路标。按 F 拾取，入背包后消失。
 ## 真实模型见草图，待你定后再替换这里的占位体。
@@ -151,7 +152,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _take() -> void:
+	var host := get_tree().current_scene
+	if host != null and host.has_method("chapter_key_guard_active") and host.chapter_key_guard_active():
+		host.hud.show_notice("面团和蘑菇仍在路标附近 · 先清理失控怪物")
+		return
 	_taken = true
+	UiSfx.play_pickup(self)
 	RunState.give_item("ice_castle_keys")
 	RunState.save_progress()
 	var game := get_tree().current_scene

@@ -17,6 +17,7 @@ const VALVE_SCRIPT := preload("res://scripts/chapter2/ch02_valve.gd")
 const OBJECTIVE := preload("res://scripts/chapter2/ch02_objective.gd")
 const BOSS_SCRIPT := preload("res://scripts/chapter2/ch02_boss.gd")
 const LAVA_SCRIPT := preload("res://scripts/chapter2/ch02_lava_zone.gd")
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 const STONE_MAT := "res://assets/chapter2/materials/mat_stone.tres"
 ## 临时预览：Boss 门直接抬起，便于查看圆厅；确认后改回 false。
@@ -57,7 +58,7 @@ var _valves: Array = []
 var _enemies: Array = []
 var _alive := 0
 var _valves_closed := 0
-var _announced_valves := false
+var _valve_hint_timer := 0.0
 var _shortcut_door: StaticBody3D
 var _upgrade: Node3D
 var _boss_gate: StaticBody3D
@@ -507,17 +508,41 @@ func _build_core_gate() -> void:
 	_add_checkpoint("Checkpoint_Core", Vector3(origin.x + 54.0, 1.0, origin.z), "主炉控制区")
 
 
-## 通往高层主炉区的条件：中层三个台地的前置障碍都处理完。
-## 台地 D 的支阀是**可选支线**，不参与门禁。
-func _all_terraces_done() -> bool:
+## 前三个台地：运输站、仓库能源、小厨房分流。缺一项都开不了控制台。
+func _terraces_cleared() -> bool:
 	return bool(Ch02State.get_flag("ch02.area_transport", false)) \
 			and bool(Ch02State.get_flag("ch02.has_energy", false)) \
 			and bool(Ch02State.get_flag("ch02.energy_branch_set", false))
 
 
+## 帐篷线是主线的最后一块：拿到抽屉里的食谱、做成那锅汤，才算准备好进主炉。
+## 这两件事决定章末对白与第三章「帐篷里的手稿/那锅汤」是否成立，不能跳过。
+func _tent_ready() -> bool:
+	return bool(Ch02State.get_flag("ch02.recipe_found", false)) \
+			and bool(Ch02State.get_flag("ch02.soup_done", false))
+
+
+## 通往高层主炉区的条件：三个台地 + 帐篷线都处理完。
+## 台地 D 的支阀仍是**可选支线**，不参与门禁。
+func _all_terraces_done() -> bool:
+	return _terraces_cleared() and _tent_ready()
+
+
 func _on_console_used() -> void:
-	if not _all_terraces_done():
+	if not _terraces_cleared():
 		_announce("控制台锁着。运输站、原料仓库、备用小厨房，三处都得先处理完。")
+		if _console != null:
+			_console.set("closed", false)
+		return
+	if not _tent_ready():
+		var recipe := bool(Ch02State.get_flag("ch02.recipe_found", false))
+		var soup := bool(Ch02State.get_flag("ch02.soup_done", false))
+		var missing := "抽屉里的食谱，和魔法台上那锅汤"
+		if recipe:
+			missing = "魔法台上那锅汤"
+		elif soup:
+			missing = "抽屉里的食谱"
+		_announce("控制台锁着。炉外那顶紫帐篷里还差%s。" % missing)
 		if _console != null:
 			_console.set("closed", false)
 		return
@@ -674,13 +699,50 @@ func _arena_vent_points(center: Vector3) -> Array:
 	return points
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_tick_valve_hint(delta)
 	if _boss_lava == null or not is_instance_valid(_boss_lava):
 		return
 	var phase_two: bool = _boss != null and is_instance_valid(_boss) \
 			and _boss.has_method("is_phase_two") and bool(_boss.call("is_phase_two"))
 	if phase_two != _boss_lava.is_physics_processing():
 		_boss_lava.set_physics_process(phase_two)
+
+
+## 三个喷气阀不同时点亮：只把离玩家最近、还没关的那个标红轮。
+## 关掉一个后下一次刷新自动换下一个，玩家不用在三条支管之间来回找。
+func _tick_valve_hint(delta: float) -> void:
+	if _valves.is_empty():
+		return
+	_valve_hint_timer -= delta
+	if _valve_hint_timer > 0.0:
+		return
+	_valve_hint_timer = 0.6
+	_refresh_valve_hint()
+
+
+func _refresh_valve_hint() -> void:
+	if _valves.is_empty():
+		return
+	var target := -1
+	if not _cleared:
+		var player := get_tree().get_first_node_in_group("player") as Node3D
+		var best := INF
+		for i in _valves.size():
+			var valve = _valves[i]
+			if not is_instance_valid(valve) or bool(valve.get("closed")):
+				continue
+			var distance := 0.0
+			if player != null:
+				distance = player.global_position.distance_squared_to(
+						(valve as Node3D).global_position)
+			if distance < best:
+				best = distance
+				target = i
+	for i in _valves.size():
+		var valve = _valves[i]
+		if is_instance_valid(valve) and valve.has_method("set_step_hint"):
+			valve.call("set_step_hint", i == target)
 
 
 func _on_boss_defeated() -> void:
@@ -705,10 +767,24 @@ func _on_valve_turned(index: int) -> void:
 	for valve in _valves:
 		if valve.closed:
 			_valves_closed += 1
-	if _valves_closed >= _valves.size() and _alive > 0 and not _announced_valves:
-		_announced_valves = true
-		_announce("三个喷口都关了。运输线上还有东西在动——清掉它们。")
 	_try_open_shortcut()
+	if not _cleared:
+		_announce_progress()
+	# 关掉就立刻换下一个红轮，不等 0.6 秒轮询
+	_refresh_valve_hint()
+
+
+## 关阀与清怪走同一条通告：两个计数并成一行，只在某一边做完时补一句指路。
+## 原先两条通告互相覆盖，先完成的会被后一条立刻吞掉。
+func _announce_progress() -> void:
+	var text := "喷气阀 %d/%d · 运输线 %d/%d" % [
+		_valves_closed, _valves.size(), _enemies.size() - _alive, _enemies.size(),
+	]
+	if _valves_closed >= _valves.size():
+		text += " · 清掉运输线上剩下的东西"
+	elif _alive <= 0:
+		text += " · 关掉剩下的喷气阀"
+	_announce(text)
 
 
 func _stop_vent(vent: Node3D) -> void:
@@ -722,9 +798,9 @@ func _on_enemy_died() -> void:
 	# 不能用「列表里还有没有活着的节点」判断：died 是在 queue_free 之前发的，
 	# 那一帧所有敌人看起来都还活着。用计数才可靠。
 	_alive = maxi(0, _alive - 1)
-	if _alive <= 0 and _valves_closed < _valves.size() and not _cleared:
-		_announce("运输线清干净了。三个喷气阀还没关。")
 	_try_open_shortcut()
+	if not _cleared:
+		_announce_progress()
 
 
 ## 捷径门要同时满足：三个阀门全关 + 运输线上没有敌人
@@ -735,6 +811,8 @@ func _try_open_shortcut() -> void:
 		return
 	_cleared = true
 	Ch02State.set_flag("ch02.area_transport", true)
+	# 运输线通了：远处一声铃，别贴脸响
+	AUDIO.play_3d(self, "bell", global_position + Vector3(0.0, 3.0, -6.0), -14.0, 60.0)
 	if _shortcut_door != null:
 		var tween := create_tween()
 		tween.tween_property(_shortcut_door, "position:y",

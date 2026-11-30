@@ -377,7 +377,7 @@ func objective_hint() -> String:
 				return "[左键] 加热锅里的汤（%d / 2）" % stirs
 			return "[右键] 泼汤" if _has_live_foes(SOUP_REACH) else "等目标靠近，闪开后泼汤"
 		DISCOVER_CONDENSATE:
-			return "[F] 查看魔力凝材" if _near_condensate() else "靠近搬运机旁发光的魔力凝材"
+			return "[F] 查看魔力凝材与旧货签" if _near_condensate() else "靠近搬运机旁发光的魔力凝材"
 		RETURN_ELDER:
 			return "[F] 告诉肯德齐搬运机停了" if house.can_talk() else "回食堂门口找肯德齐"
 		RACK:
@@ -422,7 +422,7 @@ var key_hint_pending := false
 func interact() -> bool:
 	if ice_hint_pending and house.can_talk():
 		_say([
-			["肯德齐", "你要找出去的路，就去雪原礼堂看看。"],
+			["肯德齐", "要找那张货签的来处，就去雪原礼堂看看。你回家的路，说不定也在那里。"],
 			["肯德齐", "（指了指窗外）那儿以前是个运输站，里头还挂着一张路线图。"],
 			["肯德齐", "沿路牌走，看见摩天轮，旁边那座冰堡就是。"],
 		])
@@ -446,20 +446,30 @@ func interact() -> bool:
 			["肯德齐", "杖会用了？再看看你的锅。连挥几下，锅沿就会冒火，这叫锅气。趁这时候下料，做得快，还能多做一份。", "wok_preview"],
 			["肯德齐", "火苗蹿高变红，锅就不会自己凉了。赶紧按 Shift 闪一下，94 就能降到 64，刚好回到旺火。要查火候就按 F1。"],
 			["肯德齐", "拿锅拿杖都一样，按 Shift 就能闪开。门边的木箱里有 %d 份爆炒火圈、%d 发冰沙弹，带上吧。" % [STARTER_SUPPLIES["fire_ring"], STARTER_SUPPLIES["ice_shot"]]],
-			["肯德齐", "用完了就留意雪地上的食材，带回来自己做。路上小心啊。"],
+			["肯德齐", "魔力凝成的食材能让你试出新料理。路上打倒失控的东西，魔力攒够了就能三选一。"],
+			["肯德齐", "冰沙弹能冻住膨胀的面团，趁它冻住用爆炒火圈，效果更好。雪地的灶台也能备餐。"],
 		])
 		return true
 	if stage == DISCOVER_CONDENSATE and _near_condensate():
 		stage = CONDENSATE_TALK
 		marker.hide()
 		condensate.queue_free()
-		_say([["奶蛙", "咦，雪地上在发光。刚才散开的魔力聚在一起……居然也能凝成食材？"]])
+		if not RunState.has_item("snow_freight_tag"):
+			RunState.give_item("snow_freight_tag")
+			RunState.save_progress()
+		_say([
+			["奶蛙", "咦，雪地上在发光。刚才散开的魔力聚在一起……居然也能凝成食材？"],
+			["旁白", "凝材旁躺着一张旧货签。魔法料理之城 · 考核后清退 · 第 07 线。"],
+			["奶蛙", "这是……我认识的地方。"],
+		])
 		return true
 	if stage == RETURN_ELDER and house.can_talk():
 		stage = GIFT_TALK
 		marker.hide()
 		_say([
-			["奶蛙","那台搬运机停下来了。我等它冲近，才把汤泼出去。"],
+			["奶蛙","那台搬运机停下来了。它底下还刻着字：魔法料理之城，考核后清退。"],
+			["奶蛙","那是我来的城市。难道这里的东西，都是我们丢下来的？"],
+			["肯德齐","旧运输站还留着些记录。你若想弄清楚，就去雪原礼堂。"],
 			["肯德齐","行，锅用顺手了。可往山口走，总有你够不着的东西。"],
 			["肯德齐","二楼窗边架子上有根红果木杖、一件叶子披肩，还有顶头盔。送你了，上楼自己拿吧。"],
 		])
@@ -561,7 +571,7 @@ func _loader_defeated(_value: int, at: Vector3, _boss: bool) -> void:
 		shard.rotation.z = offset.x * 2.0
 		shard.material_override.emission_enabled = true
 		shard.material_override.emission = Color("ffc675")
-	_mark(at, "魔力凝材")
+	_mark(at, "魔力凝材 · 旧货签")
 
 
 func _near_condensate() -> bool:

@@ -4,6 +4,7 @@ extends Node3D
 
 const TITLE_SCENE := "res://scenes/front_end.tscn"
 const CavePlayerScript = preload("res://scripts/chapter2/cave_player.gd")
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 const CameraScript = preload("res://scripts/third_person_camera.gd")
 const CaveEntranceScript = preload("res://scripts/chapter2/cave_entrance.gd")
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
@@ -127,6 +128,8 @@ func _ready() -> void:
 	# 帐篷挂在栈道上，而栈道要等三层拓扑才挪到位——所以位置在这之后再钉一次
 	_place_ch02_tent()
 	_build_topology_zones()
+	# 指示灯要等三层拓扑把石阶挪到位才能钉坐标
+	_build_route_guides()
 	_bind_merged_characters()
 	_build_furnace_city_backdrop()
 	_build_volcanic_ground()
@@ -148,6 +151,10 @@ func _ready() -> void:
 	magic_hud = preload("res://scripts/magic_journey_hud.gd").new()
 	magic_hud.setup(self, Vector2(26, 128), Color("cd9d65"), _can_show_magic_choice,
 			func() -> bool: return not riding and not _entry_handoff_active)
+	# 波形先算好：14 个配方（含 12 秒底噪）一次算完，免得第一次触发时卡顿
+	AUDIO.prewarm()
+	# 熔岩底噪跟着整关走，从 -26dB 淡到 -18dB
+	AUDIO.spawn_ambience(self)
 	_build_ch02_overlays()
 	# 淡入要等 HUD 建好（黑场图层在 HUD 里）才能启动
 	if riding:
@@ -856,11 +863,25 @@ func _add_topology_zone(zone_name: String, center: Vector3, size: Vector2) -> vo
 	root.set_meta("footprint", Vector2(size))
 
 
-func _add_route_sign(base: Vector3, board_y: float, title: String, subtitle: String) -> void:
+func _add_route_sign(base: Vector3, board_y: float, title: String, subtitle: String,
+		node_name := "RouteSign") -> void:
 	var root := Node3D.new()
-	root.name = "RouteSign"
+	root.name = node_name
 	root.position = base
 	add_child(root)
+	# 牌面下支一根细铁柱：暗洞里一块发光的字浮在空中，读起来像调试标记
+	var post_h := maxf(0.6, board_y - 0.55)
+	var post := MeshInstance3D.new()
+	var post_mesh := BoxMesh.new()
+	post_mesh.size = Vector3(0.10, post_h, 0.10)
+	post.mesh = post_mesh
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.14, 0.13, 0.12)
+	post_mat.metallic = 0.55
+	post_mat.roughness = 0.5
+	post.material_override = post_mat
+	post.position = Vector3(0.0, post_h * 0.5, 0.0)
+	root.add_child(post)
 	var label := Label3D.new()
 	label.text = "%s\n%s" % [title, subtitle]
 	label.font_size = 56
@@ -880,6 +901,96 @@ func _add_route_sign(base: Vector3, board_y: float, title: String, subtitle: Str
 	light.omni_range = 5.0
 	light.shadow_enabled = false
 	root.add_child(light)
+
+
+## 生活区 → 运输站：热管指示灯串 + 三块导向牌。
+## 主路是 X = AXIS_X 的一条直巷，分两次爬升（0.58 → 5.23 → 9.88）。
+## 之前这条路只有运输站门楣上一块牌子，出了营地全靠猜方向；
+## 灯柱交替立在巷子两侧、平路间隔 6 m，站口前收得更密。
+func _build_route_guides() -> void:
+	var root := Node3D.new()
+	root.name = "RouteGuides"
+	add_child(root)
+	var lamps: Array[Vector3] = []
+	# ① L0 地台：营地北沿走到第一段石阶脚下
+	lamps.append(Vector3(AXIS_X + 2.7, L0_Y, 15.0))
+	lamps.append(Vector3(AXIS_X - 2.7, L0_Y, 9.0))
+	lamps.append(Vector3(AXIS_X + 2.7, L0_Y, 3.0))
+	# ② 第一段石阶：底 z=1.0、顶 z=-5.8（实测楼梯包围盒），高度按层高插值
+	for t in [0.30, 0.60, 0.92]:
+		var f := float(t)
+		var side := 1.0 if lamps.size() % 2 == 0 else -1.0
+		lamps.append(Vector3(AXIS_X + 2.7 * side, lerpf(L0_Y, L1_Y, f), lerpf(1.0, -5.8, f)))
+	# ③ L1 广场：走道中间要让开，灯贴到广场两侧
+	lamps.append(Vector3(AXIS_X - 3.4, L1_Y, -9.5))
+	lamps.append(Vector3(AXIS_X + 3.4, L1_Y, -13.0))
+	lamps.append(Vector3(AXIS_X - 3.4, L1_Y, -16.5))
+	# ④ 第二段石阶：底 z=-18.0、顶 z=-24.8
+	for t in [0.30, 0.60, 0.92]:
+		var f := float(t)
+		var side := 1.0 if lamps.size() % 2 == 0 else -1.0
+		lamps.append(Vector3(AXIS_X + 2.7 * side, lerpf(L1_Y, L2_Y, f), lerpf(-18.0, -24.8, f)))
+	# ⑤ L2 站台口：最后两盏压在桥面内侧，站牌就在前面
+	lamps.append(Vector3(AXIS_X + 2.4, L2_Y, -26.2))
+	for i in lamps.size():
+		_add_route_lamp(root, lamps[i], i)
+	# 导向牌只给方向，不写距离数字：玩家不会去数米
+	_add_route_sign(Vector3(AXIS_X - 5.0, L0_Y, 16.5), 2.7,
+			"运输站  ↑", "沿指示灯往北", "RouteGuide_1")
+	_add_route_sign(Vector3(AXIS_X - 5.0, L1_Y, -17.6), 2.7,
+			"运输站  ↑", "再上 18 级", "RouteGuide_2")
+	_add_route_sign(Vector3(AXIS_X + 4.6, L2_Y, -26.6), 2.5,
+			"运输站", "站台就在前面", "RouteGuide_3")
+
+
+## 一盏热管指示灯：铁柱 + 自发光的灯头，第三盏挂一盏小灯照地面。
+## 不加碰撞——灯在走道边缘，撞上去只会让跑图变别扭。
+func _add_route_lamp(root: Node3D, at: Vector3, index: int) -> void:
+	var lamp := Node3D.new()
+	lamp.name = "RouteLamp_%d" % index
+	lamp.position = at
+	root.add_child(lamp)
+
+	var post := MeshInstance3D.new()
+	var post_mesh := CylinderMesh.new()
+	post_mesh.top_radius = 0.045
+	post_mesh.bottom_radius = 0.06
+	post_mesh.height = 0.98
+	post_mesh.radial_segments = 8
+	post.mesh = post_mesh
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.17, 0.15, 0.13)
+	post_mat.metallic = 0.6
+	post_mat.roughness = 0.45
+	post.material_override = post_mat
+	post.position = Vector3(0.0, 0.49, 0.0)
+	lamp.add_child(post)
+
+	var lens := MeshInstance3D.new()
+	var lens_mesh := SphereMesh.new()
+	lens_mesh.radius = 0.105
+	lens_mesh.height = 0.21
+	lens_mesh.radial_segments = 10
+	lens_mesh.rings = 6
+	lens.mesh = lens_mesh
+	var lens_mat := StandardMaterial3D.new()
+	lens_mat.albedo_color = Color(1.0, 0.55, 0.18)
+	lens_mat.emission_enabled = true
+	lens_mat.emission = Color(1.0, 0.44, 0.12)
+	lens_mat.emission_energy_multiplier = 2.6
+	lens.material_override = lens_mat
+	lens.position = Vector3(0.0, 1.02, 0.0)
+	lamp.add_child(lens)
+
+	# 每三盏才挂一盏实光：灯头自发光已经够看见，多余的灯只会拖渲染预算
+	if index % 3 == 0:
+		var light := OmniLight3D.new()
+		light.position = Vector3(0.0, 1.25, 0.0)
+		light.light_color = Color(1.0, 0.52, 0.22)
+		light.light_energy = 0.65
+		light.omni_range = 4.6
+		light.shadow_enabled = false
+		lamp.add_child(light)
 
 
 ## 隧道内原来只有洞口的冷光，近处侧壁会黑成一块「悬空墙面」。
@@ -1249,13 +1360,16 @@ func _process(delta: float) -> void:
 			_dismount_from_cart()
 	if game_camera != null and player != null:
 		game_camera.follow(player, delta, player.shake)
-	# 小图跟着剧情和玩家位置走：半秒刷一次，别每帧算
-	if map_mini != null and map_mini.visible:
-		_map_refresh_t += delta
-		if _map_refresh_t >= 0.5:
-			_map_refresh_t = 0.0
-			_ch02_note_visits()
-			map_mini.call("set_markers", _ch02_map_markers())
+	# 「去过」按距离记，和地图有没有摊开无关：先逛一圈再打开地图，也该认识走过的那些地方。
+	# 小图重绘才需要每半秒一次，别每帧算。
+	_map_refresh_t += delta
+	if _map_refresh_t >= 0.5:
+		_map_refresh_t = 0.0
+		_ch02_note_visits()
+		if map_mini != null and map_mini.visible:
+			# 顺手把标记数组换成新的：否则下一轮 _ch02_note_visits 还在读旧数组里的 known
+			_map_marker_points = _ch02_map_markers()
+			map_mini.call("set_markers", _map_marker_points)
 
 
 ## Esc 直接退回标题（无料理界面可关）
@@ -1344,8 +1458,8 @@ func _goal_direction_point() -> Vector3:
 	if not need_transport and (not Ch02State.has("ch02.has_energy") or not Ch02State.has("ch02.energy_branch_set")):
 		if at.y >= 8.0:
 			return Vector3(STAIR_HUB_X, L1_Y, STAIR_HUB_Z + 0.8) if absf(at.x - AXIS_X) < 1.6 else Vector3(STAIR_HUB_X, L2_Y, -27)
-		var terrace: Node3D = terrace_c if Ch02State.has("ch02.has_energy") else terrace_b
-		var point: Node3D = terrace.get("_split_point") if terrace == terrace_c else terrace.get("_energy_pickup")
+		var terrace: Node3D = terrace_b if Ch02State.has("ch02.has_energy") else terrace_c
+		var point: Node3D = terrace.get("_split_point") if terrace == terrace_b else terrace.get("_energy_pickup")
 		return point.global_position if is_instance_valid(point) else terrace.get("center")
 	if at.y < 8.0:
 		return Vector3(STAIR_HUB_X, L1_Y, STAIR_HUB_Z + 0.5) if absf(at.x - STAIR_HUB_X) > 1.6 else Vector3(STAIR_HUB_X, L2_Y, -26.0)
@@ -1631,30 +1745,48 @@ func _ch02_map_markers() -> Array:
 		if rift != null:
 			markers.append(_ch02_marker("rift", "升降台后面的岩壁", "rift",
 				rift.global_position, target))
-	if terrace_c != null:
-		markers.append(_ch02_marker("warehouse", "原料仓库", "warehouse",
-			(terrace_c as Node3D).global_position, target))
+	# 注意：台地脚本的名字和用途是交叉的——terrace_b 那一间里摆的是灶台（小厨房），
+	# terrace_c 那一间是货架（原料仓库）。这里按实物取坐标，别按变量名对号入座。
 	if terrace_b != null:
 		markers.append(_ch02_marker("kitchen", "备用小厨房", "kitchen",
 			(terrace_b as Node3D).global_position, target))
+	if terrace_c != null:
+		markers.append(_ch02_marker("warehouse", "原料仓库", "warehouse",
+			(terrace_c as Node3D).global_position, target))
 	if tent_marker != null:
 		markers.append(_ch02_marker("tent", "千席宴炉外的紫帐篷", "tent",
 			(tent_marker as Node3D).global_position, target))
+	# 任务指到哪，哪就算「听说过」：旗标只写一次，之后任务换走也不会退回一块空白。
+	if target != "":
+		for m in markers:
+			if String(m.get("kind", "")) != target:
+				continue
+			Ch02State.set_flag("ch02.heard_" + String(m.get("id", "")), true)
+			m["heard"] = true
 	return markers
 
 
-## 地图上「去过」才算认识：没去过的点画问号，去过的才写名字。
+## 地图认识一个地方分两级：
+##   听说过（任务点过名 / 剧情提过）——画出符号，写问号，虚线连过去；
+##   去过（走近 22 米内）——写名字，走过的路段画实线。
+## 两级都没有的地方就是纸上一块空白，只有一个小铅笔圈。
 func _ch02_seen(id: String) -> bool:
 	return bool(Ch02State.get_flag("ch02.seen_" + id, false))
 
 
+func _ch02_heard(id: String) -> bool:
+	return bool(Ch02State.get_flag("ch02.heard_" + id, false))
+
+
 func _ch02_marker(id: String, title: String, kind: String, pos: Variant, target: String) -> Dictionary:
+	var known := _ch02_seen(id)
 	return {
 		"id": id,
 		"title": title,
 		"kind": kind,
 		"pos": pos,
-		"known": _ch02_seen(id),
+		"known": known,
+		"heard": known or _ch02_heard(id),
 		"objective": kind == target,
 	}
 
@@ -1672,8 +1804,9 @@ func _ch02_objective_kind() -> String:
 			return "kitchen"
 		"tent", "soup":
 			return "tent"
+		# 任务写的是「去主炉控制区」，控制台在控制区里，不是炉膛本身。
 		"boss":
-			return "boss"
+			return "core"
 		"after":
 			return "elevator"
 		"rift":
@@ -1699,6 +1832,7 @@ func _ch02_note_visits() -> void:
 			continue
 		Ch02State.set_flag("ch02.seen_" + String(m.get("id", "")), true)
 		m["known"] = true
+		m["heard"] = true
 
 
 ## 取一个地标节点的世界坐标（不存在就返回 null，地图上少一个点，不会画到错的地方）
@@ -1712,6 +1846,8 @@ func _ch02_landmark(root: Node, node_name: String) -> Variant:
 ## 剧情里「地图摊在车盖上」——把小图亮出来，不抢全屏
 func _ch02_reveal_map() -> void:
 	Ch02State.set_flag("ch02.map_seen", true)
+	# 摊开地图前先把「已经走到过哪」结掉，不然车盖一掀全是问号。
+	_ch02_note_visits()
 	_ch02_refresh_map()
 	if map_mini != null:
 		map_mini.visible = true
@@ -1736,6 +1872,7 @@ func _ch02_refresh_map() -> void:
 func _ch02_open_map() -> void:
 	if map_view == null:
 		return
+	_ch02_note_visits()
 	_ch02_refresh_map()
 	map_view.set("accepts_input", true)
 	map_view.call("open")
@@ -1996,6 +2133,8 @@ func _restore_taotao_on_load() -> void:
 
 
 ## 中层 · 台地 C：备用小厨房（能源二选一的分支点）
+## 注意：两个台地脚本的 load 路径是交叉的——C 的位置上跑的是「小厨房」脚本，
+## 但地图 / 区域提示按实物标：西侧是灶台，东侧是货架。别只看变量名。
 func _build_terrace_c() -> void:
 	if workshop_hub == null:
 		return

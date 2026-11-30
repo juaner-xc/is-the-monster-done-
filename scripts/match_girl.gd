@@ -149,9 +149,10 @@ func _on_interact() -> void:
 			_lines = PackedStringArray([
 				"给礼堂的豆奶带的？",
 				"小姑娘从围裙兜里掏出一盒干燥的火柴，递给奶蛙。",
+				"她的炉子很久没亮了。告诉她，广场今晚有灯，也有热汤。",
 				"你走灶台后面那条巷子。看见摩天轮，就到她门口了。",
 			])
-			_speakers = PackedStringArray(["小女孩", "旁白", "小女孩"])
+			_speakers = PackedStringArray(["小女孩", "旁白", "小女孩", "小女孩"])
 		2:
 			_lines = PackedStringArray(["走灶台后面那条巷子。看见摩天轮，就到豆奶门口了。"])
 			_speakers = PackedStringArray(["小女孩"])

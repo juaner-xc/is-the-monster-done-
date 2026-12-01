@@ -378,6 +378,8 @@ func _build_deck_fence() -> void:
 			continue
 		if absf(wrapf(a + PI * 0.5, -PI, PI)) < deg_to_rad(13.0):
 			continue
+		if docked and absf(wrapf(a - PI, -PI, PI)) < deg_to_rad(9.0):
+			continue # 旧退货仓库支线货运口
 		if absf(wrapf(a, -PI, PI)) < deg_to_rad(10.0):
 			continue
 		var pos := DECK_CENTER + Vector3(cos(a) * 25.3, 0.58, sin(a) * 20.3)

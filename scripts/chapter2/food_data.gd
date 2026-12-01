@@ -9,6 +9,7 @@ const BURNT := "burnt_scraps"
 const TENT_SOUP := "dish_tent_soup"
 # 食材：shape 用于没有模型时程序化生成外观（bar/block/can/crystals）
 const INGREDIENTS := {
+	"frost_spore": {"name": "霜晶孢菇", "color": "b7dbfa", "shape": "crystals", "desc": "冰封喷孢蘑菇留下的稀有食材，可与奶油试做奶油菌卫。"},
 	"snow_cream": {
 		"name": "雪绒奶油",
 		"color": "f1e6cf",
@@ -63,6 +64,7 @@ const BUFF_LABELS := {
 
 # 配方：inputs 为两种食材 id（顺序无关）
 const RECIPES := [
+	{"id": "frost_spore_guard", "inputs": ["frost_spore", "cream"], "dish": "cream_guard", "buff": "defense", "desc": "霜晶孢菇与奶油融成温润的菌香。"},
 	{
 		"id": "snow_night_honey_milk",
 		"inputs": ["snow_cream", "winter_honey"],

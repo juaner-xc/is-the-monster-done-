@@ -191,17 +191,21 @@ func show_page(which: String, focus_category: int = -1) -> void:
 			if from_settings:
 				button("返回设置", func(): show_page("设置"))
 		"任务物品":
-			var names := {"snow_freight_tag": "第07线旧货签", "ice_castle_keys": "冰堡钥匙", "coins": "豆奶给的零钱", "matches": "干燥的火柴", "old_recipe_book": "旧食谱", "gacha_coin": "扭蛋币", "reins": "驯鹿缰绳", "fuel": "热气球燃油", "ferris_ticket": "摩天轮门票", "protective_gear": "滑雪护具"}
+			var names := {"ch02_warehouse_gold_page": "黄金食谱残页（旧退货仓）", "ch02_warehouse_w_c073": "旧运输记录 W-C073", "snow_freight_tag": "第07线旧货签", "ice_castle_keys": "冰堡钥匙", "snow_old_crate_key": "旧货箱钥匙", "snow_transport_manifest": "第07线运输货单·目的地被涂抹", "snow_hall_half_tag": "半张货签·残留07", "coins": "豆奶给的零钱", "matches": "干燥的火柴", "old_recipe_book": "旧食谱·旅途料理手札", "old_transport_map": "旧运输路线图", "gacha_coin": "扭蛋币", "reins": "驯鹿缰绳", "fuel": "热气球燃油", "ferris_ticket": "摩天轮门票", "protective_gear": "滑雪护具"}
 			for id in RunState.quest_items:
-				if String(id).begins_with("curio_cache_"): continue
+				if String(id).begins_with("curio_cache_") or String(id).begins_with("_snow_puzzle_"): continue
 				line("%s  ×%d" % [names.get(id, id), RunState.quest_items[id]])
 			button("返回背包", show_page.bind("背包"))
 		"备餐":
+			if chapter == 1 and not RunState.magic_recipe_received:
+				line("在冰堡取得料理手札后解锁备餐。")
+				button("返回游戏",close)
+				return
 			for data in recipes():
 				if data[0] in RunState.cooking_journal:
 					var b := button("%s　%s + %s" % [dish_name(data[1]),FoodData.ingredient_name(data[2]),FoodData.ingredient_name(data[3])],start.bind(data))
 					b.disabled = not inv.has_ingredient(data[2]) or not inv.has_ingredient(data[3]) or hero.pan_heat.value > PanHeat.OVERHEAT_LIMIT or hero.pan_heat.wash_left > 0.0
-			if RunState.cooking_journal.is_empty(): line("先到食堂灶台试做一道料理。")
+			if RunState.cooking_journal.is_empty(): line("先试做一道料理，记录新的配方。")
 		"试做":
 			if try_note != "":
 				body.add_child(Book.label(try_note,19,Color("e8b34b")))
@@ -214,6 +218,8 @@ func show_page(which: String, focus_category: int = -1) -> void:
 	button("返回游戏",close)
 
 func _open_trial() -> void:
+	if chapter == 1 and not RunState.magic_recipe_received:
+		return
 	first = ""
 	try_note = ""
 	show_page("试做")
@@ -228,7 +234,9 @@ func _refresh_backpack(focus_category: int = -1) -> void:
 	if page != "背包":
 		return
 	var can_prep: bool = chapter != 2 and not paused_before and not hero.has_meta("opening_combat")
-	var can_try: bool = chapter != 2 and not paused_before and at_station()
+	var can_try: bool = chapter != 2 and not paused_before and (RunState.magic_recipe_received if chapter == 1 else at_station())
+	if chapter == 1 and not RunState.magic_recipe_received:
+		can_prep = false
 	backpack.update_items([_food_entries(), _gear_entries(), _meal_entries()], RunState.coins, can_prep,
 		can_try, RunState.quest_items.size() > 0, focus_category)
 

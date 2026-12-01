@@ -83,7 +83,7 @@ func _ready():
  content=Control.new();content.name="RecipeContent";content.size=DESIGN;content.mouse_filter=Control.MOUSE_FILTER_IGNORE;recipes_root.add_child(content)
  heading=text(content,"旅行手记",Vector2(143,65),Vector2(185,26),17,MUTED)
  text(content,"食材与搭配",Vector2(143,95),Vector2(420,40),30)
- all_button=button(content,"全部料理",Vector2(872,58),Vector2(86,32));all_button.name="AllRecipesButton";all_button.pressed.connect(func():_set_filter(false))
+ all_button=button(content,"已记录",Vector2(872,58),Vector2(86,32));all_button.name="AllRecipesButton";all_button.pressed.connect(func():_set_filter(false))
  owned_button=button(content,"本局已激活",Vector2(966,58),Vector2(100,32));owned_button.name="OwnedRecipesButton";owned_button.pressed.connect(func():_set_filter(true))
  for i in 2:
   var x=143+i*238
@@ -191,7 +191,7 @@ func is_open():return is_instance_valid(overlay) and overlay.visible
 func open_book(recipe_source: Node=null):
  if is_open():return
  UiSfx.play_page_turn(self)
- previous_focus=get_viewport().gui_get_focus_owner();source=recipe_source;owned_only=is_instance_valid(source)
+ previous_focus=get_viewport().gui_get_focus_owner();source=recipe_source;owned_only=false
  owned_button.visible=is_instance_valid(source)
  heading.text="旅行手记 · 本局" if is_instance_valid(source) else "旅行手记"
  overlay.show();_refresh();_layout();close_button.grab_focus()
@@ -227,7 +227,7 @@ func _refresh():
  # 第一章为现有料理；第二、三章暂无独立配方
  var chapter_recipes:Array = ["fire_ring","ice_shot","cream_guard","pastry_shield","dark_dish","baked_sweet_potato"] if current_chapter=="snow" else []
  for id in chapter_recipes:
-  if not owned_only or active.has(id):visible_ids.append(id)
+  if RunState.cooking_journal.has(id) and (not owned_only or active.has(id)):visible_ids.append(id)
  if not visible_ids.has(selected_id):selected_id=visible_ids[0] if not visible_ids.is_empty() else ""
  all_button.disabled=not owned_only;owned_button.disabled=owned_only
  _bookmarks();_show_page()
@@ -287,10 +287,10 @@ func _show_page():
  for node in ingredient_icons+ingredient_names+ingredient_notes+ingredient_status:node.visible=not empty
  if empty:
   kind_label.text="先从一种食材开始";title_label.text="这一页，等你来写"
-  status_label.text="本局尚未激活料理"
-  effect_label.text="击败敌人获得散逸魔力，升级时在锅里凝成食材。集齐两种搭配，即可激活料理。"
-  usage_label.text="切换右页上方“全部料理”，查看已有配方。"
-  summary.text="这本手记记录你的搭配。\n当前只显示本局已激活的料理。"
+  status_label.text="尚未收录配方"
+  effect_label.text="在旅途中试做料理，将发现的配方写入手札。"
+  usage_label.text="切换右页上方“已记录”，查看已经收录的配方。"
+  summary.text="尚未记录的配方留待你亲手发现。"
   page_number.text="— / —";previous_button.disabled=true;next_button.disabled=true;return
  var detail=Recipes.RECIPE_DETAILS[selected_id]
  title_label.text=Recipes.RECIPE_NAMES[selected_id];kind_label.text=detail.kind
@@ -312,7 +312,7 @@ func _show_page():
      if other!="black_salt" and source.get_level(other)>0:level=1
    ingredient_status[i].text="已有 Lv.%d"%level if level>0 else "尚未获得"
  var active=is_instance_valid(source) and source.get_active_recipes().has(selected_id)
- status_label.text=("本局已激活" if active else "本局尚未集齐") if is_instance_valid(source) else "料理图鉴 · 可在冒险中尝试"
+ status_label.text=("本局已激活" if active else "本局尚未集齐") if is_instance_valid(source) else "已收录配方"
  summary.text="升级时选择食材。\n集齐搭配后自动生效，无需手动装配。"
  if is_instance_valid(source):summary.text="本局已激活 %d / 6 道料理。\n查看期间战斗暂停，合上后继续。"%source.get_active_recipes().size()
  var index=visible_ids.find(selected_id)

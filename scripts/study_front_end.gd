@@ -6,6 +6,7 @@ const HOVER_FONT := preload("res://assets/ui/arcane_display_font.tres")
 const ScrollMagic := preload("res://scripts/adventure_scroll_magic.gd")
 const SCROLL_TITLE := "冒险时序"
 const SCROLL_HEIGHT := 240.0
+const CLOCK_UNROLL_TIMEOUT := 1.35
 const SCROLL_CLOCK_CENTER := Vector2(110, -240)
 const CHAPTER_COLORS := [Color("99def7"), Color("ffac68"), Color("d6adfb")]
 const FRAME := Vector2(1672, 941)
@@ -30,6 +31,7 @@ var pot_video: VideoStreamPlayer
 var clock_video: VideoStreamPlayer
 var clock_open_still: TextureRect
 var clock_animating := false
+var clock_open_elapsed := 0.0
 var pot_still: TextureRect
 var archive_video: VideoStreamPlayer
 var archive_still: TextureRect
@@ -201,7 +203,7 @@ func _build_clock_video() -> void:
 	clock_animating = false
 	clock_video = null
 	clock_open_still = null
-	if not ResourceLoader.exists(ART + "clock_unroll.ogv"): return
+	if not ResourceLoader.exists(ART + "clock_unroll_fast.ogv"): return
 	clock_open_still = TextureRect.new()
 	clock_open_still.name = "ClockUnrolledStill"
 	clock_open_still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -217,7 +219,7 @@ func _build_clock_video() -> void:
 	clock_video = VideoStreamPlayer.new()
 	clock_video.name = "ClockUnrollAnimation"
 	clock_video.expand = true
-	clock_video.stream = load(ART + "clock_unroll.ogv")
+	clock_video.stream = load(ART + "clock_unroll_fast.ogv")
 	clock_video.expand = true
 	clock_video.z_index = 1
 	clock_video.position = clock_open_still.position
@@ -240,8 +242,9 @@ void fragment(){
 	clock_video.finished.connect(_finish_clock_open)
 
 func _finish_clock_open() -> void:
-	if not scroll_open or not is_instance_valid(clock_video): return
+	if not scroll_open or loading_chapter or transitioning or not is_instance_valid(clock_video): return
 	clock_animating = false
+	clock_video.stop()
 	clock_open_still.show()
 	clock_video.hide()
 	_reveal_chapters()
@@ -375,6 +378,7 @@ func _open_recipe_book() -> void:
 	super._open_recipe_book()
 
 func _reveal_chapters() -> void:
+	if not scroll_open or loading_chapter or transitioning: return
 	var clip := chapter_scroll.get_parent() as Control
 	if clip.visible: return
 	clip.size.y = SCROLL_HEIGHT
@@ -387,17 +391,17 @@ func _reveal_chapters() -> void:
 	scroll_title.modulate.a = 0.0
 	for button in chapter_buttons:
 		button.modulate.a = 0.0
-	scroll_magic.cast_spell(Vector2(109, 39), Vector2(109, 39), Color("ffe5a4"), 92.0, 0.62)
+	scroll_magic.cast_spell(Vector2(109, 39), Vector2(109, 39), Color("ffe5a4"), 92.0, 0.28)
 	scroll_tween = create_tween().set_parallel(true)
-	scroll_tween.tween_property(scroll_title, "modulate:a", 1.0, 0.18)
-	scroll_tween.tween_property(scroll_title, "visible_characters", SCROLL_TITLE.length(), 0.34)
+	scroll_tween.tween_property(scroll_title, "modulate:a", 1.0, 0.10)
+	scroll_tween.tween_property(scroll_title, "visible_characters", SCROLL_TITLE.length(), 0.15)
 	for i in chapter_buttons.size():
-		scroll_tween.tween_property(chapter_buttons[i], "modulate:a", 1.0, 0.22).set_delay(0.14 + i * 0.065)
+		scroll_tween.tween_property(chapter_buttons[i], "modulate:a", 1.0, 0.13).set_delay(0.04 + i * 0.025)
 	scroll_tween.chain().tween_callback(_enable_chapters)
 
 
 func _enable_chapters() -> void:
-	if not scroll_open or chapter_buttons.is_empty(): return
+	if not scroll_open or loading_chapter or transitioning or chapter_buttons.is_empty(): return
 	for button in chapter_buttons:
 		button.disabled = false
 	if not recipe_book.is_open() and not is_instance_valid(modal):
@@ -639,6 +643,7 @@ func _seal_chapter(button: Button, title: String, tint: Color, open_chapter: Cal
 	scroll_invocation.visible_characters = -1
 	scroll_invocation.show()
 	if reduced_motion:
+		_set_scroll(false, false)
 		open_chapter.call()
 		return
 	scroll_committing = true
@@ -651,13 +656,14 @@ func _seal_chapter(button: Button, title: String, tint: Color, open_chapter: Cal
 	button.add_theme_color_override("font_disabled_color", button.get_theme_color("font_pressed_color"))
 	var origin := scroll_magic.get_global_transform_with_canvas().affine_inverse() * (
 			button.get_global_transform_with_canvas() * Vector2(button.size.x * 0.74, button.size.y * 0.5))
-	scroll_magic.cast_spell(origin, SCROLL_CLOCK_CENTER, tint, 92.0, 0.68)
+	scroll_magic.cast_spell(origin, SCROLL_CLOCK_CENTER, tint, 92.0, 0.20)
 	scroll_invocation.visible_characters = 0
 	scroll_tween = create_tween()
-	scroll_tween.tween_property(scroll_invocation, "visible_characters", scroll_invocation.text.length(), 0.31)
-	scroll_tween.tween_interval(0.27)
+	scroll_tween.tween_property(scroll_invocation, "visible_characters", scroll_invocation.text.length(), 0.11)
+	scroll_tween.tween_interval(0.06)
 	scroll_tween.tween_callback(func() -> void:
-		scroll_committing = false
+		scroll_tween = null
+		_set_scroll(false, false)
 		open_chapter.call()
 	)
 
@@ -666,8 +672,8 @@ func _toggle_chapters() -> void:
 	_set_scroll(not scroll_open)
 
 
-func _set_scroll(opened: bool) -> void:
-	UiSfx.play_page_turn(self)
+func _set_scroll(opened: bool, play_sound := true) -> void:
+	if play_sound: UiSfx.play_page_turn(self)
 	scroll_open = opened
 	scroll_committing = false
 	if is_instance_valid(scroll_tween): scroll_tween.kill()
@@ -676,6 +682,7 @@ func _set_scroll(opened: bool) -> void:
 	clip.size.y = 0
 	scroll_magic.reset()
 	scroll_invocation.hide()
+	if is_instance_valid(hover_label): hover_label.hide()
 	scroll_title.modulate.a = 1.0
 	scroll_title.visible_characters = -1
 	for button in chapter_buttons:
@@ -684,13 +691,14 @@ func _set_scroll(opened: bool) -> void:
 		button.add_theme_stylebox_override("disabled", button.get_theme_stylebox("normal"))
 		button.add_theme_color_override("font_disabled_color", button.get_theme_color("font_color"))
 	clock_animating = false
+	clock_open_elapsed = 0.0
 	if is_instance_valid(clock_video):
 		clock_video.stop()
 		clock_video.hide()
 		clock_open_still.hide()
 	if not opened: return
 	if not reduced_motion:
-		scroll_magic.cast_spell(SCROLL_CLOCK_CENTER, SCROLL_CLOCK_CENTER, Color("ffd88a"), 132.0, 0.86)
+		scroll_magic.cast_spell(SCROLL_CLOCK_CENTER, SCROLL_CLOCK_CENTER, Color("ffd88a"), 132.0, 0.30)
 	if is_instance_valid(clock_video):
 		if video_enabled and not reduced_motion:
 			clock_animating = true
@@ -824,7 +832,7 @@ func _top_line() -> Control:
 	return row
 
 func _input(event: InputEvent) -> void:
-	if loading_chapter or scroll_committing: return
+	if loading_chapter or transitioning or scroll_committing: return
 	if event.is_action_pressed("ui_cancel") and screen_name == "title":
 		if is_instance_valid(recipe_book) and recipe_book.is_open(): return
 		if is_instance_valid(modal): _close_modal()
@@ -840,6 +848,10 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if screen_name != "title" or not is_instance_valid(room_stage): return
+	if loading_chapter or transitioning: return
+	if clock_animating:
+		clock_open_elapsed += delta
+		if clock_open_elapsed >= CLOCK_UNROLL_TIMEOUT: _finish_clock_open()
 	room_time += delta
 	_refresh_archive_hover()
 	_refresh_recipe_hover()

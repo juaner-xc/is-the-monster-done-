@@ -250,6 +250,10 @@ func _toggle_map() -> void:
 	map_mini.visible = RunState.snow_route_unlocked and not map_open
 	get_tree().paused = map_open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if map_open else Input.MOUSE_MODE_CAPTURED
+	if not map_open:
+		var master := get_node_or_null("SnowWorld/IceCastleMaster")
+		if master != null:
+			master.continue_after_map.call_deferred()
 
 
 func _close_recipe_book() -> void:
@@ -514,14 +518,20 @@ func _update_story_encounters() -> void:
 	if not RunState.chapter_mode or not _can_spawn_wilderness_enemies():
 		return
 	var p := Vector2(player.global_position.x, player.global_position.z)
-	if not RunState.ice_castle_keys_returned and not RunState.has_item("ice_castle_keys"):
-		if p.distance_to(Vector2(SnowRoute.KEY.x, SnowRoute.KEY.z)) < 19.0:
-			_start_story_encounter("key", SnowRoute.KEY, ["swelling_dough", "mushroom"], ["fruit", "ice"], "路标旁的面团与蘑菇 · 击退它们再寻找钥匙")
+	if RunState.has_item("snow_transport_manifest") and not RunState.has_item("_snow_puzzle_supply_done") and not RunState.ice_castle_keys_returned and not RunState.has_item("ice_castle_keys"):
+		if p.distance_to(Vector2(SnowRoute.KEY.x, SnowRoute.KEY.z)) < 20.0:
+			start_supply_ambush(SnowRoute.KEY + Vector3(3.2, 0, 4.8))
 	if RunState.snow_route_unlocked:
 		if p.distance_to(Vector2(64, -119)) < 17.0:
 			_start_story_encounter("pass", Vector3(64, 0, -119), ["toast", "cargo_loader", "swelling_dough"], ["chili", "oil", "flour"], "旧运输道 · 清除失控货物，收集食材再去山口备餐")
 		if RunState.snow_town_lights_stage < 4 and p.distance_to(Vector2(SnowRoute.TOWN_JUNCTION.x, SnowRoute.TOWN_JUNCTION.z)) < 15.0:
 			_start_story_encounter("town", Vector3(21, 0, 27), ["cargo_loader", "toast"], ["mushroom", "cream"], "小镇外的旧运输道 · 清除失控的搬运机")
+
+func start_supply_ambush(center: Vector3) -> void:
+	if RunState.has_item("_snow_puzzle_supply_done") or RunState.ice_castle_keys_returned or RunState.has_item("ice_castle_keys"):
+		return
+	_start_story_encounter("key", center + Vector3(4.5, 0, 1.0), ["mushroom"], ["frost_spore"], "第07线货单 · 目的地████。魔法水果×3、冰块×3已入包。开箱声引来了喷孢蘑菇！")
+
 
 func _start_story_encounter(id: String, center: Vector3, kinds: Array, rewards: Array, message: String) -> void:
 	if _chapter_encounters.has(id): return
@@ -566,7 +576,12 @@ func _on_story_enemy_killed(_xp: int, at: Vector3, _boss: bool, id: String, ingr
 	_chapter_encounters[id] = maxi(0, int(_chapter_encounters.get(id, 1)) - 1)
 	if int(_chapter_encounters[id]) == 0:
 		match id:
-			"key": hud.show_notice("路标附近安全了 · 找到钥匙，并收下凝结的食材")
+			"key":
+				if not RunState.has_item("_snow_puzzle_supply_done"):
+					RunState.give_item("_snow_puzzle_supply_done")
+					RunState.give_item("ice_castle_keys")
+					RunState.save_progress()
+				hud.show_notice("运输车安全了 · 获得冰堡钥匙 · 拾取霜晶孢菇，再前往冰堡")
 			"pass": hud.show_notice("运输道清理完毕 · 记得拾取食材，可在山口灶台备餐")
 			"town": hud.show_notice("小镇外的路畅通了 · 广场与居民都很安全")
 
@@ -767,8 +782,14 @@ func _update_quest_hint() -> void:
 		var castle_master := get_node_or_null("SnowWorld/IceCastleMaster")
 		if castle_master != null and castle_master.awaiting_portrait_dialogue():
 			text = "豆奶好像还有话说（按 F）"
+		elif RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
+			text = "主线 · 把冰堡钥匙还给主人"
 		elif RunState.snow_portrait_seen and not RunState.snow_route_unlocked:
-			text = "主线 · 在礼堂查看旧运输路线图"
+			text = "主线 · 调查礼堂里的旧照片与运输记录"
+		elif RunState.has_item("snow_transport_manifest") and not RunState.has_item("_snow_puzzle_supply_done") and not RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
+			text = "主线 · 击败被开箱声吸引的喷孢蘑菇"
+		elif RunState.snow_route_unlocked and not RunState.magic_recipe_received:
+			text = "主线 · 与豆奶交谈，领取料理手札"
 		elif RunState.snow_route_unlocked:
 			text = "主线 · 追查旧运输线，前往山口（M 查看地图）"
 			if int(_chapter_encounters.get("pass", 0)) > 0: text += "  |  清理运输道"

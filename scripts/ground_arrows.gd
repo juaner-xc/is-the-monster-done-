@@ -343,7 +343,7 @@ func _current_target() -> Vector3:
 
 	if not RunState.snow_route_unlocked:
 		if RunState.snow_portrait_seen:
-			return _game.snow_town.route_board_position()
+			return _game.snow_town.hall_puzzle_target()
 		if RunState.has_item("ice_castle_keys") or RunState.ice_castle_keys_returned:
 			var at: Vector3 = _game.player.global_position
 			if _flat_dist(at, SnowRoute.HALL_DOOR) > 12.0:
@@ -352,9 +352,15 @@ func _current_target() -> Vector3:
 			return master.global_position if master != null else SnowRoute.HALL_DOOR
 		if RunState.snow_opening_seen:
 			var at: Vector3 = _game.player.global_position
+			if _flat_dist(at, SnowRoute.KEY) < 12.0:
+				var puzzle := _game.get_node_or_null("SnowWorld/KeyPickup")
+				return puzzle.task_target() if puzzle != null else SnowRoute.KEY
 			return _follow_path(SnowRoute.MAIN_PATH, at, false, SnowRoute.MAIN_PATH.find(SnowRoute.KEY))
 		return Vector3.INF
 
+	if not RunState.magic_recipe_received:
+		var master := _game.get_node_or_null("SnowWorld/IceCastleMaster") as Node3D
+		return master.global_position if master != null else SnowRoute.HALL_DOOR
 	if _game.furnace_encounter.started:
 		return Vector3.INF
 	var at: Vector3 = _game.player.global_position

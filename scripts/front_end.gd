@@ -485,7 +485,9 @@ func _style(background: Color, border: Color, radius: int, width: int) -> StyleB
 
 func _build_chapter_loader() -> void:
 	chapter_loading_overlay = ColorRect.new()
-	chapter_loading_overlay.color = Color(0.025,0.06,0.07,0.97)
+	chapter_loading_overlay.color = Color(0.025,0.06,0.07,1.0)
+	# 不透明且置于首页卷轴、魔法粒子和其他正 z_index 装饰上方。
+	chapter_loading_overlay.z_index = 100
 	chapter_loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	chapter_loading_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(chapter_loading_overlay)

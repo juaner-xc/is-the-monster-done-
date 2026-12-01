@@ -309,6 +309,11 @@ func _draw() -> void:
 	draw_arc(project(Vector2.ZERO), 5.0 * s, 0, TAU, 18, Color("ffffff"), 2)
 
 	if board_display:
+		for entry in [[Vector2(54,-53),"03"],[Vector2(-21,-127),"07"],[Vector2(62,-12),"11"]]:
+			var badge := project(entry[0]) + Vector2(-10,-25)
+			draw_rect(Rect2(badge,Vector2(32,22)),Color("344e61"))
+			draw_rect(Rect2(badge,Vector2(32,22)),Color("e0c28d"),false,1.0)
+			draw_string(font,badge+Vector2(6,16),entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("fff0cf"))
 		return
 
 	# 飘雪动画

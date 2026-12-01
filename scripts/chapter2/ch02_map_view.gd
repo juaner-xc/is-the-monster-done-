@@ -21,6 +21,7 @@ const C_DASH := Color(0.92, 0.62, 0.30, 0.34)
 ## 按地标数组顺序连会把两条支线串成一团。
 const ROUTE_LINKS := [
 	["camp", "station"],
+	["camp", "old_return_warehouse"],
 	["station", "warehouse"],
 	["station", "kitchen"],
 	["station", "core"],
@@ -291,7 +292,7 @@ func _draw_marker(m: Dictionary, board: Rect2, s: Vector2, k: float, index: int)
 				var pts := PackedVector2Array([
 					at + Vector2(-r, r * 0.7), at + Vector2(0, -r), at + Vector2(r, r * 0.7)])
 				draw_polyline(pts, ink, 2.0)
-			"kitchen", "warehouse":
+			"kitchen", "warehouse", "side_warehouse":
 				draw_rect(Rect2(at - Vector2(r * 0.8, r * 0.6), Vector2(r, r) * 1.6), ink, false, 2.0)
 			"station":
 				draw_line(at + Vector2(-r, r * 0.6), at + Vector2(r, r * 0.6), ink, 2.0)

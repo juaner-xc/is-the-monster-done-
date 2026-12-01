@@ -44,6 +44,7 @@ var in_town := false
 var _game
 var _town: Node3D
 var _map_board: Node3D
+var _hall_puzzle: Node3D
 var _bell_heard := false
 var _departure_bell_heard := false
 var _path_material: ShaderMaterial
@@ -64,6 +65,7 @@ func _ready() -> void:
 		streamer.no_spawn_zones.append(Vector3(town_clearance.x, town_clearance.z, 124))
 		streamer.no_spawn_zones.append(Vector3(HALL.x, HALL.z, 32))
 		streamer.no_spawn_zones.append(Vector3(WHEEL.x, WHEEL.z, 21))
+		streamer.no_spawn_zones.append(Vector3(KEY.x + 3.5, KEY.z + 2.5, 10.0))
 		for path in [MAIN_PATH, PASS_PATH, TOWN_PATH, DINING_TOWN_PATH]:
 			for i in range(path.size() - 1):
 				var a: Vector3 = path[i]
@@ -77,6 +79,10 @@ func _ready() -> void:
 	_sign(TOWN_CENTER + TOWN_BASIS * Vector3(0, 0, 9), "雪原礼堂 · 沿这条巷子往回走")
 	_sign(Vector3(7, 0, -122), "山口 · 公共灶台")
 	_build_map_board()
+	_hall_puzzle = preload("res://scripts/snow_hall_puzzle.gd").new()
+	_hall_puzzle.name = "HallFreightInvestigation"
+	add_child(_hall_puzzle)
+	_hall_puzzle.setup(_game, self, HALL)
 	_build_stove(PASS_STOVE, "山口公共灶台")
 	var stone := StaticBody3D.new()
 	stone.name = "OldFreightWaystone"
@@ -173,37 +179,46 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _game.cinematic_entry or _game.finished or _game.shelter_dialogue_active or _game.kitchen.page != "":
 		return
 	var p: Vector3 = _game.player.global_position
+	if _hall_puzzle.interact(p):
+		get_viewport().set_input_as_handled()
+		return
 	if p.distance_to(_map_board.global_position) < 3.7:
 		if not RunState.snow_portrait_seen:
-			_game.hud.show_notice("先和照片旁的豆奶交谈")
+			_game.hud.show_notice("先与豆奶交谈，询问旧运输路线图")
+		elif not RunState.snow_route_unlocked:
+			_hall_puzzle.compare()
 		else:
-			var first_read := not RunState.snow_route_unlocked
-			RunState.snow_route_unlocked = true
-			RunState.save_progress()
 			_game.open_snow_route_map()
-			if first_read:
-				_game.hud.show_notice("路线已抄入手记 · 地图解锁（M） · 下一站：山口")
-				_game.get_node("SnowWorld/IceCastleMaster").head_to_door()
 	elif p.distance_to(PASS_STOVE) < 3.5:
 		if not RunState.snow_route_unlocked:
 			_game.hud.show_notice("先去雪原礼堂查看旧运输路线图")
 		else:
-			if not RunState.snow_pass_recipe_taught and not RunState.magic_recipe_received:
-				RunState.snow_pass_recipe_taught = true
-				var inv = RunState.cooking_inventory
-				inv.add_ingredient("chocolate")
-				inv.add_ingredient("cream")
-				RunState.save_progress()
-				_game.hud.show_notice("基础配方：巧克力＋奶油 · 已备好一份食材")
-			_game.open_recipe_cook()
+			if RunState.magic_recipe_received:
+				_game.open_recipe_cook()
+			else:
+				_game.hud.show_notice("先回冰堡找豆奶领取料理手札")
 	elif p.distance_to(TOWN_STOVE) < 3.5:
 		if RunState.magic_recipe_received or RunState.snow_pass_recipe_taught:
 			_game.open_recipe_cook()
 		else:
-			_game.hud.show_notice("旧食谱或山口教的基础配方可以开启料理合成")
+			_game.hud.show_notice("先到冰堡领取料理手札")
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+func unlock_hall_route() -> void:
+	if RunState.snow_route_unlocked: return
+	RunState.snow_route_unlocked = true
+	RunState.give_item("old_transport_map")
+	_game.get_node("SnowWorld/IceCastleMaster").wait_for_map_close()
+	RunState.save_progress()
+	_game.open_snow_route_map()
+	_game.hud.show_notice("获得旧运输路线图 · 地图解锁（M） · 山口旧运输道")
+
+
+func hall_puzzle_target() -> Vector3:
+	return _hall_puzzle.task_target() if is_instance_valid(_hall_puzzle) else route_board_position()
+
 
 func route_board_position() -> Vector3:
 	return _map_board.global_position
@@ -235,7 +250,7 @@ func _build_map_board() -> void:
 	image.pixel_size = 2.48 / map_viewport.size.y
 	image.position.z = 0.025
 	_map_board.add_child(image)
-	_label(_map_board, Vector3(0, 1.55, 0.2), "F · 查看旧运输路线图", 40)
+	_label(_map_board, Vector3(0, 1.55, 0.2), "F · 比对旧运输路线图", 40)
 
 func _build_stove(at: Vector3, text: String) -> void:
 	var stove := StaticBody3D.new()

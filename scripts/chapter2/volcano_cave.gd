@@ -60,6 +60,7 @@ var _entry_handoff_active := false
 var cave_entrance  # CaveEntrance
 var cave_scatter  # CaveScatter
 var workshop_hub  # Ch02WorkshopHub
+var abandoned_warehouse: Node3D
 var magic_hud: CanvasLayer
 var _location_hud
 var _prompt_actor: Node3D
@@ -147,6 +148,7 @@ func _ready() -> void:
 	_raise_shell_over_furnace()
 	_remove_shell_over_boss()
 	_build_axis_banners()
+	_build_abandoned_warehouse()
 	_build_hud()
 	magic_hud = preload("res://scripts/magic_journey_hud.gd").new()
 	magic_hud.setup(self, Vector2(26, 128), Color("cd9d65"), _can_show_magic_choice,
@@ -207,6 +209,7 @@ func _clear_props_in_built_areas() -> void:
 		Rect2(-38.0, -52.0, 110.0, 44.0), # 北侧四层台地与熔岩湖
 		Rect2(18.0, -10.0, 60.0, 12.0),   # 北湖东段的岸边
 		Rect2(98.0, -20.0, 50.0, 60.0),   # 主炉背后的祭坛退台
+		Rect2(-93.0, 10.0, 34.0, 24.0),  # 旧退货仓库与熔岩沟
 		Rect2(-52.0, 22.0, 26.0, 52.0),   # 入洞隧道与洞外站台
 	]
 	for group_name in ["DeadTrees", "Props"]:
@@ -441,8 +444,8 @@ func _build_transport_pipe() -> void:
 	var path := [
 		Vector3(-52.0, 1.15, 47.0),
 		Vector3(-58.0, 1.15, 43.0),
-		Vector3(-66.0, 3.2, 36.0),
-		Vector3(-66.0, 3.2, 22.0),
+		Vector3(-66.0, 6.4, 36.0),
+		Vector3(-66.0, 6.4, 22.0),
 		Vector3(-77.0, 8.0, 4.0),
 		Vector3(-77.0, 8.0, -26.0),
 		Vector3(-60.0, 12.6, -42.0),
@@ -458,13 +461,13 @@ func _build_transport_pipe() -> void:
 		_pipe_ball(path[i], 0.36, ember)
 	# 沿线的支撑柱，让长管有落点
 	for spec in [
-		[Vector3(-66.0, 0.0, 22.0), 3.2],
+		[Vector3(-66.0, 0.0, 36.0), 6.4],
 		[Vector3(-77.0, 0.0, -10.0), 8.0],
 		[Vector3(-60.0, 0.0, -52.0), 12.6],
 		[Vector3(-60.0, 0.0, -88.0), 18.0],
 	]:
 		_pipe_world(spec[0], spec[0] + Vector3(0, spec[1], 0), 0.16, metal)
-	for p in [Vector3(-69.0, 3.2, 22.0), Vector3(-69.0, 8.0, -10.0),
+	for p in [Vector3(-69.0, 6.4, 22.0), Vector3(-69.0, 8.0, -10.0),
 			Vector3(-63.0, 12.6, -52.0), Vector3(-63.0, 18.0, -88.0)]:
 		var lamp := OmniLight3D.new()
 		lamp.position = p + Vector3(0, 0.6, 0)
@@ -1336,6 +1339,8 @@ func _process(delta: float) -> void:
 	var modal := false
 	if workshop_hub != null:
 		modal = workshop_hub.is_story_ui_open()
+	if abandoned_warehouse != null and abandoned_warehouse.is_reading():
+		modal = true
 	if player != null and not (riding or _entry_handoff_active or modal) and player.movement_locked and player.health > 0.0:
 		player.movement_locked = false
 	if _location_hud != null and player != null:
@@ -1514,6 +1519,7 @@ func _build_scatter() -> void:
 	zones.append(Rect2(-28.0, -20.0, 54.0, 38.0))
 	# 生活区地台：别让枯树和碎石从地板上冒出来
 	zones.append(Rect2(-52.0, 7.0, 38.0, 28.0))
+	zones.append(Rect2(-94.0, 10.0, 35.0, 24.0))
 	# 第二章的区块建在地台之上，枯树会从地板里长出来
 	zones.append(Rect2(-12.0, -2.0, 44.0, 44.0))
 	zones.append(Rect2(44.0, 0.0, 36.0, 30.0))
@@ -1756,6 +1762,8 @@ func _ch02_map_markers() -> Array:
 	if tent_marker != null:
 		markers.append(_ch02_marker("tent", "千席宴炉外的紫帐篷", "tent",
 			(tent_marker as Node3D).global_position, target))
+	if abandoned_warehouse != null:
+		markers.append(_ch02_marker("old_return_warehouse", "旧退货仓库", "side_warehouse", abandoned_warehouse.global_position + Vector3(-19, 0, 0), target))
 	# 任务指到哪，哪就算「听说过」：旗标只写一次，之后任务换走也不会退回一块空白。
 	if target != "":
 		for m in markers:
@@ -3400,3 +3408,10 @@ func _start_chapter_bgm() -> void:
 	add_child(music)
 	music.play()
 	create_tween().tween_property(music, "volume_db", -14.0, 1.4)
+
+
+func _build_abandoned_warehouse() -> void:
+	abandoned_warehouse = preload("res://scripts/chapter2/ch02_abandoned_warehouse.gd").new()
+	abandoned_warehouse.name = "AbandonedReturnWarehouse"
+	add_child(abandoned_warehouse)
+	abandoned_warehouse.setup(self, player)

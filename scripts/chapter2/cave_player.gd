@@ -245,12 +245,19 @@ func _physics_process(delta: float) -> void:
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("main_skill") and skill_cooldown <= 0.0:
 		skill_cooldown = 0.62
 		if not travel_combat or has_meta("opening_combat"):
-			_fire_projectile()
+			if not _try_warehouse_dough_skill():
+				_fire_projectile()
 		elif not staff_mode and spend_dish("fire_ring"):
 			_play_pan_swing()
 			var wave := FIRE_RING_WAVE.instantiate()
 			get_tree().current_scene.add_child(wave)
 			wave.configure(global_position, 0.0, 4.25, 0.45, true)
+			# 只触发本章废弃仓库的面团平台，不把它们当作敌人。
+			for seed in get_tree().get_nodes_in_group("ch02_warehouse_dough_targets"):
+				if seed is Node3D and seed.global_position.distance_to(global_position) <= 4.25:
+					var warehouse: Node = seed.get_meta("warehouse", null)
+					if is_instance_valid(warehouse):
+						warehouse.inflate_dough()
 			var power := meal_power()
 			for enemy in get_tree().get_nodes_in_group("enemies"):
 				if enemy.global_position.distance_to(global_position) <= 4.25:
@@ -374,16 +381,62 @@ func _fire_projectile() -> void:
 	get_tree().current_scene.add_child(projectile)
 	var muzzle := global_position + Vector3.UP * 0.75
 	var forward := -global_transform.basis.z
+	var environmental_ice := false
 	if travel_combat:
 		forward = _aim_direction()
+	else:
+		# 旧版第二章的右键调味弹在冷却矿脉前可转为冰沙弹；其他区域仍然原样。
+		var ore := _warehouse_ice_target(forward)
+		if ore != null:
+			forward = (ore.global_position - muzzle).normalized()
+			environmental_ice = true
 	projectile.configure(
 		muzzle + forward * 1.0,
 		forward,
 		projectile_damage * heat_damage,
-		0.4 if travel_combat else slow_strength,
+		0.4 if travel_combat or environmental_ice else slow_strength,
 		wok_breath
 	)
 
+
+
+## Local environmental aim assist; never alters projectiles elsewhere in the volcano.
+func _warehouse_ice_target(forward: Vector3) -> Node3D:
+	var flat := Vector3(forward.x, 0, forward.z).normalized()
+	var best: Node3D
+	var best_score := 0.76
+	for node in get_tree().get_nodes_in_group("ch02_warehouse_ice_targets"):
+		if not node is Node3D:
+			continue
+		var offset: Vector3 = node.global_position - global_position
+		offset.y = 0.0
+		if offset.length() > 7.0 or offset.length() < 1.3:
+			continue
+		var score := flat.dot(offset.normalized())
+		if score > best_score:
+			best_score = score
+			best = node
+	return best
+
+## Chapter 2 uses the original free right-click cooking shot. Near the dormant dough
+## the same input performs a local fire-ring interaction without changing combat globally.
+func _try_warehouse_dough_skill() -> bool:
+	if _warehouse_ice_target(-global_transform.basis.z) != null:
+		return false
+	for seed in get_tree().get_nodes_in_group("ch02_warehouse_dough_targets"):
+		if not seed is Node3D or seed.global_position.distance_to(global_position) > 4.25:
+			continue
+		var warehouse: Node = seed.get_meta("warehouse", null)
+		if not is_instance_valid(warehouse) or warehouse.get("_dough_active"):
+			continue
+		_play_pan_swing()
+		var wave := FIRE_RING_WAVE.instantiate()
+		get_tree().current_scene.add_child(wave)
+		wave.configure(global_position, 0.0, 4.25, 0.45, true)
+		pan_heat.adjust(-18.0)
+		warehouse.inflate_dough()
+		return true
+	return false
 
 # ------------------------------------------------------------------ 瞄准
 ## 远程攻击方向：准星附近有敌人就直接打它胸口（8° 内轻微吸附），

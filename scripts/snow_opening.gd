@@ -311,8 +311,6 @@ func _claim_supplies() -> void:
 	var opening_was_seen: bool = RunState.snow_opening_seen
 	for id: String in STARTER_SUPPLIES:
 		inv.add_dish(id, STARTER_SUPPLIES[id])
-		if not RunState.cooking_journal.has(id):
-			RunState.cooking_journal.append(id)
 	RunState.snow_opening_seen = true
 	if RunState.save_progress() != OK:
 		inv.dishes = previous_dishes
@@ -348,7 +346,13 @@ func objective_hint() -> String:
 	if ice_hint_pending:
 		return "回去找肯德齐，听听他要说什么"
 	if key_hint_pending and not RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
-		return "去路标取钥匙"
+		if RunState.has_item("snow_transport_manifest"):
+			return "开箱声引来了喷孢蘑菇 · 清理货车附近"
+		if RunState.has_item("snow_old_crate_key"):
+			return "旧钥匙到手 · 返回货箱"
+		if RunState.has_item("_snow_puzzle_cart_seen"):
+			return "观察运输车周围，寻找开箱的线索"
+		return "沿雪地小路调查旧运输车"
 	match stage:
 		TAKE_PAN:
 			return "[F] 从桌上拿锅" if _near_pan() else "走到桌边，拿上自己的锅"
@@ -397,7 +401,7 @@ func task_target() -> Vector3:
 	if key_hint_pending and not RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
 		var key := game.get_node_or_null("SnowWorld/KeyPickup") if game != null else null
 		if key != null:
-			return key.global_position
+			return key.task_target()
 	match stage:
 		TAKE_PAN:
 			return resting_pot.global_position if is_instance_valid(resting_pot) else _bedroom_point("PotStand")

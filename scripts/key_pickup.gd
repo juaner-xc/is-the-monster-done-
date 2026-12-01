@@ -1,168 +1,241 @@
 extends Node3D
-
-const QuestNoticeRes := preload("res://scripts/quest_notice.gd")
-const RouteSignboard := preload("res://scripts/route_signboard.gd")
+## 谜题一：被雪埋住的运输车。沿路发现翻倒的车、从倒下的路标下取钥匙，再开箱。
 const UiSfx := preload("res://scripts/ui_sfx.gd")
+const CART_AT := Vector3(5.5, 0, 3.4)
+const CHEST_AT := Vector3(3.2, 0, 4.8)
+const KEY_AT := Vector3(0, 0, 0)
+const INTERACT_RANGE := 2.9
 
-## 雪地里冻着的一串钥匙（占位几何）+ 歪倒路标。按 F 拾取，入背包后消失。
-## 真实模型见草图，待你定后再替换这里的占位体。
-const INTERACT_RANGE := 3.2
-
-var _player_near := false
-var _taken := false
-var _prompt: Label3D
-var _meshes: Node3D
+var _key_mesh: Node3D
+var _lid: Node3D
+var _lock: MeshInstance3D
+var _prompts: Array[Label3D] = []
+var _nearest := -1
 var _hint_layer: CanvasLayer
-
+var _cart: Node3D
 
 func _ready() -> void:
-	_build_placeholder()
-	_build_prompt()
-	_taken = RunState.has_item("ice_castle_keys") or RunState.ice_castle_keys_returned
-	_meshes.visible = not _taken
-	var area := Area3D.new()
-	var cs := CollisionShape3D.new()
-	var shape := SphereShape3D.new()
-	shape.radius = INTERACT_RANGE
-	cs.shape = shape
-	area.add_child(cs)
-	area.body_entered.connect(_on_body_entered)
-	area.body_exited.connect(_on_body_exited)
-	add_child(area)
+	_build_site()
+	_sync_visuals()
 
+func _host():
+	return get_tree().current_scene
 
-func _build_placeholder() -> void:
-	_meshes = Node3D.new()
-	_meshes.name = "PlaceholderMeshes"
-	add_child(_meshes)
-	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color("9aa3ad")
-	metal.metallic = 0.6
-	metal.roughness = 0.5
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.22
-	tm.outer_radius = 0.38
-	ring.mesh = tm
-	ring.material_override = metal
-	ring.position = Vector3(0, 0.45, 0)
-	_meshes.add_child(ring)
+func _completed() -> bool:
+	return RunState.has_item("ice_castle_keys") or RunState.ice_castle_keys_returned or RunState.has_item("_snow_puzzle_supply_done")
+
+func _opened() -> bool:
+	return RunState.has_item("snow_transport_manifest") or _completed()
+
+func task_target() -> Vector3:
+	return to_global(CHEST_AT if RunState.has_item("snow_old_crate_key") or _opened() else CART_AT)
+
+func _mat(color: String, metallic := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(color)
+	m.roughness = 0.85
+	m.metallic = metallic
+	return m
+
+func _box(parent: Node3D, at: Vector3, dimensions: Vector3, color: String, tilt := Vector3.ZERO) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	part.mesh = mesh
+	part.material_override = _mat(color)
+	part.position = at
+	part.rotation = tilt
+	parent.add_child(part)
+	return part
+
+func _ice(parent: Node3D, at: Vector3, scale_: Vector3, tint := "a1d9ef") -> void:
+	var part := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radial_segments = 7
+	mesh.rings = 3
+	part.mesh = mesh
+	part.material_override = _mat(tint)
+	part.position = at
+	part.scale = scale_
+	parent.add_child(part)
+
+func _obstacle(parent: Node3D, at: Vector3, dims: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.position = at
+	parent.add_child(body)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dims
+	collision.shape = shape
+	body.add_child(collision)
+
+func _wheel(parent: Node3D, at: Vector3) -> void:
+	var wheel := Node3D.new()
+	wheel.position = at
+	wheel.rotation.y = PI * 0.5
+	parent.add_child(wheel)
+	var rim := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.54
+	torus.outer_radius = 0.76
+	torus.rings = 16
+	torus.ring_segments = 8
+	rim.mesh = torus
+	rim.rotation.x = PI * 0.5
+	rim.material_override = _mat("534134")
+	wheel.add_child(rim)
+	for i in 6:
+		_box(wheel, Vector3.ZERO, Vector3(0.09, 1.18, 0.12), "826346", Vector3(0,0,i * PI / 6.0))
+	_box(wheel, Vector3.ZERO, Vector3(0.28,0.28,0.23), "64666a")
+	_ice(wheel, Vector3(0,-0.55,0), Vector3(0.95,0.40,0.45))
+
+func _build_site() -> void:
+	_cart = Node3D.new()
+	_cart.name = "FrozenSupplyWagon"
+	_cart.position = CART_AT + Vector3(0,0.68,0)
+	_cart.rotation = Vector3(0.12, -0.35, -0.63)
+	add_child(_cart)
+	# 翻倒的车底、独立木板、铁轴、破损车辕和结冰车轮。
+	_box(_cart, Vector3.ZERO, Vector3(2.6,0.24,3.9), "60432a")
+	_obstacle(_cart, Vector3(0,0.4,0), Vector3(2.7,1.0,3.8))
+	for i in 6:
+		_box(_cart, Vector3((i-2.5)*0.42,0.19,0), Vector3(0.39,0.14,3.72), "956c45" if i%2==0 else "775537")
+	for side in [-1.0,1.0]:
+		for i in 3:
+			_box(_cart, Vector3(side*1.28,0.34+i*0.31,0), Vector3(0.11,0.28,3.85), "815d3b")
+		for z in [-1.65,1.65]:
+			_box(_cart, Vector3(side*1.35,0.62,z), Vector3(0.20,1.34,0.22), "594029")
+		_box(_cart, Vector3(side*0.7,0.03,2.4), Vector3(0.18,0.20,2.0), "68492f")
+		_wheel(_cart, Vector3(side*1.52,-0.32,-1.0))
+		_wheel(_cart, Vector3(side*1.52,-0.32,1.0))
+	_box(_cart, Vector3(0,0.61,-1.94), Vector3(2.5,1.05,0.18), "997348")
+	for i in 5:
+		_box(_cart, Vector3(-1.15+i*0.54,1.17,-1.92), Vector3(0.48,0.10,0.26), "e0f2fa")
+	for i in 7:
+		_ice(self, CART_AT + Vector3(-1.9+i*0.55,0.12,-1.2+sin(i)*0.4), Vector3(0.75,0.40,0.7), "e5f3f7")
+		_ice(self, CART_AT + Vector3(-2.2+i*0.6,0.10,1.7+cos(i)*0.4), Vector3(0.85,0.44,0.7), "eef9fa")
+	# 货箱有独立铰链，打开后保持状态。
+	var chest := Node3D.new()
+	chest.name = "LockedFreightChest"
+	chest.position = CHEST_AT
+	add_child(chest)
+	_box(chest, Vector3(0,0.11,0), Vector3(1.35,0.22,0.92), "765132")
+	for x in [-0.61,0.61]:
+		_box(chest, Vector3(x,0.43,0), Vector3(0.13,0.66,0.92), "765132")
+	for z in [-0.40,0.40]:
+		_box(chest, Vector3(0,0.43,z), Vector3(1.20,0.66,0.13), "765132")
+	_box(chest, Vector3(0.12,0.26,0.03), Vector3(0.61,0.035,0.42), "d9c59a", Vector3(0,0.16,-0.03))
+	_obstacle(chest, Vector3(0,0.36,0), Vector3(1.35,0.72,0.92))
 	for i in 3:
-		var k := MeshInstance3D.new()
-		var km := BoxMesh.new()
-		km.size = Vector3(0.05, 0.28, 0.02)
-		k.mesh = km
-		k.material_override = metal
-		k.position = Vector3(0, 0.45, 0)
-		k.rotation = Vector3(0, 0, deg_to_rad(40 + i * 35))
-		_meshes.add_child(k)
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("6b4f33")
-	wood.roughness = 0.9
-	# 歪倒的路标（叙事里“歪倒的路标旁看见钥匙”）
-	var signpost := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.18, 1.6, 0.5)
-	signpost.mesh = sm
-	signpost.material_override = wood
-	signpost.position = Vector3(0.9, 0.4, 0.3)
-	signpost.rotation.z = deg_to_rad(78)
-	add_child(signpost)
-	var fallen_board := MeshInstance3D.new()
-	var board_mesh := BoxMesh.new()
-	board_mesh.size = Vector3(0.9, 0.34, 0.09)
-	fallen_board.mesh = board_mesh
-	fallen_board.material_override = wood
-	fallen_board.position = Vector3(0, 0.57, 0.27)
-	signpost.add_child(fallen_board)
-	# 立着的路牌（参考图造型：立柱+三块木板+背板条+铁钉，牌面贴雪原路线图）
-	# 拾取钥匙后，两个路标仍然留在原地。
-	var board := RouteSignboard.new()
-	board.position = Vector3(-1.6, 0, -0.2)
-	board.rotation.y = deg_to_rad(20)
-	board.scale = Vector3(1.2, 1.2, 1.2)
-	add_child(board)
+		_box(chest, Vector3(0,0.16+i*0.20,0.47), Vector3(1.31,0.17,0.06), "9b7249")
+	for x in [-0.48,0.48]:
+		_box(chest, Vector3(x,0.36,0.49), Vector3(0.12,0.71,0.07), "5f666a")
+	_lid = Node3D.new()
+	_lid.position = Vector3(0,0.72,-0.46)
+	chest.add_child(_lid)
+	_box(_lid, Vector3(0,0.07,0.46), Vector3(1.43,0.20,1.00), "977046")
+	for x in [-0.47,0.47]:
+		_box(_lid, Vector3(x,0.18,0.46), Vector3(0.11,0.06,0.96), "62686b")
+	_lock = _box(chest, Vector3(0,0.62,0.52), Vector3(0.24,0.27,0.13), "bd985c")
+	_box(chest, Vector3(0,0.64,0.594), Vector3(0.075,0.11,0.015), "433927")
+	_ice(chest, Vector3(-0.62,0.1,0.48), Vector3(0.5,0.28,0.48))
+	# 跌倒的路标；钥匙藏在下沿，只有近处才有交互提示。
+	var sign := Node3D.new()
+	sign.name = "FallenSign"
+	sign.position = Vector3(0.5,0.18,0.15)
+	sign.rotation.z = deg_to_rad(78)
+	add_child(sign)
+	_box(sign, Vector3(0,0.45,0), Vector3(0.16,1.6,0.16), "6b4f33")
+	_box(sign, Vector3(0,0.80,0.16), Vector3(1.1,0.36,0.10), "98754e")
+	_box(sign, Vector3(0,0.79,0.22), Vector3(0.55,0.055,0.025), "5a4330")
+	_key_mesh = Node3D.new()
+	_key_mesh.name = "OldCrateKey"
+	_key_mesh.position = KEY_AT + Vector3(-0.15,0.11,0.30)
+	add_child(_key_mesh)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.065
+	torus.outer_radius = 0.12
+	torus.rings = 12
+	torus.ring_segments = 8
+	ring.mesh = torus
+	ring.material_override = _mat("ddbb72",0.65)
+	_key_mesh.add_child(ring)
+	_box(_key_mesh, Vector3(0.17,0,0), Vector3(0.24,0.035,0.04), "d6bb82")
+	_box(_key_mesh, Vector3(0.26,0,0.05), Vector3(0.04,0.035,0.12), "d6bb82")
+	_ice(self, Vector3(0.24,0.045,0.37), Vector3(0.35,0.12,0.30))
+	for at in [CART_AT,CHEST_AT,KEY_AT]:
+		var prompt := Label3D.new()
+		prompt.font_size = 48
+		prompt.pixel_size = 0.008
+		prompt.outline_size = 6
+		prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		prompt.modulate = Color("fff0cf")
+		prompt.position = at + Vector3.UP * 1.55
+		prompt.hide()
+		add_child(prompt)
+		_prompts.append(prompt)
 
-
-func _build_prompt() -> void:
-	_prompt = Label3D.new()
-	_prompt.text = "按 F 拾取冻在雪里的钥匙"
-	_prompt.font_size = 48
-	_prompt.pixel_size = 0.012
-	_prompt.position = Vector3(0, 1.4, 0)
-	_prompt.modulate = Color(0.85, 0.95, 1.0)
-	_prompt.visible = false
-	add_child(_prompt)
-
-
-func _on_body_entered(b: Node3D) -> void:
-	if b.is_in_group("Player"):
-		_player_near = true
-
-
-func _on_body_exited(b: Node3D) -> void:
-	if b.is_in_group("Player"):
-		_player_near = false
-
+func _sync_visuals() -> void:
+	_key_mesh.visible = not _opened() and not RunState.has_item("snow_old_crate_key")
+	_lid.rotation.x = -1.78 if _opened() else 0.0
+	_lock.visible = not _opened()
 
 func _process(_delta: float) -> void:
-	if _prompt != null:
-		_prompt.visible = _player_near and not _taken and not Engine.is_editor_hint()
-	_update_key_hint()
-
-
-## 拿着钥匙期间，底部常驻小字指路（样式同食堂目标提示），还掉钥匙后消失
-func _update_key_hint() -> void:
-	var need: bool = RunState.has_item("ice_castle_keys")
-	if need and _hint_layer == null:
-		_hint_layer = CanvasLayer.new()
-		_hint_layer.layer = 30
-		var label := Label.new()
-		label.text = "把钥匙还给冰堡主人"
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		label.position = Vector2(-210, -115)
-		label.size = Vector2(420, 42)
-		label.add_theme_font_size_override("font_size", 15)
-		label.add_theme_color_override("font_color", Color("fff2d3"))
-		label.add_theme_color_override("font_outline_color", Color("302b25"))
-		label.add_theme_constant_override("outline_size", 4)
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_hint_layer.add_child(label)
-		get_tree().root.add_child(_hint_layer)
-	elif not need and _hint_layer != null:
-		_hint_layer.queue_free()
-		_hint_layer = null
-
-
-func _exit_tree() -> void:
-	if _hint_layer != null and is_instance_valid(_hint_layer):
-		_hint_layer.queue_free()
-		_hint_layer = null
-
+	var host = _host()
+	if host == null or not is_instance_valid(host.get("player")):
+		return
+	var player: Node3D = host.player
+	_nearest = -1
+	var best := INTERACT_RANGE
+	if RunState.snow_opening_seen and not player.has_meta("opening_combat") and not get_tree().paused:
+		for i in 3:
+			if i == 2 and (_opened() or RunState.has_item("snow_old_crate_key")): continue
+			var at: Vector3 = [CART_AT,CHEST_AT,KEY_AT][i]
+			var d := Vector2(player.global_position.x-to_global(at).x,player.global_position.z-to_global(at).z).length()
+			if d < best:
+				best = d
+				_nearest = i
+	var texts := ["F · 检查翻倒的运输车","F · 检查货箱" if not _opened() else "F · 查看货单","F · 检查歪倒的路标"]
+	for i in 3:
+		_prompts[i].visible = i == _nearest
+		_prompts[i].text = texts[i]
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Engine.is_editor_hint() or _taken or not _player_near or get_tree().paused:
+	if _nearest < 0 or get_tree().paused or not event.is_action_pressed("interact") or event.is_echo():
 		return
-	if event is InputEventKey:
-		var ek := event as InputEventKey
-		if ek.pressed and not ek.echo and ek.keycode == KEY_F:
-			_take()
-			get_viewport().set_input_as_handled()
+	get_viewport().set_input_as_handled()
+	_interact(_nearest)
 
-
-func _take() -> void:
-	var host := get_tree().current_scene
-	if host != null and host.has_method("chapter_key_guard_active") and host.chapter_key_guard_active():
-		host.hud.show_notice("面团和蘑菇仍在路标附近 · 先清理失控怪物")
-		return
-	_taken = true
-	UiSfx.play_pickup(self)
-	RunState.give_item("ice_castle_keys")
+func _interact(index: int) -> void:
+	var host = _host()
+	if host == null: return
+	match index:
+		0:
+			if not RunState.has_item("_snow_puzzle_cart_seen"):
+				RunState.give_item("_snow_puzzle_cart_seen")
+			host.hud.show_notice("车轮结冰了。车厢擦痕一直延伸到雪地深处，货箱仍然上着锁。")
+		1:
+			if _opened():
+				host.hud.show_notice("运输货单：第07线 · 目的地：████（被涂抹）。")
+				return
+			if not RunState.has_item("snow_old_crate_key"):
+				host.hud.show_notice("锁孔完好，货箱打不开。附近也许有能开启它的东西。")
+				return
+			RunState.take_item("snow_old_crate_key")
+			RunState.give_item("snow_transport_manifest")
+			RunState.cooking_inventory.add_ingredient("fruit",3)
+			RunState.cooking_inventory.add_ingredient("ice",3)
+			_key_mesh.hide()
+			_lock.hide()
+			create_tween().tween_property(_lid,"rotation:x",-1.78,0.45)
+			UiSfx.play_door_open(self)
+			RunState.save_progress()
+			host.start_supply_ambush(to_global(CHEST_AT))
+		2:
+			if _opened() or RunState.has_item("snow_old_crate_key"): return
+			RunState.give_item("snow_old_crate_key")
+			_key_mesh.hide()
+			UiSfx.play_pickup(self)
+			host.hud.show_notice("木板下露出了一把旧货箱钥匙。")
 	RunState.save_progress()
-	var game := get_tree().current_scene
-	if game != null and game.get("hud") != null:
-		game.hud.show_notice("捡到冰堡钥匙 · 按 Tab 查看背包")
-	if _meshes != null:
-		_meshes.visible = false
-	_prompt.visible = false

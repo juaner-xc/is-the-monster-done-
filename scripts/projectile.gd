@@ -113,6 +113,8 @@ func _on_lance_hit(pos: Vector3, normal: Vector3, collider: Object) -> void:
 		return
 	# 打到东西才破碎；打空（飞到 max_distance / timeout）collider 为 null，不生成碎冰
 	_spawn_shatter(pos + normal * 0.15, normal)
+	if collider.has_method("receive_ice_hit"):
+		collider.call("receive_ice_hit", pos)
 	if collider.is_in_group("enemies") and collider.has_method("take_damage"):
 		_apply_hit(collider)
 

@@ -429,6 +429,11 @@ func take_ice_shot_hit(amount: float, knockback: Vector3, strength: float) -> vo
 		if enemy_type == "swelling_dough":
 			_frozen_left = 2.5
 			_cancel_charge()
+		elif enemy_type == "mushroom" and _spore_windup_left > 0.0:
+			_spore_windup_left = 0.0
+			special_cooldown = 3.0
+			_stagger_left = 1.25
+			_show_cooking_reaction("冰封孢子")
 		elif enemy_type == "cargo_loader" and windup_time > 0.0:
 			_cancel_charge()
 			_stagger_left = 1.15

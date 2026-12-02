@@ -7,7 +7,11 @@ signal enemy_hit(enemy: Node)
 
 const RING_BASE := 3.2  # 与 fire_ring.tres 主半径一致，用于把缩放映射到世界半径
 const ImpactRing3D = preload("res://scripts/impact_ring_3d.gd")
+const BurningEffect = preload("res://scripts/burning_effect.gd")
 const HIT_KNOCKBACK := 5.5  ## 命中弹开力度，与玩家近战挥锅一致
+const IGNITE_EVERY := 3     ## 每三次火圈触发一次燃烧
+
+static var cast_count := 0
 
 @onready var _ring: MeshInstance3D = $Ring
 
@@ -20,6 +24,7 @@ var _hit: Dictionary = {}
 var _mat: StandardMaterial3D
 var _finishing := false
 var _visual_only := false
+var _ignite := false
 var _targets: Array = []
 
 
@@ -30,6 +35,8 @@ func configure(center: Vector3, damage: float, max_radius: float, duration: floa
 	_duration = duration
 	_visual_only = visual_only
 	_targets = targets.duplicate()
+	cast_count += 1
+	_ignite = (cast_count % IGNITE_EVERY == 0)
 	position = Vector3(center.x, 0.12, center.z)
 
 
@@ -42,13 +49,27 @@ func _ready() -> void:
 	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_ring.material_override = _mat
 	scale = Vector3(0.02, 1.0, 0.02)  # 起始几乎为零，再向外扩散
-	# 火花闪烁：自发光强度在高低之间持续抖动
+	# 火花闪烁：主火环、蓝光外圈和中心灯一起高低抖动，比旧版更跳
 	var flicker := create_tween().set_loops(0)
-	flicker.tween_property(_mat, "emission_energy_multiplier", 2.8, 0.06)
-	flicker.tween_property(_mat, "emission_energy_multiplier", 1.2, 0.06)
-	var sparks := $Sparks as GPUParticles3D
+	flicker.tween_property(_mat, "emission_energy_multiplier", 4.6, 0.04)
+	flicker.tween_property(_mat, "emission_energy_multiplier", 1.1, 0.04)
+	var glow := get_node_or_null("GlowRing") as MeshInstance3D
+	if glow != null and glow.material_override is StandardMaterial3D:
+		var glow_mat := glow.material_override as StandardMaterial3D
+		var gflicker := create_tween().set_loops(0)
+		gflicker.tween_property(glow_mat, "emission_energy_multiplier", 3.6, 0.05)
+		gflicker.tween_property(glow_mat, "emission_energy_multiplier", 0.9, 0.05)
+	var light := get_node_or_null("CoreLight") as OmniLight3D
+	if light != null:
+		var lflicker := create_tween().set_loops(0)
+		lflicker.tween_property(light, "light_energy", 5.5, 0.05)
+		lflicker.tween_property(light, "light_energy", 1.8, 0.05)
+	var sparks := get_node_or_null("Sparks") as GPUParticles3D
 	if sparks != null:
 		sparks.emitting = true
+	var blue := get_node_or_null("BlueSparks") as GPUParticles3D
+	if blue != null:
+		blue.emitting = true
 
 
 func _physics_process(delta: float) -> void:
@@ -78,6 +99,8 @@ func _physics_process(delta: float) -> void:
 				enemy.take_damage(_damage, push.normalized() * HIT_KNOCKBACK)
 			else:
 				enemy.take_damage(0.0, push.normalized() * HIT_KNOCKBACK)
+			if _ignite:
+				BurningEffect.apply(enemy, maxf(_damage * 0.35, 4.0), 2.0)
 			enemy_hit.emit(enemy)
 	if t >= 1.0:
 		_finishing = true

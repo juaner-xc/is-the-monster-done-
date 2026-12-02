@@ -1,11 +1,10 @@
 extends Node3D
-## 复活点木屋外墙的传送阵：靠近按 F，在圣诞小镇 / 冰堡 / 山洞之间选择。
+## 复活点木屋外墙的传送阵：走进触发盒，在圣诞小镇 / 冰堡之间选择。
 
 const PORTAL_FX := preload("res://scenes/portal_fx.tscn")
 const INTERACT_RANGE := 3.4
 const TOWN_POINT := Vector3(13.5, 0.35, 56.0)
 const CASTLE_POINT := Vector3(110.0, 0.35, -130.0)
-const CAVE_SCENE := "res://scenes/chapter2/volcano_cave.tscn"
 
 var _fx: Node3D
 var _prompt: Label3D
@@ -217,13 +216,6 @@ func _teleport(point: Vector3, label: String) -> void:
 	_reset_camera()
 	_near = false
 	_show_notice("已传送到" + label)
-
-
-func _travel_to_cave() -> void:
-	_close_menu()
-	RunState.select_chapter("second")
-	RunState.save_progress()
-	get_tree().change_scene_to_file(CAVE_SCENE)
 
 
 func _reset_camera() -> void:

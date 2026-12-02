@@ -165,7 +165,6 @@ func _open_menu() -> void:
 
 	var first := _add_choice(box, "圣诞小镇", _teleport_to_town)
 	_add_choice(box, "冰堡", _teleport_to_castle)
-	_add_choice(box, "山洞（第二章）", _travel_to_cave)
 	var cancel := Button.new()
 	cancel.text = "取消"
 	cancel.pressed.connect(_close_menu)

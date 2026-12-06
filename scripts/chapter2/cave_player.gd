@@ -3,10 +3,12 @@ extends CharacterBody3D
 
 const HeroInput = preload("res://scripts/hero_input.gd")
 const AUDIO = preload("res://scripts/chapter2/ch02_audio.gd")
+const Syrup = preload("res://scripts/cooking_syrup.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var travel_combat := false
 var staff_mode := false
+var pan_dish := ""
 var cooking := false
 var input_latch := false
 var timed: Dictionary = {}
@@ -231,38 +233,38 @@ func _physics_process(delta: float) -> void:
 
 	if travel_combat:
 		_tick_kitchen(delta)
-		if cooking or input_latch:
-			return
+	else:
+		input_latch = input_latch and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+	_update_cooking_weapon(delta)
+	if cooking or input_latch:
+		return
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("basic_attack") and attack_cooldown <= 0.0:
 		attack_cooldown = 0.48
-		if travel_combat and staff_mode:
+		if staff_mode:
 			if spend_dish("ice_shot"):
-				_fire_projectile()
+				_fire_projectile(true)
 			elif Input.is_action_just_pressed("basic_attack"):
 				attack_dish_missing.emit("ice_shot")
 		else:
 			_basic_attack()
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("main_skill") and skill_cooldown <= 0.0:
 		skill_cooldown = 0.62
-		if not travel_combat or has_meta("opening_combat"):
-			if not _try_warehouse_dough_skill():
+		if staff_mode:
+			return
+		if pan_dish == Syrup.SYRUP_DISH:
+			if Input.is_action_just_pressed("main_skill"):
+				_pour_syrup()
+		elif pan_dish == "fire_ring":
+			if spend_dish("fire_ring"):
+				_cast_cooking_fire_ring()
+			elif Input.is_action_just_pressed("main_skill"):
+				attack_dish_missing.emit("fire_ring")
+		elif not travel_combat or has_meta("opening_combat"):
+			if not _try_terrain_fire_ring():
 				_fire_projectile()
-		elif not staff_mode and spend_dish("fire_ring"):
-			_play_pan_swing()
-			var wave := FIRE_RING_WAVE.instantiate()
-			get_tree().current_scene.add_child(wave)
-			wave.configure(global_position, 0.0, 4.25, 0.45, true)
-			# 只触发本章废弃仓库的面团平台，不把它们当作敌人。
-			for seed in get_tree().get_nodes_in_group("ch02_warehouse_dough_targets"):
-				if seed is Node3D and seed.global_position.distance_to(global_position) <= 4.25:
-					var warehouse: Node = seed.get_meta("warehouse", null)
-					if is_instance_valid(warehouse):
-						warehouse.inflate_dough()
-			var power := meal_power()
-			for enemy in get_tree().get_nodes_in_group("enemies"):
-				if enemy.global_position.distance_to(global_position) <= 4.25:
-					enemy.take_damage(basic_damage * power, Vector3.ZERO)
-		elif not staff_mode and Input.is_action_just_pressed("main_skill"):
+		elif spend_dish("fire_ring"):
+			_cast_cooking_fire_ring()
+		elif Input.is_action_just_pressed("main_skill"):
 			attack_dish_missing.emit("fire_ring")
 
 
@@ -369,12 +371,26 @@ func request_shake(strength: float, duration: float) -> void:
 	shake = Vector3.ZERO
 
 
-func _fire_projectile() -> void:
-	var heat_damage := meal_power() if travel_combat else pan_heat.damage_scale()
-	var wok_breath := not travel_combat and pan_heat.has_wok_breath()
+func _pour_syrup() -> void:
+	Syrup.pour(self)
+
+
+func _cast_cooking_fire_ring() -> void:
+	_play_pan_swing()
+	var wave := FIRE_RING_WAVE.instantiate()
+	wave.heats_cooking_surfaces = true
+	get_tree().current_scene.add_child(wave)
+	wave.configure(global_position, basic_damage * meal_power(), 4.25, 0.45)
+	for target in _terrain_heat_targets():
+		target.receive_fire_ring()
+
+
+func _fire_projectile(cooking_ice := false) -> void:
+	var heat_damage := meal_power() if cooking_ice else pan_heat.damage_scale()
+	var wok_breath := not cooking_ice and pan_heat.has_wok_breath()
 	if wok_breath:
 		_spawn_action_flash(Color("ffbb59"), 1.7, 0.27)
-	if not travel_combat: pan_heat.adjust(-18.0)
+	if not cooking_ice: pan_heat.adjust(-18.0)
 	play_hero_action(&"Cast")
 	_spawn_action_flash(Color(0.44, 0.82, 1.0, 0.42), 0.52, 0.16)
 	var projectile := PROJECTILE_SCENE.instantiate()
@@ -382,7 +398,7 @@ func _fire_projectile() -> void:
 	var muzzle := global_position + Vector3.UP * 0.75
 	var forward := -global_transform.basis.z
 	var environmental_ice := false
-	if travel_combat:
+	if cooking_ice:
 		forward = _aim_direction()
 	else:
 		# 旧版第二章的右键调味弹在冷却矿脉前可转为冰沙弹；其他区域仍然原样。
@@ -391,10 +407,10 @@ func _fire_projectile() -> void:
 			forward = (ore.global_position - muzzle).normalized()
 			environmental_ice = true
 	projectile.configure(
-		muzzle + forward * 1.0,
+		muzzle + forward * (0.52 if cooking_ice else 1.0),
 		forward,
 		projectile_damage * heat_damage,
-		0.4 if travel_combat or environmental_ice else slow_strength,
+		0.4 if cooking_ice or environmental_ice else slow_strength,
 		wok_breath
 	)
 
@@ -418,25 +434,26 @@ func _warehouse_ice_target(forward: Vector3) -> Node3D:
 			best = node
 	return best
 
-## Chapter 2 uses the original free right-click cooking shot. Near the dormant dough
-## the same input performs a local fire-ring interaction without changing combat globally.
-func _try_warehouse_dough_skill() -> bool:
-	if _warehouse_ice_target(-global_transform.basis.z) != null:
+## 洞窟右键在热机关附近释放爆炒火圈。
+func _terrain_heat_targets() -> Array[Node3D]:
+	var nearby: Array[Node3D] = []
+	for target in get_tree().get_nodes_in_group("ch02_terrain_heat_targets"):
+		if target is Node3D and target.global_position.distance_to(global_position) <= 4.25:
+			nearby.append(target)
+	return nearby
+
+func _try_terrain_fire_ring() -> bool:
+	var targets := _terrain_heat_targets()
+	if targets.is_empty():
 		return false
-	for seed in get_tree().get_nodes_in_group("ch02_warehouse_dough_targets"):
-		if not seed is Node3D or seed.global_position.distance_to(global_position) > 4.25:
-			continue
-		var warehouse: Node = seed.get_meta("warehouse", null)
-		if not is_instance_valid(warehouse) or warehouse.get("_dough_active"):
-			continue
-		_play_pan_swing()
-		var wave := FIRE_RING_WAVE.instantiate()
-		get_tree().current_scene.add_child(wave)
-		wave.configure(global_position, 0.0, 4.25, 0.45, true)
-		pan_heat.adjust(-18.0)
-		warehouse.inflate_dough()
-		return true
-	return false
+	_play_pan_swing()
+	var wave := FIRE_RING_WAVE.instantiate()
+	get_tree().current_scene.add_child(wave)
+	wave.configure(global_position, 0.0, 4.25, 0.45, true)
+	pan_heat.adjust(-18.0)
+	for target in targets:
+		target.receive_fire_ring()
+	return true
 
 # ------------------------------------------------------------------ 瞄准
 ## 远程攻击方向：准星附近有敌人就直接打它胸口（8° 内轻微吸附），
@@ -451,6 +468,9 @@ func _aim_direction() -> Vector3:
 	if camera == null:
 		return flat
 	var view_dir := -camera.global_basis.z
+	var hit := Syrup.aimed_hit(self, camera)
+	if not hit.is_empty() and hit.collider.collision_layer == Syrup.ICE_TARGET_LAYER:
+		return muzzle.direction_to(hit.position)
 	var best_point := Vector3.ZERO
 	var best_angle := deg_to_rad(8.0)
 	for node in get_tree().get_nodes_in_group("enemies"):
@@ -468,13 +488,8 @@ func _aim_direction() -> Vector3:
 	if best_angle < deg_to_rad(8.0):
 		return (best_point - muzzle).normalized()
 	var aim := camera.global_position - camera.global_basis.z * 60.0
-	var space := get_world_3d().direct_space_state
-	if space != null:
-		var query := PhysicsRayQueryParameters3D.create(camera.global_position, aim, 3, [get_rid()])
-		var hit: Dictionary = space.intersect_ray(query)
-		if not hit.is_empty():
-			var hit_point: Vector3 = hit.get("position", aim)
-			aim = hit_point
+	if not hit.is_empty():
+		aim = hit.position
 	var direction := aim - muzzle
 	var planar := Vector3(direction.x, 0.0, direction.z)
 	if planar.length() < 2.0:
@@ -941,7 +956,9 @@ func meal_power() -> float:
 func kitchen_status() -> String:
 	if cooking:
 		return "备餐中…"
-	var id := "ice_shot" if staff_mode else "fire_ring"
+	var id := "ice_shot" if staff_mode else pan_dish
+	if id.is_empty():
+		return "调味弹"
 	return "%s  × %d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
 
 func _tick_kitchen(delta: float) -> void:
@@ -963,6 +980,9 @@ func _tick_kitchen(delta: float) -> void:
 	damage_reduction = 0.08 * (int("pastry_shield" in guards) + int("baked_sweet_potato" in guards)) + 0.2 * int(timed.has("dish_smooth_sauce"))
 	damage_multiplier = 1.0 + 0.28 * int("dark_dish" in guards) + 0.15 * int(timed.has("dish_lava_candy"))
 	move_speed = 6.2 * (1.15 if timed.has("dish_caramel_oil") or timed.has("dish_cocoa_butter") else 1.0) * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
+
+
+func _update_cooking_weapon(delta: float) -> void:
 	if hero_motion != null:
 		hero_motion.wardrobe.combat_mode = "staff" if staff_mode else "pan"
 		hero_motion.wardrobe.update(hero_motion.current, false)

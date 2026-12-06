@@ -35,7 +35,6 @@ const STAIR_HUB_Z := -18.0
 const STAIR_CORE_X := -39.0
 const STAIR_CORE_Z := -56.0
 ## 临时预览：打开 3F→4F 前置门和 Boss 门，方便查看圆厅；确认后改回 false。
-const REVIEW_OPEN_CORE_GATE := true
 ## 主炉轴线：整关沿 X=-39 向 -Z 叠层，炉口在 -Z 尽头
 const AXIS_X := -39.0
 ## 三层石厅的庭院半宽：从轴线到拱廊内脚
@@ -152,7 +151,7 @@ func _ready() -> void:
 	_build_hud()
 	magic_hud = preload("res://scripts/magic_journey_hud.gd").new()
 	magic_hud.setup(self, Vector2(26, 128), Color("cd9d65"), _can_show_magic_choice,
-			func() -> bool: return not riding and not _entry_handoff_active)
+			func() -> bool: return not riding and not _entry_handoff_active, 2)
 	# 波形先算好：14 个配方（含 12 秒底噪）一次算完，免得第一次触发时卡顿
 	AUDIO.prewarm()
 	# 熔岩底噪跟着整关走，从 -26dB 淡到 -18dB
@@ -209,7 +208,7 @@ func _clear_props_in_built_areas() -> void:
 		Rect2(-38.0, -52.0, 110.0, 44.0), # 北侧四层台地与熔岩湖
 		Rect2(18.0, -10.0, 60.0, 12.0),   # 北湖东段的岸边
 		Rect2(98.0, -20.0, 50.0, 60.0),   # 主炉背后的祭坛退台
-		Rect2(-93.0, 10.0, 34.0, 24.0),  # 旧退货仓库与熔岩沟
+		Rect2(-100.0, 10.0, 41.0, 29.0),  # 旧退货仓库与熔岩沟
 		Rect2(-52.0, 22.0, 26.0, 52.0),   # 入洞隧道与洞外站台
 	]
 	for group_name in ["DeadTrees", "Props"]:
@@ -507,8 +506,7 @@ func _pipe_ball(p: Vector3, radius: float, mat: Material) -> void:
 
 ## 运输站→控制区抬高栈道的前置门：仓库能源、运输站阀门、厨房分流全部完成后才打开。
 func _build_topo_stairs_gate() -> void:
-	if REVIEW_OPEN_CORE_GATE:
-		_topo_stairs_gate = null
+	if Ch02State.has("ch02.boss_down"):
 		return
 	var body := StaticBody3D.new()
 	body.name = "Topo_StairsGate"
@@ -1519,7 +1517,7 @@ func _build_scatter() -> void:
 	zones.append(Rect2(-28.0, -20.0, 54.0, 38.0))
 	# 生活区地台：别让枯树和碎石从地板上冒出来
 	zones.append(Rect2(-52.0, 7.0, 38.0, 28.0))
-	zones.append(Rect2(-94.0, 10.0, 35.0, 24.0))
+	zones.append(Rect2(-100.0, 10.0, 41.0, 29.0))
 	# 第二章的区块建在地台之上，枯树会从地板里长出来
 	zones.append(Rect2(-12.0, -2.0, 44.0, 44.0))
 	zones.append(Rect2(44.0, 0.0, 36.0, 30.0))
@@ -1650,6 +1648,8 @@ func _on_focus_changed(target: Node) -> void:
 func _update_interaction_prompt(modal: bool) -> void:
 	if _prompt_panel == null:
 		return
+	if not modal and is_instance_valid(_prompt_actor) and _prompt_actor.has_method("get_prompt"):
+		_prompt_label.text = String(_prompt_actor.call("get_prompt"))
 	_prompt_panel.visible = not modal and not riding and not _entry_handoff_active and not _prompt_label.text.is_empty()
 	_prompt_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_prompt_panel.offset_left = -148
@@ -1815,7 +1815,7 @@ func _ch02_objective_kind() -> String:
 		# 任务写的是「去主炉控制区」，控制台在控制区里，不是炉膛本身。
 		"boss":
 			return "core"
-		"after":
+		"after", "return_cart", "return_switch":
 			return "elevator"
 		"rift":
 			return "rift"

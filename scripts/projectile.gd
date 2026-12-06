@@ -1,5 +1,6 @@
 extends Area3D
 const CombatSfx := preload("res://scripts/combat_sfx.gd")
+const Syrup := preload("res://scripts/cooking_syrup.gd")
 
 const ICE_SPEAR_SCENE: PackedScene = preload("res://assets/models/ice_spear.glb")
 # 惰性加载冰矛预设，避免引擎全局 class_name 注册完成前 preload 触发循环依赖报错
@@ -98,7 +99,7 @@ func _enable_glacilux_lance(dir: Vector3) -> void:
 	_glacilux_lance = _lance_scene.instantiate()
 	add_child(_glacilux_lance)
 	# 敌方(2) + 地形/墙体(1)：打偏时冰矛扎在地面上碎开，而不是一路钻到地下
-	_glacilux_lance.collision_mask = 3
+	_glacilux_lance.collision_mask = 3 | Syrup.ICE_TARGET_LAYER
 	# 插件的 _spawn_impact 把碎冰挂到 get_parent()（即本投射物）下，
 	# 而 finished 会 queue_free 投射物，碎冰要播 1~2s 却被 0.35s 腰斩。
 	# 关掉预设自带的碎冰，改由 hit 回调生成到场景根、独立播完。

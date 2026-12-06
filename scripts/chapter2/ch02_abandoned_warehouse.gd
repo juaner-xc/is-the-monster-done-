@@ -9,12 +9,23 @@ const ICE_TIME := 13.0
 const GOLD_FLAG := "ch02.side_warehouse_gold_page"
 const RECORD_FLAG := "ch02.side_warehouse_record"
 const DOUGH_MODEL := preload("res://assets/story_enemies/swelling_dough.glb")
+const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
+const SYRUP_SUPPLY_FLAG := "ch02.side_warehouse_syrup_supply"
 
 class IceTarget extends StaticBody3D:
-	var warehouse: Node3D
+	var on_cool: Callable
 	func receive_ice_hit(_at: Vector3) -> void:
-		if is_instance_valid(warehouse):
-			warehouse.freeze_channel()
+		on_cool.call_deferred()
+
+class HeatTarget extends Node3D:
+	var on_heat: Callable
+	func _ready() -> void:
+		add_to_group("ch02_terrain_heat_targets")
+	func receive_fire_ring() -> void:
+		if not is_in_group("ch02_terrain_heat_targets"):
+			return
+		remove_from_group("ch02_terrain_heat_targets")
+		on_heat.call()
 
 class InspectPoint extends Node3D:
 	var interact_range := 2.15
@@ -47,7 +58,18 @@ var _dough_active := false
 var _cooldown := 0.0
 var _last_bank := Vector3(0.0, 0.16, 0.0)
 var _cue := false
-var _dough_seed: Node3D
+var _loader_spawned := false
+var _fountain: StaticBody3D
+var _fountain_ore: StaticBody3D
+var _fountain_light: OmniLight3D
+var _fountain_flows: Array[Tween] = []
+var _lift: AnimatableBody3D
+var _lift_ice: Node3D
+var _lift_switch: InspectPoint
+var _lift_call: InspectPoint
+var _lift_brake_heat: HeatTarget
+var _lift_up := false
+var _lift_moving := false
 var _dialogue: CanvasLayer
 
 func setup(game: Node3D, hero: CavePlayer) -> void:
@@ -69,8 +91,9 @@ func setup(game: Node3D, hero: CavePlayer) -> void:
 	_build_bypass()
 	_build_warehouse()
 	_build_rewards()
-	_build_ice_target(Vector3(-2.8, 0.66, -1.9), "NearCoolingOre")
-	_build_ice_target(Vector3(-10.2, 0.66, -1.9), "FarCoolingOre")
+	_build_ice_target(Vector3(-2.8, 0.66, -1.9), "NearCoolingOre", freeze_channel)
+	_build_ice_target(Vector3(-10.2, 0.66, -1.9), "FarCoolingOre", freeze_channel)
+	_build_hidden_loading_tunnel()
 	set_process(true)
 	set_physics_process(true)
 
@@ -181,6 +204,26 @@ func _build_approach() -> void:
 		_box(self, Vector3(0.4, 0.17, z), Vector3(4.8, 0.09, 0.08), _iron, "OldRail")
 	for x in [-1.2, -0.2, 0.8, 1.8, 2.8]:
 		_box(self, Vector3(x, 0.138, 0), Vector3(0.15, 0.10, 1.7), _dark_wood, "RailTie")
+	if not Ch02State.has(SYRUP_SUPPLY_FLAG):
+		var supply := InspectPoint.new()
+		supply.name = "CookingSupplies"
+		supply.position = Vector3(0.4, 0.45, 1.72)
+		supply.title = "取用断轨旁的料理补给"
+		add_child(supply)
+		_box(supply, Vector3.ZERO, Vector3(0.74, 0.44, 0.48), _dark_wood, "SupplyCrate")
+		for x in [-0.25, 0.25]:
+			_box(supply, Vector3(x, 0.22, 0.0), Vector3(0.08, 0.035, 0.50), _brass, "CrateBand")
+		supply.action = func(_who: Node):
+			if Ch02State.has(SYRUP_SUPPLY_FLAG):
+				return
+			Ch02State.set_flag(SYRUP_SUPPLY_FLAG, true)
+			var stock := RunState.cooking_inventory
+			stock.add_dish("dish_caramel_oil", 4)
+			stock.add_dish("ice_shot", 4)
+			stock.add_dish("fire_ring", 2)
+			RunState.save_progress()
+			supply.queue_free()
+			_notice("料理补给已入包 · Tab 装备焦香糖油，右键泼向断轨")
 
 func _build_channel() -> void:
 	# 与洞窟原熔岩池共用流动着色材质；低于可行走台面。
@@ -220,9 +263,9 @@ func _build_channel() -> void:
 		_set_bridge(body, false)
 		_ice_nodes.append(body)
 
-func _build_ice_target(at: Vector3, title: String) -> void:
+func _build_ice_target(at: Vector3, title: String, on_cool: Callable) -> StaticBody3D:
 	var body := IceTarget.new()
-	body.warehouse = self
+	body.on_cool = on_cool
 	body.add_to_group("ch02_warehouse_ice_targets")
 	body.name = title
 	body.position = at
@@ -247,6 +290,7 @@ func _build_ice_target(at: Vector3, title: String) -> void:
 	label.modulate = Color("a5d7d8")
 	label.outline_size = 5
 	body.add_child(label)
+	return body
 
 func _set_bridge(body: StaticBody3D, enabled: bool) -> void:
 	body.visible = enabled
@@ -261,12 +305,11 @@ func freeze_channel() -> void:
 
 func _build_dough_route() -> void:
 	# 同一个被遗弃的面团菌落沿货道生长。三块冻缩的面团必须被爆炒火圈唤醒。
-	_dough_seed = Node3D.new()
-	_dough_seed.name = "DoughHeatTarget"
-	_dough_seed.position = Vector3(-2.9, 0.42, 4.7)
-	_dough_seed.add_to_group("ch02_warehouse_dough_targets")
-	_dough_seed.set_meta("warehouse", self)
-	add_child(_dough_seed)
+	var seed := HeatTarget.new()
+	seed.name = "DoughHeatTarget"
+	seed.position = Vector3(-2.9, 0.42, 4.7)
+	seed.on_heat = inflate_dough
+	add_child(seed)
 	for i in 3:
 		var x := -3.2 - i * 2.95
 		var top := 0.80 + i * 0.51
@@ -295,7 +338,7 @@ func _build_dough_route() -> void:
 			model.position = -Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * model.scale
 		holder.scale = Vector3(0.39, 0.22, 0.39)
 		_dough_visuals.append(holder)
-	_sign(Vector3(0.6, 0.11, 5.25), "发酵面团", "靠近右键 · 跳上面团", PI * 0.5)
+	_sign(Vector3(0.6, 0.11, 5.25), "发酵面团", "靠近右键 · 爆炒火圈", PI * 0.5)
 	# 面团路线独享的高位卸货窗，落到仓库门廊后可直接取物。
 	_deck(Vector3(-11.7, 0, 4.7), 2.6, 2.9, 1.82, "HighLoadingLedge")
 	_deck(Vector3(-13.5, 0, 4.7), 2.0, 2.9, 1.28, "HighStep2")
@@ -464,7 +507,7 @@ func _build_rewards() -> void:
 		{"who": "奶蛙", "text": "……黄金食谱真的存在？"}])
 	_make_document(Vector3(-24.4, 0.98, 0.65), "查看旧运输记录", RECORD_FLAG, paper, [
 		{"who": "", "text": "退货底单 · W-C073。装载物一栏被油污抹去，目的地只写着「终宴供货 · 封闭闸门」。"},
-		{"who": "", "text": "交接备注：车辆进闸后空返。处置令另存，核对原印方可确认。"},
+		{"who": "", "text": "交接备注：车辆进闸后空返。「销毁」栏上盖着返程票一角，原件另存，需核对签名与原印。"},
 		{"who": "奶蛙", "text": "跟雪原的货签是同一种印记。这辆车到底运了什么？"}])
 
 func _make_document(at: Vector3, title: String, flag: String, mat: Material, lines: Array) -> void:
@@ -516,6 +559,15 @@ func _notice(message: String) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
+	var local_player := to_local(player.global_position)
+	if not _loader_spawned and local_player.distance_to(Vector3(-19.4, 0.25, 0.0)) < 6.0:
+		_loader_spawned = true
+		var loader := ENEMY_SCENE.instantiate()
+		loader.name = "WarehouseCargoLoader"
+		add_child(loader)
+		loader.position = Vector3(-19.4, 0.25, 0.0)
+		loader.setup(player, 60.0, 2.4, "cargo_loader")
+		loader.set_home()
 	if _ice_left > 0.0:
 		_ice_left = maxf(0.0, _ice_left - delta)
 		if _ice_left <= 0.0:
@@ -529,7 +581,7 @@ func _process(delta: float) -> void:
 					_notice("冰岩桥重新融化了")
 	if not _cue and to_local(player.global_position).distance_to(Vector3(1.5, 0.1, 0)) < 5.0:
 		_cue = true
-		_notice("旧退货仓库 · 右键冷却矿脉，靠近面团右键加热，也可沿外侧栈道绕路")
+		_notice("旧退货仓库 · 冰沙弹能冷却矿脉，也能把断轨上的糖浆凝成落脚板")
 
 func _on_bridge() -> bool:
 	var p := to_local(player.global_position)
@@ -551,3 +603,152 @@ func _physics_process(delta: float) -> void:
 			player.velocity = Vector3.ZERO
 			_notice("熔岩灼伤 · 回到最近的安全落脚点")
 
+
+func _build_hidden_loading_tunnel() -> void:
+	_deck(Vector3(-20.7, 0, 10.5), 4.2, 3.0, 0.10, "HiddenTunnelBend")
+	_deck(Vector3(-21.4, 0, 13.3), 3.0, 5.5, 0.17, "FountainApproach")
+	_deck(Vector3(-28.2, 0, 14.7), 12.2, 4.6, 0.20, "HiddenTunnelFloor")
+	for z in [12.4, 17.0]:
+		_box(self, Vector3(-28.0, 2.92, z), Vector3(12.1, 5.45, 0.48), _basalt, "TunnelWall", true)
+	_box(self, Vector3(-34.0, 2.92, 14.7), Vector3(0.50, 5.45, 5.0), _stone, "TunnelBack", true)
+	_box(self, Vector3(-28.0, 6.10, 14.7), Vector3(12.1, 0.52, 5.0), _basalt, "TunnelCeiling", true)
+	_box(self, Vector3(-22.3, 4.45, 14.7), Vector3(0.7, 2.6, 4.4), _stone, "FountainLintel", true)
+	_lantern(Vector3(-20.7, 0.18, 12.1))
+	_sign(Vector3(-21.0, 0.18, 16.6), "旧卸货通道", "冰沙弹冷却喷泉", PI * 0.5)
+
+	_fountain = _box(self, Vector3(-22.8, 1.64, 14.7), Vector3(0.62, 3.05, 4.12), MAT.lava_fall(), "LavaFountain", true) as StaticBody3D
+	# 从地槽升起的一排喷柱。碰撞挡住整片门洞，避免从喷柱之间穿过。
+	_fountain.get_child(1).hide()
+	var jets := Node3D.new()
+	_fountain.add_child(jets)
+	for i in 6:
+		var jet := CylinderMesh.new()
+		jet.top_radius = 0.18
+		jet.bottom_radius = 0.46
+		jet.height = 2.95
+		jet.radial_segments = 9
+		var column := MeshInstance3D.new()
+		column.mesh = jet
+		column.material_override = MAT.lava_fall()
+		column.position.z = -1.72 + i * 0.69
+		jets.add_child(column)
+		var flow := create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+		var duration := 0.30 + i * 0.055
+		flow.tween_property(column, "scale:y", 0.72, duration)
+		flow.tween_property(column, "scale:y", 1.0, duration)
+		_fountain_flows.append(flow)
+	_fountain_light = OmniLight3D.new()
+	_fountain_light.position = Vector3(-22.7, 2.0, 14.7)
+	_fountain_light.light_color = Color(1.0, 0.33, 0.10)
+	_fountain_light.light_energy = 2.0
+	_fountain_light.omni_range = 8.0
+	add_child(_fountain_light)
+	_fountain_ore = _build_ice_target(Vector3(-22.15, 0.96, 15.95), "FountainCoolingOre", _cool_fountain)
+	for i in 6:
+		_rock(self, Vector3(-22.8, 0.22, -1.72 + i * 0.69 + 14.7), Vector3(0.62, 0.23, 0.64), _cooled_stone, i)
+	_build_frozen_lift()
+
+func _cool_fountain() -> void:
+	if not _fountain.visible:
+		return
+	for flow in _fountain_flows:
+		flow.kill()
+	_fountain_flows.clear()
+	_set_bridge(_fountain, false)
+	_fountain_light.hide()
+	_set_bridge(_fountain_ore, false)
+	_fountain_ore.remove_from_group("ch02_warehouse_ice_targets")
+	_lift_brake_heat.add_to_group("ch02_terrain_heat_targets")
+	_notice("熔岩喷泉停止了，岩壁后的卸货通道可以通行")
+
+func _build_frozen_lift() -> void:
+	var lift_center := Vector3(-27.0, 0.09, 14.7)
+	_lift = AnimatableBody3D.new()
+	_lift.name = "ThawedCargoLift"
+	_lift.position = lift_center
+	_lift.collision_layer = 1
+	_lift.collision_mask = 0
+	add_child(_lift)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(3.0, 0.36, 3.45)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	_lift.add_child(collision)
+	_box(_lift, Vector3.ZERO, shape.size, _iron, "LiftFrame")
+	for z in [-1.2, -0.6, 0.0, 0.6, 1.2]:
+		_box(_lift, Vector3(0, 0.135, z), Vector3(2.8, 0.11, 0.55), _wood, "LiftPlank")
+	for z in [-1.96, 1.96]:
+		_box(self, lift_center + Vector3(0, 2.46, z), Vector3(0.16, 4.9, 0.15), _iron, "LiftGuide")
+	_deck(Vector3(-31.2, 0, 14.7), 5.4, 4.1, 3.80, "UpperLoadingShelf")
+	_box(self, Vector3(-29.3, 4.0, 13.04), Vector3(1.0, 0.24, 0.22), _iron, "UpperRailing")
+
+	var brake := Vector3(-25.18, 0.85, 16.3)
+	_lift_ice = Node3D.new()
+	_lift_ice.position = brake
+	add_child(_lift_ice)
+	_box(self, brake, Vector3(0.68, 1.25, 0.48), _iron, "LiftBrake")
+	for i in 5:
+		_rock(_lift_ice, Vector3(0.11 + 0.14 * (i % 2), -0.44 + i * 0.23, 0.03), Vector3(0.61, 0.46, 0.71), _ice, i * 0.38)
+	_sign(Vector3(-25.10, 0.2, 16.72), "冻结的货梯", "靠近右键 · 爆炒火圈", PI * 0.5)
+	_lift_brake_heat = HeatTarget.new()
+	_lift_brake_heat.name = "LiftHeatTarget"
+	_lift_brake_heat.position = brake
+	_lift_brake_heat.on_heat = _thaw_lift
+	add_child(_lift_brake_heat)
+	_lift_brake_heat.remove_from_group("ch02_terrain_heat_targets")
+
+	_lift_switch = InspectPoint.new()
+	_lift_switch.name = "LiftSwitch"
+	_lift_switch.position = Vector3(0, 0.45, -1.16)
+	_lift_switch.title = "启动货运升降台"
+	_lift_switch.action = _ride_lift
+	_lift.add_child(_lift_switch)
+	_lift_switch.remove_from_group("interactable")
+	_lift_call = InspectPoint.new()
+	_lift_call.position = Vector3(-24.6, 0.75, 16.3)
+	_lift_call.title = "呼叫货运升降台"
+	_lift_call.action = _call_lift
+	add_child(_lift_call)
+	_lift_call.remove_from_group("interactable")
+	_lantern(Vector3(-33.25, 3.8, 15.9))
+
+	var supplies := CaveIngredient.new()
+	supplies.name = "UpperShelfButter"
+	supplies.ingredient_id = "butter"
+	supplies.flag_key = "ch02.hidden_lift_butter"
+	supplies.position = Vector3(-32.5, 4.13, 14.7)
+	add_child(supplies)
+	supplies.picked_up.connect(func(id: String): _notice("拾取 " + FoodData.ingredient_name(id)))
+
+func _thaw_lift() -> void:
+	_lift_ice.hide()
+	_lift_switch.add_to_group("interactable")
+	_lift_call.add_to_group("interactable")
+	_notice("制动器解冻了。走上平台，按 F 升降")
+
+func _ride_lift(who: Node) -> void:
+	if _lift_moving or _lift_ice.visible or who != player:
+		return
+	var local := _lift.to_local(player.global_position)
+	if absf(local.x) > 1.52 or absf(local.z) > 1.74 or absf(local.y - 0.18) > 0.40:
+		_notice("请先站上升降台")
+		return
+	_move_lift()
+
+func _call_lift(_who: Node) -> void:
+	if _lift_moving:
+		return
+	if not _lift_up:
+		_notice("货梯已在下层")
+		return
+	_move_lift()
+
+func _move_lift() -> void:
+	_lift_moving = true
+	var height := 0.09 if _lift_up else 3.62
+	var ride := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	ride.tween_property(_lift, "position:y", height, 2.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	ride.finished.connect(func():
+		_lift_up = not _lift_up
+		_lift_moving = false
+	)

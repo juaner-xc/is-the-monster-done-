@@ -229,6 +229,20 @@ func _ready() -> void:
 	load_progress()
 
 
+func claim_lucky_milkfish() -> bool:
+	if has_item("_luck_milkfish_met"): return false
+	give_item("_luck_milkfish_met")
+	give_item("lucky_scale")
+	if award_coins(50): return true
+	take_item("lucky_scale")
+	take_item("_luck_milkfish_met")
+	return false
+
+## 一次性祝福只在成功合成、已经扣除食材之后才调用。
+func consume_lucky_cooking_bonus() -> bool:
+	return take_item("lucky_scale")
+
+
 func record_cooked_recipe(id: String) -> Error:
 	if cooking_journal.has(id):
 		return OK
@@ -540,10 +554,19 @@ func resolve_non_combat() -> String:
 	save_progress()
 	return message
 
-# These are earned capacities. Taking a particular side in an earlier conversation
-# or spending combat ammo does not change the restart requirement.
-func final_banquet_magic() -> int:
-	var chapter_two := get_node_or_null("/root/Ch02State")
-	var furnace_won: bool = chapter_two != null and chapter_two.has("ch02.boss_down")
-	var frost_mastered: bool = chapter_two != null and chapter_two.has("ch02.frost_upgrade")
-	return 1 + int(snow_core_found) + int(furnace_won) + int(frost_mastered)
+func has_snow_hall_route_clue() -> bool:
+	return snow_route_unlocked or has_item("_snow_hall_route_matched")
+
+
+# Derive capacity from completed events so returning to a chapter cannot award them twice.
+func final_banquet_magic(resolved_experiments: int = 0) -> int:
+	var snow_wishes := int(ice_castle_keys_returned) + int(match_girl_stage == 3)
+	snow_wishes += int(snow_town_lights_stage == 4) + int(town_leave_light_gift)
+	snow_wishes += int(snow_core_use == "hearth")
+	snow_wishes += int(has_item("_snow_traveler_helped") or snow_opening_seen)
+	snow_wishes += int(town_first_performance_done) + int(has_item("_luck_milkfish_met"))
+
+	var workshop_wishes := int(Ch02State.has("ch02.valve_shift"))
+	workshop_wishes += int(Ch02State.has("ch02.fuel_delivered"))
+	workshop_wishes += int(Ch02State.get_flag("ch02.energy_branch", "") == "stove")
+	return snow_wishes + workshop_wishes + clampi(resolved_experiments, 0, 3)

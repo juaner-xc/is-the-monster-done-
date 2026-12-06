@@ -21,6 +21,8 @@ var bench_spot := Vector3.ZERO
 var valve_anchor := Vector3.ZERO
 var _junction_light: OmniLight3D
 var _junction_ring: MeshInstance3D
+var _relief_steam: CPUParticles3D
+var _relief_guard: StaticBody3D
 var _valve
 var _helper: Node3D
 var _bench_visible := false
@@ -314,10 +316,66 @@ func _build_junction() -> void:
 	_junction_light.light_energy = 2.2
 	_junction_light.omni_range = 8.0
 	add_child(_junction_light)
+	_build_relief_steam()
+	_build_relief_guard()
 
 	# 地上的扳手
 	_slab(Vector3(0.5, 0.05, 0.1), junction_pos + Vector3(0.8, 0.05, -0.6), metal)
 	_slab(Vector3(0.14, 0.05, 0.22), junction_pos + Vector3(1.0, 0.05, -0.6), metal)
+
+
+func _build_relief_guard() -> void:
+	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
+	_relief_guard = StaticBody3D.new()
+	_relief_guard.name = "ReliefPassageGuard"
+	_relief_guard.position = junction_pos + Vector3(0.45, 0.70, 1.18)
+	add_child(_relief_guard)
+	var steel := Ch02Materials.iron(Color("635047"))
+	var brass := Ch02Materials.brass(Color("8d5539"))
+	for side in [-1.0, 1.0]:
+		gear.box(_relief_guard, Vector3(1.65, 0.085, 0.11), Vector3(0, side * 0.29, 0), brass)
+	for i in 7:
+		gear.box(_relief_guard, Vector3(0.055, 0.66, 0.075), Vector3(-0.72 + i * 0.24, 0, 0), steel)
+	var guard_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.65, 0.77, 0.17)
+	guard_shape.shape = box
+	_relief_guard.add_child(guard_shape)
+	if _bench_flag():
+		_relief_guard.position.y -= 0.97
+		_relief_guard.collision_layer = 0
+
+
+func _build_relief_steam() -> void:
+	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
+	var at := junction_pos + Vector3(0.45, 0.28, 1.18)
+	var iron := Ch02Materials.iron()
+	gear.rod(self, junction_pos + Vector3(0.34, 0.32, 0), at - Vector3(0, 0.08, 0), 0.11, iron)
+	gear.cylinder(self, 0.19, 0.09, at, Ch02Materials.brass(Color("9a6746")))
+	gear.cylinder(self, 0.10, 0.04, at + Vector3.UP * 0.047, iron)
+	_relief_steam = CPUParticles3D.new()
+	_relief_steam.position = at + Vector3.UP * 0.1
+	_relief_steam.amount = 19
+	_relief_steam.lifetime = 1.35
+	_relief_steam.direction = Vector3(0.18, 1, 0.43)
+	_relief_steam.spread = 18.0
+	_relief_steam.initial_velocity_min = 1.3
+	_relief_steam.initial_velocity_max = 2.5
+	_relief_steam.gravity = Vector3.UP * 0.2
+	_relief_steam.scale_amount_min = 0.48
+	_relief_steam.scale_amount_max = 1.15
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(0.9, 0.9)
+	var haze := StandardMaterial3D.new()
+	haze.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	haze.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	haze.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	haze.albedo_texture = load("res://assets/chapter2/textures/ash_dot.png")
+	haze.albedo_color = Color(0.94, 0.86, 0.79, 0.32)
+	mesh.material = haze
+	_relief_steam.mesh = mesh
+	_relief_steam.emitting = not _bench_flag()
+	add_child(_relief_steam)
 
 
 ## 旁边待修的机械：支阀关掉之后，陶陶把图纸讲给它听
@@ -371,7 +429,9 @@ func spawn_valve() -> Node:
 		return null
 	_valve = valve_script.new()
 	_valve.name = "StuckValve"
-	_valve.label = "支阀"
+	_valve.label = "救援支阀"
+	_valve.rim_tint = Color("a83d32")
+	_valve.accent = Color("ff7450")
 	add_child(_valve)
 	# valve_anchor 是世界坐标。三层拓扑把整个台地节点平移过（position 不再是零），
 	# 这时候 position 直接当世界用会让支阀飘到几十米外，只能走 global_position。
@@ -381,6 +441,11 @@ func spawn_valve() -> Node:
 
 
 func close_junction_light() -> void:
+	if _relief_steam != null:
+		_relief_steam.emitting = false
+	if _relief_guard != null and _relief_guard.collision_layer != 0:
+		_relief_guard.collision_layer = 0
+		create_tween().tween_property(_relief_guard, "position:y", _relief_guard.position.y - 0.97, 0.8)
 	if _junction_light != null:
 		var tween := create_tween()
 		tween.tween_property(_junction_light, "light_energy", 0.0, 1.2)

@@ -31,6 +31,12 @@ const DOOR_Z := 14.9            # 门扇所在深度（门楼前表面）
 const WALL_T := 1.5             # 大厅外墙厚度
 const HALL_FLOOR := 1.2         # 大厅地面（基座顶）
 
+
+func contains_hall_point(point: Vector3) -> bool:
+	var local := to_local(point)
+	return absf(local.x) < KEEP_W * 0.5 and local.z > -KEEP_D * 0.5 \
+		and local.z <= DOOR_Z and local.y >= HALL_FLOOR - 0.2 and local.y < KEEP_H
+
 ## 4 座塔：左右主塔 + 中央最高塔 + 后侧小塔（略不对称，贴近参考图）
 const TOWERS := [
 	{"x": -29.0, "z": 5.0, "r": 5.6, "h": 21.0, "spire": 12.0, "cren": 14},

@@ -125,9 +125,11 @@ func _select(id: String) -> void:
 			break
 	inv.take_pair(pair[0], pair[1])
 	if not dish_id.is_empty():
-		inv.add_dish(dish_id, 1)
+		var lucky := RunState.consume_lucky_cooking_bonus()
+		var total := 2 if lucky else 1
+		inv.add_dish(dish_id, total)
 		RunState.record_cooked_recipe(recipe_id)
-		_hint("食谱合成料理 · " + FoodData.dish_name(dish_id) + " ×1 已放入背包")
+		_hint(("幸运鳞片 · 额外一份！ " if lucky else "食谱合成料理 · ") + FoodData.dish_name(dish_id) + " ×%d 已放入背包" % total)
 	else:
 		inv.add_ingredient(FoodData.BURNT)
 		_hint("食谱合成料理 · 糊掉的东西")
@@ -137,6 +139,12 @@ func _select(id: String) -> void:
 
 
 func _recipes() -> Array:
+	if RunState.chapter_mode and not RunState.snow_route_unlocked:
+		var ice_pair: Array = Recipes.RECIPE_DETAILS["ice_shot"].ingredients
+		var early := [["ice_shot", "ice_shot", ice_pair[0], ice_pair[1]]]
+		if RunState.has_item(preload("res://scripts/cooking_syrup.gd").SNOW_CACHE_FLAG):
+			early.append(["caramel_oil", "dish_caramel_oil", "butter", "sugar"])
+		return early
 	var result := []
 	for id in Recipes.RECIPE_DETAILS:
 		var p: Array = Recipes.RECIPE_DETAILS[id].ingredients

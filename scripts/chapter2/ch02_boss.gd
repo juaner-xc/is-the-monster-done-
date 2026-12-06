@@ -68,6 +68,18 @@ func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 		_die()
 
 
+func restore_defeated() -> void:
+	hp = 0.0
+	state = State.DEAD
+	remove_from_group(ENEMY_GROUP)
+	set_process(false)
+	if _bar != null:
+		_bar.hide()
+	if _core != null:
+		_core.hide()
+	scale = Vector3(1.0, 0.2, 1.0)
+
+
 ## 玩家身上这道菜的 buff 还剩多少秒，0 表示没在生效
 func _player_buff(id: String) -> float:
 	var target := get_tree().get_first_node_in_group("player")

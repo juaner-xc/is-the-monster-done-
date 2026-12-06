@@ -4,6 +4,7 @@ const UiSfx := preload("res://scripts/ui_sfx.gd")
 const CART_AT := Vector3(5.5, 0, 3.4)
 const CHEST_AT := Vector3(3.2, 0, 4.8)
 const KEY_AT := Vector3(0, 0, 0)
+const CASTLE_KEY_AT := Vector3(8, 0, 30)
 const INTERACT_RANGE := 2.9
 
 var _key_mesh: Node3D
@@ -11,7 +12,7 @@ var _lid: Node3D
 var _lock: MeshInstance3D
 var _prompts: Array[Label3D] = []
 var _nearest := -1
-var _hint_layer: CanvasLayer
+var _castle_key: Node3D
 var _cart: Node3D
 
 func _ready() -> void:
@@ -21,14 +22,16 @@ func _ready() -> void:
 func _host():
 	return get_tree().current_scene
 
-func _completed() -> bool:
-	return RunState.has_item("ice_castle_keys") or RunState.ice_castle_keys_returned or RunState.has_item("_snow_puzzle_supply_done")
-
 func _opened() -> bool:
-	return RunState.has_item("snow_transport_manifest") or _completed()
+	return RunState.has_item("snow_transport_manifest")
+
+func castle_key_target() -> Vector3:
+	return to_global(CASTLE_KEY_AT)
 
 func task_target() -> Vector3:
-	return to_global(CHEST_AT if RunState.has_item("snow_old_crate_key") or _opened() else CART_AT)
+	if RunState.has_item("snow_old_crate_key") or _opened():
+		return to_global(CHEST_AT)
+	return to_global(KEY_AT if RunState.has_item("_snow_puzzle_cart_seen") else CART_AT)
 
 func _mat(color: String, metallic := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -148,23 +151,12 @@ func _build_site() -> void:
 	_box(sign, Vector3(0,0.45,0), Vector3(0.16,1.6,0.16), "6b4f33")
 	_box(sign, Vector3(0,0.80,0.16), Vector3(1.1,0.36,0.10), "98754e")
 	_box(sign, Vector3(0,0.79,0.22), Vector3(0.55,0.055,0.025), "5a4330")
-	_key_mesh = Node3D.new()
-	_key_mesh.name = "OldCrateKey"
-	_key_mesh.position = KEY_AT + Vector3(-0.15,0.11,0.30)
-	add_child(_key_mesh)
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.065
-	torus.outer_radius = 0.12
-	torus.rings = 12
-	torus.ring_segments = 8
-	ring.mesh = torus
-	ring.material_override = _mat("ddbb72",0.65)
-	_key_mesh.add_child(ring)
-	_box(_key_mesh, Vector3(0.17,0,0), Vector3(0.24,0.035,0.04), "d6bb82")
-	_box(_key_mesh, Vector3(0.26,0,0.05), Vector3(0.04,0.035,0.12), "d6bb82")
+	_key_mesh = _build_key("OldCrateKey", KEY_AT + Vector3(-0.15,0.11,0.30), "ddbb72")
 	_ice(self, Vector3(0.24,0.045,0.37), Vector3(0.35,0.12,0.30))
-	for at in [CART_AT,CHEST_AT,KEY_AT]:
+	_castle_key = _build_key("LostIceCastleKey", CASTLE_KEY_AT + Vector3(0,0.32,0), "a8e4f1")
+	_castle_key.scale = Vector3.ONE * 1.65
+	_ice(self, CASTLE_KEY_AT + Vector3(0,0.10,0), Vector3(0.68,0.28,0.60))
+	for at in [CART_AT,CHEST_AT,KEY_AT,CASTLE_KEY_AT]:
 		var prompt := Label3D.new()
 		prompt.font_size = 48
 		prompt.pixel_size = 0.008
@@ -176,7 +168,29 @@ func _build_site() -> void:
 		add_child(prompt)
 		_prompts.append(prompt)
 
+func _build_key(node_name: String, at: Vector3, tint: String) -> Node3D:
+	var key := Node3D.new()
+	key.name = node_name
+	key.position = at
+	add_child(key)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.065
+	torus.outer_radius = 0.12
+	torus.rings = 12
+	torus.ring_segments = 8
+	ring.mesh = torus
+	ring.material_override = _mat(tint,0.65)
+	key.add_child(ring)
+	_box(key, Vector3(0.17,0,0), Vector3(0.24,0.035,0.04), tint)
+	_box(key, Vector3(0.26,0,0.05), Vector3(0.04,0.035,0.12), tint)
+	return key
+
+func _needs_castle_key() -> bool:
+	return not RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned
+
 func _sync_visuals() -> void:
+	_castle_key.visible = RunState.snow_opening_seen and _needs_castle_key()
 	_key_mesh.visible = not _opened() and not RunState.has_item("snow_old_crate_key")
 	_lid.rotation.x = -1.78 if _opened() else 0.0
 	_lock.visible = not _opened()
@@ -188,16 +202,26 @@ func _process(_delta: float) -> void:
 	var player: Node3D = host.player
 	_nearest = -1
 	var best := INTERACT_RANGE
-	if RunState.snow_opening_seen and not player.has_meta("opening_combat") and not get_tree().paused:
-		for i in 3:
+	_castle_key.visible = RunState.snow_opening_seen and _needs_castle_key()
+	if RunState.snow_opening_seen and not player.has_meta("opening_combat") and not host.is_snow_objective_obscured():
+		for i in 4:
+			if i == 3 and not _needs_castle_key(): continue
+			if i < 3 and not RunState.has_snow_hall_route_clue(): continue
 			if i == 2 and (_opened() or RunState.has_item("snow_old_crate_key")): continue
-			var at: Vector3 = [CART_AT,CHEST_AT,KEY_AT][i]
-			var d := Vector2(player.global_position.x-to_global(at).x,player.global_position.z-to_global(at).z).length()
-			if d < best:
-				best = d
+			var at: Vector3 = to_global([CART_AT,CHEST_AT,KEY_AT,CASTLE_KEY_AT][i])
+			var offset := player.global_position - at
+			if absf(offset.y) > 2.4: continue
+			var distance := Vector2(offset.x,offset.z).length()
+			if distance < best:
+				best = distance
 				_nearest = i
-	var texts := ["F · 检查翻倒的运输车","F · 检查货箱" if not _opened() else "F · 查看货单","F · 检查歪倒的路标"]
-	for i in 3:
+	var chest_prompt := "F · 检查货箱"
+	if _opened():
+		chest_prompt = "F · 查看货单"
+		if RunState.has_item("_snow_puzzle_supply_done") and not RunState.has_item("snow_transport_record"):
+			chest_prompt = "F · 取出运输记录"
+	var texts := ["F · 检查翻倒的运输车",chest_prompt,"F · 检查歪倒的路标","F · 捡起冰堡钥匙"]
+	for i in 4:
 		_prompts[i].visible = i == _nearest
 		_prompts[i].text = texts[i]
 
@@ -210,6 +234,18 @@ func _unhandled_input(event: InputEvent) -> void:
 func _interact(index: int) -> void:
 	var host = _host()
 	if host == null: return
+	if index == 3:
+		if not _needs_castle_key() or not RunState.snow_opening_seen: return
+		RunState.give_item("ice_castle_keys")
+		if RunState.save_progress() != OK:
+			RunState.take_item("ice_castle_keys")
+			host.hud.show_notice("钥匙还在雪地上 · 再按 F 试一次")
+			return
+		_castle_key.hide()
+		UiSfx.play_pickup(self)
+		host.hud.show_notice("捡到冰堡钥匙 · 去冰堡门口找豆奶")
+		return
+	if not RunState.has_snow_hall_route_clue(): return
 	match index:
 		0:
 			if not RunState.has_item("_snow_puzzle_cart_seen"):
@@ -217,25 +253,47 @@ func _interact(index: int) -> void:
 			host.hud.show_notice("车轮结冰了。车厢擦痕一直延伸到雪地深处，货箱仍然上着锁。")
 		1:
 			if _opened():
-				host.hud.show_notice("运输货单：第07线 · 目的地：████（被涂抹）。")
+				if RunState.has_item("_snow_puzzle_supply_done") and not RunState.has_item("snow_transport_record"):
+					if host.snow_town.unlock_hall_route():
+						host.hud.show_notice("运输记录已收录 · 沿第 07 线前往山口")
+					else:
+						host.hud.show_notice("运输记录还在箱里 · 再按 F 试一次")
+				elif host.chapter_key_guard_active():
+					host.hud.show_notice("先击退正在蓄孢的蘑菇，再回来检查箱底")
+				else:
+					host.hud.show_notice("运输货单：第07线 · 目的地：████（被涂抹）。")
 				return
 			if not RunState.has_item("snow_old_crate_key"):
 				host.hud.show_notice("锁孔完好，货箱打不开。附近也许有能开启它的东西。")
 				return
+			var inventory := RunState.cooking_inventory
+			var previous_ingredients: Dictionary = inventory.ingredients.duplicate()
 			RunState.take_item("snow_old_crate_key")
 			RunState.give_item("snow_transport_manifest")
-			RunState.cooking_inventory.add_ingredient("fruit",3)
-			RunState.cooking_inventory.add_ingredient("ice",3)
+			inventory.add_ingredient("fruit",3)
+			inventory.add_ingredient("ice",3)
+			if RunState.save_progress() != OK:
+				inventory.ingredients = previous_ingredients
+				inventory.changed.emit()
+				RunState.take_item("snow_transport_manifest")
+				RunState.give_item("snow_old_crate_key")
+				host.hud.show_notice("货箱未开启 · 再按 F 试一次")
+				return
 			_key_mesh.hide()
 			_lock.hide()
 			create_tween().tween_property(_lid,"rotation:x",-1.78,0.45)
 			UiSfx.play_door_open(self)
-			RunState.save_progress()
 			host.start_supply_ambush(to_global(CHEST_AT))
+			return
 		2:
 			if _opened() or RunState.has_item("snow_old_crate_key"): return
 			RunState.give_item("snow_old_crate_key")
+			if RunState.save_progress() != OK:
+				RunState.take_item("snow_old_crate_key")
+				host.hud.show_notice("旧钥匙还在木板下 · 再按 F 试一次")
+				return
 			_key_mesh.hide()
 			UiSfx.play_pickup(self)
 			host.hud.show_notice("木板下露出了一把旧货箱钥匙。")
+			return
 	RunState.save_progress()

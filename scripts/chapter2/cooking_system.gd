@@ -63,7 +63,8 @@ func craft(id_a: String, id_b: String, notches: int = 0) -> Dictionary:
 		return _failure(id_a, id_b, FAIL_MISSING)
 	var dish_id := String(result["dish_id"])
 	var base := 6 if dish_id == "ice_shot" else (3 if dish_id == "fire_ring" else 1)
-	var amount := base + (1 if notches == 1 else 0)
+	var lucky := RunState.consume_lucky_cooking_bonus()
+	var amount := base + (1 if notches == 1 else 0) + (1 if lucky else 0)
 	inventory.add_dish(dish_id, amount)
 	RunState.save_progress()
 	if notches == 1:
@@ -71,6 +72,8 @@ func craft(id_a: String, id_b: String, notches: int = 0) -> Dictionary:
 			FoodData.dish_name(dish_id), amount]
 	else:
 		result["message"] = "做成了 %s，已记进料理手记。" % FoodData.dish_name(dish_id)
+	if lucky:
+		result["message"] = "幸运鳞片生效 · %s ×%d（额外一份）" % [FoodData.dish_name(dish_id),amount]
 	dish_crafted.emit(dish_id, recipe_id)
 	return result
 

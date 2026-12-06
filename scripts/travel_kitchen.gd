@@ -4,6 +4,7 @@ const Backpack = preload("res://scripts/travel_backpack.gd")
 const Book = preload("res://scripts/book_ui.gd")
 const Recipes = preload("res://scripts/recipe_system.gd")
 const PanHeat = preload("res://scripts/pan_heat.gd")
+const Syrup = preload("res://scripts/cooking_syrup.gd")
 const DARK := {"black_salt":["dark_dish","黑盐焦糊锅"],"chili":["spicy","焦辣爆酱"],"caramel":["bitter","苦甜焦糖块"],"ice":["cold","冰渣冷羹"],"flour":["crust","焦皮脆饼"]}
 const GUIDE_PAGE := "锅气与快捷键"
 const GUARDS := ["cream_guard","pastry_shield","baked_sweet_potato","dark_dish"]
@@ -56,7 +57,7 @@ func setup(game, chapter_number := 1) -> void:
 	hero = host.player
 	if chapter != 2:
 		hero.travel_combat = true
-		hero.attack_dish_missing.connect(_show_missing_attack_dish)
+	hero.attack_dish_missing.connect(_show_missing_attack_dish)
 	layer = 85
 	process_mode = PROCESS_MODE_ALWAYS
 	add_child(aim_reticle)
@@ -105,6 +106,10 @@ func apply_settings() -> void:
 func handle(event: InputEvent) -> bool:
 	if chapter == 1 and (host.finished or host.map_open or host.hud.is_upgrade_open() or host.recipe_book.is_open()):
 		return false
+	if chapter != 1:
+		var magic_hud = host.get_node_or_null("MagicJourneyHud")
+		if magic_hud != null and magic_hud.is_choice_open():
+			return false
 	if chapter == 1 and host.recipe_compose_active:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -150,14 +155,24 @@ func handle(event: InputEvent) -> bool:
 			return true
 	if page != "":
 		return event is InputEventKey and event.pressed and event.keycode not in [KEY_ENTER, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
-	if chapter == 2 or get_tree().paused or hero.cooking: return false
+	if get_tree().paused or hero.cooking: return false
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		if RunState.has_gear("snowleaf") and not hero.has_meta("opening_combat"):
+		if chapter == 2:
+			if host.riding or host._entry_handoff_active or hero.movement_locked: return false
+			if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				hero.staff_mode = false
+			elif RunState.has_gear("snowleaf") or inv.dish_count("ice_shot") > 0:
+				hero.staff_mode = true
+			return true
+		if not hero.has_meta("opening_combat") and (hero.staff_mode or RunState.has_gear("snowleaf") or (chapter == 3 and inv.dish_count("ice_shot") > 0)):
 			hero.staff_mode = event.button_index == MOUSE_BUTTON_WHEEL_UP
 		return true
 	return false
 
 func show_page(which: String, focus_category: int = -1) -> void:
+	if which == "任务物品":
+		which = "背包"
+		focus_category = 3
 	var from_settings := page == "设置"
 	if page == "":
 		was_mouse = Input.mouse_mode
@@ -190,17 +205,14 @@ func show_page(which: String, focus_category: int = -1) -> void:
 			build_guide()
 			if from_settings:
 				button("返回设置", func(): show_page("设置"))
-		"任务物品":
-			var names := {"ch02_warehouse_gold_page": "黄金食谱残页（旧退货仓）", "ch02_warehouse_w_c073": "旧运输记录 W-C073", "snow_freight_tag": "第07线旧货签", "ice_castle_keys": "冰堡钥匙", "snow_old_crate_key": "旧货箱钥匙", "snow_transport_manifest": "第07线运输货单·目的地被涂抹", "snow_hall_half_tag": "半张货签·残留07", "coins": "豆奶给的零钱", "matches": "干燥的火柴", "old_recipe_book": "旧食谱·旅途料理手札", "old_transport_map": "旧运输路线图", "gacha_coin": "扭蛋币", "reins": "驯鹿缰绳", "fuel": "热气球燃油", "ferris_ticket": "摩天轮门票", "protective_gear": "滑雪护具"}
-			for id in RunState.quest_items:
-				if String(id).begins_with("curio_cache_") or String(id).begins_with("_snow_puzzle_"): continue
-				line("%s  ×%d" % [names.get(id, id), RunState.quest_items[id]])
-			button("返回背包", show_page.bind("背包"))
+
 		"备餐":
 			if chapter == 1 and not RunState.magic_recipe_received:
 				line("在冰堡取得料理手札后解锁备餐。")
 				button("返回游戏",close)
 				return
+			if chapter == 1 and RunState.chapter_mode and not RunState.snow_route_unlocked:
+				line("料理手札 · 魔法水果与冰块可以制成冰沙弹。")
 			for data in recipes():
 				if data[0] in RunState.cooking_journal:
 					var b := button("%s　%s + %s" % [dish_name(data[1]),FoodData.ingredient_name(data[2]),FoodData.ingredient_name(data[3])],start.bind(data))
@@ -237,8 +249,46 @@ func _refresh_backpack(focus_category: int = -1) -> void:
 	var can_try: bool = chapter != 2 and not paused_before and (RunState.magic_recipe_received if chapter == 1 else at_station())
 	if chapter == 1 and not RunState.magic_recipe_received:
 		can_prep = false
-	backpack.update_items([_food_entries(), _gear_entries(), _meal_entries()], RunState.coins, can_prep,
+	backpack.update_items([_food_entries(), _gear_entries(), _meal_entries(), _quest_entries()], RunState.coins, can_prep,
 		can_try, RunState.quest_items.size() > 0, focus_category)
+
+
+const QUEST_ART := {
+	"lucky_scale": ["幸运鳞片","幸运鳞片","幸运女神奶鱼赠送的金色鳞片。下一次成功合成料理时，额外获得一份；失败不会消耗祝福。"],
+	"snow_freight_tag": ["第07线旧货签","旧货签","失控搬运机掉落的旧货签，记录第07运输线。可与礼堂收藏的线索比对。"],
+	"ice_castle_keys": ["冰堡钥匙","冰堡钥匙","冰堡主人豆奶遗失的钥匙。将它归还给主人。"],
+	"snow_old_crate_key": ["旧货箱钥匙","货箱钥匙","从歪倒的路标下找到。可开启雪地运输车旁的锁箱。"],
+	"snow_transport_manifest": ["第07线运输货单","运输货单","从冻结补给车的货箱中获得。线路编号为07，目的地被墨迹涂抹。"],
+	"snow_transport_record": ["第07线随车运输记录","运输记录","在喷孢蘑菇退去后从货箱底取出，确认山口有一条能继续前进的旧接驳道。"],
+	"snow_hall_half_tag": ["半张货签·残留07","半张货签","从雪原礼堂的木制相框下取出。保留残缺的07编号与交弧印记，可用于比对路线图。"],
+	"old_transport_map": ["旧运输路线图","路线图","冰堡礼堂收藏的旧运输路线图。按 M 查看雪原和山口路线。"],
+	"old_recipe_book": ["旧食谱·旅途料理手札","料理手札","豆奶赠送的旧手札。最初只收录冰沙弹，可在旅途中记录新配方。"],
+	"coins": ["豆奶给的零钱","委托零钱","豆奶交托的零钱，用于购买火柴。与普通金币分开记录。"],
+	"matches": ["干燥的火柴","火柴","在圣诞小镇买到的干燥火柴，带回冰堡门房给豆奶。"],
+	"gacha_coin": ["扭蛋币","扭蛋币","可在圣诞小镇的扭蛋机使用。"],
+	"reins": ["驯鹿缰绳","驯鹿缰绳","使用驯鹿相关的出行设施所需道具。"],
+	"fuel": ["热气球燃油","燃油","热气球出行所需的燃料。"],
+	"ferris_ticket": ["摩天轮门票","摩天轮票","持有后可在雪原摩天轮入口乘坐。"],
+	"protective_gear": ["滑雪护具","滑雪护具","用于雪地滑行的防护用品。"],
+	"ch02_warehouse_gold_page": ["黄金食谱残页（旧退货仓）","食谱残页","在火山洞窟旧退货仓发现的残页，保留了尚未解明的文字。"],
+	"ch02_warehouse_w_c073": ["旧运输记录 W-C073","运输记录","旧退货仓的运输记录，箱号 W-C073，是后续调查的证据。"],
+}
+
+func _quest_entries() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	var ids := RunState.quest_items.keys()
+	ids.sort()
+	for raw_id in ids:
+		var id := String(raw_id)
+		if id.begins_with("_") or id.begins_with("curio_cache_"): continue
+		var count := int(RunState.quest_items[id])
+		if count <= 0: continue
+		var known := QUEST_ART.has(id)
+		var data: Array = QUEST_ART.get(id,["旅途纪念物","纪念物","旅途中取得的任务物品，供相关剧情或交互使用。"])
+		var entry := _item("quest_" + id,data[0],id if known else "document","×%d" % count,data[2])
+		entry.short_title = data[1]
+		entries.append(entry)
+	return entries
 
 
 func _food_entries() -> Array[Dictionary]:
@@ -282,6 +332,8 @@ func _gear_entries() -> Array[Dictionary]:
 func _meal_entries() -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	var ids := inv.dish_ids()
+	if not hero.pan_dish.is_empty() and not ids.has(hero.pan_dish):
+		ids.append(hero.pan_dish)
 	for id: String in RunState.guards:
 		if not ids.has(id):
 			ids.append(id)
@@ -304,9 +356,16 @@ func _meal_entries() -> Array[Dictionary]:
 		var description: String = data[1]
 		if equipped and stock > 0:
 			description += " 背包另有 %d 份。" % stock
-		var entry := _item("meal_" + id, dish_name(id), data[0], badge, description)
+		var icon: String = id if id.begins_with("dish_") or id in ["cold","crust","spicy","bitter"] else data[0]
+		var entry := _item("meal_" + id, dish_name(id), icon, badge, description)
 		if chapter == 2:
 			entry.description = "在火山工坊的灶上做的。现在吃一份，能顶一阵。"
+		if id == Syrup.SYRUP_DISH:
+			entry.description = "装到锅上后右键向前泼洒。糖浆会黏住脚步，遇冷会泛起琥珀色的光。"
+		elif id in ["fire_ring", "ice_shot"]:
+			entry.description = data[1]
+		if hero.pan_dish == id:
+			entry.badge = "锅右键 · ×%d" % stock
 		if not paused_before and not (chapter == 2 and id in GUARDS):
 			_set_meal_action(entry, id, equipped)
 		entries.append(entry)
@@ -314,6 +373,13 @@ func _meal_entries() -> Array[Dictionary]:
 
 
 func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
+	if not hero.has_meta("opening_combat") and (id == Syrup.SYRUP_DISH or (id == "fire_ring" and (chapter == 2 or not hero.pan_dish.is_empty()))):
+		entry.action_label = "卸下锅料理" if hero.pan_dish == id else "装到锅右键"
+		entry.action = _select_pan_dish.bind(id)
+		if id == Syrup.SYRUP_DISH and chapter != 2 and inv.dish_count(id) > 0:
+			entry.secondary_action_label = "食用 · 加速"
+			entry.secondary_action = use_food.bind(id)
+		return
 	if id in GUARDS:
 		entry.action_label = "卸下" if equipped else "装备"
 		if not equipped and RunState.guards.size() >= 2:
@@ -324,6 +390,16 @@ func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
 		entry.action_label = "食用"
 		if id != "cold" or hero.pan_heat.wash_left <= 0:
 			entry.action = use_food.bind(id)
+
+
+func _select_pan_dish(id: String) -> void:
+	hero.pan_dish = "" if hero.pan_dish == id else id
+	hero.staff_mode = false
+	close()
+	if hero.pan_dish.is_empty():
+		notice("锅右键 · " + ("调味弹" if chapter == 2 else "爆炒火圈"))
+	else:
+		notice("锅右键 · " + dish_name(id))
 
 
 func _item(key: String, title: String, icon: String, badge: String, description: String, action_label := "", action := Callable()) -> Dictionary:
@@ -379,7 +455,8 @@ func build_guide() -> void:
 		"获得法杖后　滚轮上切法杖，下切锅",
 	]
 	if chapter == 1:
-		shortcuts.append("M 雪原地图　Enter 乘坐／下摩天轮")
+		shortcuts.append("M 雪原地图　G 雪花指引　J 线索手记")
+		shortcuts.append("Enter 乘坐／下摩天轮")
 		if hero.has_meta("opening_combat"):
 			shortcuts.append("送汤教学　左键翻炒两次，靠近面包时右键泼汤")
 	elif chapter == 3:
@@ -394,8 +471,7 @@ func close() -> void:
 	backdrop.hide()
 	get_tree().paused=paused_before
 	Input.mouse_mode=was_mouse
-	if chapter != 2:
-		hero.input_latch=true
+	hero.input_latch = true
 
 func line(value: String) -> void:
 	body.add_child(Book.label(value,19))
@@ -417,6 +493,12 @@ func slider(title: String,group: String,key: String,low: float,high: float,step:
 	control.value_changed.connect(func(v): settings.set_value(group,key,v);apply_settings();settings.save("user://kitchen_settings.cfg"))
 
 func recipes() -> Array:
+	if chapter == 1 and RunState.chapter_mode and not RunState.snow_route_unlocked:
+		var ice_pair: Array = Recipes.RECIPE_DETAILS["ice_shot"].ingredients
+		var early := [["ice_shot", "ice_shot", ice_pair[0], ice_pair[1]]]
+		if RunState.has_item(Syrup.SNOW_CACHE_FLAG):
+			early.append(["caramel_oil", Syrup.SYRUP_DISH, "butter", "sugar"])
+		return early
 	var result := []
 	for id in Recipes.RECIPE_DETAILS:
 		var pair: Array = Recipes.RECIPE_DETAILS[id].ingredients
@@ -516,9 +598,11 @@ func _physics_process(delta: float) -> void:
 			inv.add_ingredient(FoodData.BURNT)
 			notice("糊掉的东西")
 		else:
-			inv.add_dish(job[1],quantity)
+			var lucky := RunState.consume_lucky_cooking_bonus()
+			var output := quantity + (1 if lucky else 0)
+			inv.add_dish(job[1],output)
 			RunState.record_cooked_recipe(job[0])
-			notice("%s ×%d" % [dish_name(job[1]),quantity])
+			notice(("幸运鳞片 · 额外一份！ " if lucky else "") + ("%s ×%d" % [dish_name(job[1]),output]))
 		RunState.save_progress()
 	finish()
 
@@ -554,6 +638,21 @@ func at_station() -> bool:
 	return chapter == 1 and bool(host.shelter_active)
 
 func _show_missing_attack_dish(id: String) -> void:
+	match id:
+		Syrup.SYRUP_DISH:
+			notice("糖浆已用完 · 用黄油和糖补做焦香糖油")
+			return
+		"syrup_blocked":
+			notice("前方被挡住了，换个方向泼糖浆")
+			return
+		"syrup_overlap":
+			notice("这里已有糖浆，换一处落点")
+			return
+	if chapter == 2:
+		match id:
+			"ice_shot": notice("冰沙弹已用完 · 到料理台补充")
+			"fire_ring": notice("爆炒火圈已用完 · 到料理台补充")
+		return
 	if id == "ice_shot":
 		notice("冰沙弹已用完 · 滚轮向下切锅，或按 Tab 备餐")
 	else:

@@ -1106,13 +1106,38 @@ func _build_cart_props(cart: Node3D) -> void:
 	# ---- 饭盒：带扣的铝盒，放在地图边上
 	var lunch := _add_prop("lunch_box", cart, Vector3(0.44, 1.40, 0.12),
 			"按 [F] 拿起饭盒", 2.4, "ch02.lunch_taken")
+	lunch.set("lunch_delivery", true)
 	_add_box_part(lunch, Vector3(0.24, 0.12, 0.16), Vector3.ZERO, _metal)
 	_add_box_part(lunch, Vector3(0.26, 0.022, 0.175), Vector3(0.0, 0.070, 0.0), _metal)
 	_add_box_part(lunch, Vector3(0.026, 0.05, 0.02), Vector3(0.0, 0.052, 0.088), _metal)
 
+	_build_cart_tools(cart)
+
 	# ---- 车上的小锅（台词里的「灶」就是它）
 	_add_prop("cart_pot", cart, Vector3(-0.35, 1.54, 0.0),
 			"按 [F] 看看锅里的汤", 2.2)
+
+
+func _build_cart_tools(cart: Node3D) -> void:
+	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
+	if not Ch02State.has("ch02.wrench_taken"):
+		var wrench := gear.point(cart, "TrackWrench", Vector3(-0.51, 1.44, 0.29),
+			func() -> String: return "按 [F] 拿检修扳手",
+			func() -> void: _take_cart_tool(cart, "TrackWrench", "ch02.wrench_taken", "拿到了检修扳手，可以松开运输站的阀杆。"))
+		wrench.rotation.y = 0.38
+		gear.wrench(wrench)
+	if not Ch02State.has("ch02.furnace_door_taken"):
+		var lid := gear.point(cart, "SpareFurnaceDoor", Vector3(0.65, 1.40, -0.22),
+			func() -> String: return "按 [F] 拿旧炉门盖",
+			func() -> void: _take_cart_tool(cart, "SpareFurnaceDoor", "ch02.furnace_door_taken", "拿到了旧炉门盖，可以装回备用小灶。"))
+		gear.furnace_door(lid)
+
+
+func _take_cart_tool(cart: Node3D, node_name: String, flag: String, notice_text: String) -> void:
+	Ch02State.set_flag(flag, true)
+	cart.get_node(node_name).queue_free()
+	AUDIO.play_3d(self, "clank", cart.global_position, -14.0, 9.0)
+	_announce(notice_text)
 
 
 ## 通用「看一眼」的物件：Ch02Prop 只当容器，网格塞成子节点。
@@ -1812,11 +1837,6 @@ func _show_ending_caption(layer: CanvasLayer, energy: String) -> void:
 
 
 func _finish_chapter() -> void:
-	Ch02State.set_flag("ch02.got_page", true)
-	# 残页是「对话 give_item」，不是地图拾取物——第三章直接读这个变量
-	Ch02State.set_flag("player_has_golden_fragment", true)
-	_record_chapter_complete()
-	# 走之前还有一个明确的选择：留不留下把这里安顿好
 	_ask_after_boss()
 
 
@@ -1998,7 +2018,7 @@ func _poll_stuck_scene() -> void:
 		return
 	if _taotao == null or player == null or terrace_d == null:
 		return
-	if not bool(Ch02State.get_flag("ch02.area_transport", false)):
+	if not Ch02State.has("ch02.crash") and not Ch02State.has("ch02.area_transport"):
 		return
 	if bool(Ch02State.get_flag("ch02.boss_down", false)):
 		return
@@ -2218,14 +2238,7 @@ func _finish_after_card() -> void:
 	var card := get_node_or_null("EndingCard")
 	if card != null:
 		card.queue_free()
-	_announce("升降台已经解锁。陶陶说后面那道岩壁，最近老响。")
-
-
-## 把「第二章通关」写回第一章那套存档，首页的章节页据此显示进度。
-func _record_chapter_complete() -> void:
-	if not "second" in RunState.completed_chapters:
-		RunState.completed_chapters.append("second")
-	RunState.save_progress()
+	_announce("升降台已经解锁。去找停在那里的返程空车。")
 
 
 ## 生活区这台只做「第一次教学」：让玩家在出发前知道料理台长什么样。

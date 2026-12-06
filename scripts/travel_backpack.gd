@@ -1,272 +1,429 @@
-extends CenterContainer
-
+extends Control
+## Unified travel satchel: leather folio, category bookmarks, inventory and object inspection.
 const Book = preload("res://scripts/book_ui.gd")
-const Illustration = preload("res://scripts/recipe_illustration.gd")
-const ACCENTS := [Color("d1ad72"), Color("91c4bc"), Color("cbb0de")]
-const TITLES := ["食物", "装备", "料理"]
-const EMPTY_TEXT := ["还没有食材", "还没有装备", "还没有料理"]
-const COLUMNS := 3
-const VISIBLE_SLOTS := 9
-const SLOT_SIZE := Vector2(96, 84)
+const ICON_DIR := "res://assets/ui/inventory_icons/"
+const DESIGN := Vector2(1160,650)
+const TITLES := ["全部物品","食材","装备","料理","任务物品"]
+const CAPTIONS := ["行囊一览","野外采集","随身穿戴","魔法烹饪","旅途线索"]
+const TAB_ICONS := ["old_recipe_book","fruit","staff","ice_shot","snow_hall_half_tag"]
+const ACCENTS := [Color("c6aa77"),Color("b7ce88"),Color("93c6c6"),Color("d2afe1"),Color("ecc88c")]
+const SLOT_SIZE := Vector2(125,128)
+const COLUMNS := 4
+const INK := Color("e9dfc7")
+const MUTED := Color("a9a18a")
+const GOLD := Color("c9a971")
+const SURFACE := Color("202a25")
 
-var _grids: Array[GridContainer] = []
-var _counts: Array[Label] = []
-var _empty_labels: Array[Label] = []
+var _frame: Control
+var _grid: GridContainer
+var _scroll: ScrollContainer
+var _count_label: Label
+var _category_title: Label
+var _category_caption: Label
+var _empty_label: Label
 var _coins: Label
+var _detail_art: TextureRect
 var _detail_title: Label
 var _detail_text: Label
+var _detail_reader: ScrollContainer
+var _detail_meta: Label
+var _detail_caption: Label
 var _action: Button
+var _secondary_action: Button
 var _prep: Button
 var _station: Button
-var _quest: Button
-var _group := ButtonGroup.new()
-var _entries := {}
-var _slots := {}
+var _tab_buttons: Array[Button] = []
+var _tab_counts: Array[Label] = []
+var _tab_titles: Array[Label] = []
+var _icon_cache: Dictionary = {}
+var _groups: Array = [[],[],[],[]]
+var _entries: Dictionary = {}
+var _slots: Dictionary = {}
 var _selected := ""
+var _category := 0
+var _group := ButtonGroup.new()
+var _detail_tween: Tween
 
+class Folio extends Control:
+	var accent := Color("c9a971")
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO,size)
+		# Genuine layered leather cover, inset stitching and aged brass corners.
+		var cover := StyleBoxFlat.new()
+		cover.bg_color = Color("111c1a")
+		cover.set_corner_radius_all(14)
+		cover.border_color = Color("796345")
+		cover.set_border_width_all(2)
+		cover.shadow_color = Color(0,0,0,.55)
+		cover.shadow_size = 18
+		draw_style_box(cover,r)
+		draw_rect(r.grow(-11),Color("8c7650"),false,1)
+		draw_rect(r.grow(-16),Color("3a4435"),false,1)
+		for i in range(18,int(size.x)-18,13):
+			draw_line(Vector2(i,17),Vector2(i+5,17),Color("62563d"),1)
+			draw_line(Vector2(i,size.y-17),Vector2(i+5,size.y-17),Color("62563d"),1)
+		for i in range(18,int(size.y)-18,13):
+			draw_line(Vector2(17,i),Vector2(17,i+5),Color("62563d"),1)
+			draw_line(Vector2(size.x-17,i),Vector2(size.x-17,i+5),Color("62563d"),1)
+		for corner in [Vector2(22,22),Vector2(size.x-22,22),Vector2(22,size.y-22),Vector2(size.x-22,size.y-22)]:
+			var sx := 1.0 if corner.x < size.x/2 else -1.0
+			var sy := 1.0 if corner.y < size.y/2 else -1.0
+			var a: Vector2 = corner + Vector2(44*sx,0)
+			var b: Vector2 = corner + Vector2(0,44*sy)
+			draw_polyline(PackedVector2Array([a,corner+Vector2(8*sx,0),corner+Vector2(0,8*sy),b]),Color("b39459"),2,true)
+			draw_circle(corner+Vector2(9*sx,9*sy),3,Color("d6b779"))
 
-func setup(on_close: Callable, on_prep: Callable, on_station: Callable, on_quest: Callable) -> void:
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(1080, 604)
-	frame.add_theme_stylebox_override("panel", Book.style(Color("171d1b"), Book.GOLD, 0))
-	add_child(frame)
+class InspectArt extends Control:
+	var accent := Color("c9a971")
+	func _draw() -> void:
+		var c := size*0.5
+		var r := minf(size.x,size.y)*0.42
+		for i in 12:
+			var alpha := 0.018+0.008*(1.0-float(i)/12)
+			draw_circle(c,r*(1.0-float(i)*0.047),Color(accent,alpha))
+		for rad in [r,r-9,r-24]:
+			draw_arc(c,rad,0,TAU,100,Color(accent,0.30 if rad==r else 0.12),1.0,true)
+		for i in 24:
+			var v := Vector2.from_angle(i*TAU/24)
+			draw_line(c+v*(r-7),c+v*r,Color(accent,0.44),1,true)
+		for i in 4:
+			var v := Vector2.from_angle(i*PI/2)
+			var p := c+v*r
+			draw_colored_polygon(PackedVector2Array([p+Vector2(0,-5),p+Vector2(3,0),p+Vector2(0,5),p+Vector2(-3,0)]),Color(accent,.75))
 
-	var leather := Control.new()
-	leather.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.add_child(leather)
-	Book.install(leather)
-	var margins := MarginContainer.new()
-	margins.add_theme_constant_override("margin_left", 41)
-	margins.add_theme_constant_override("margin_right", 41)
-	margins.add_theme_constant_override("margin_top", 37)
-	margins.add_theme_constant_override("margin_bottom", 34)
-	leather.add_child(margins)
-	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+func setup(on_close: Callable, on_prep: Callable, on_station: Callable, _on_quest: Callable) -> void:
+	_frame = Control.new()
+	_frame.size = DESIGN
+	add_child(_frame)
+	resized.connect(_fit_frame)
+	_fit_frame.call_deferred()
+	var folio := Folio.new()
+	_place(_frame,folio,Rect2(Vector2.ZERO,DESIGN))
+	folio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_make_surface(_frame,Rect2(20,20,1120,610),false)
+	var top_glow := ColorRect.new()
+	top_glow.color = Color(0.10,0.17,0.14,0.70)
+	_place(_frame,top_glow,Rect2(20,20,1120,76))
+	top_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label(_frame,"旅人背包",33,Color("f2e2b8"),Rect2(43,29,360,43))
+	_label(_frame,"THE GOLDEN RECIPE   /   旅途收藏",11,GOLD,Rect2(45,70,430,18))
+	var coin := _image("coins")
+	_place(_frame,coin,Rect2(884,34,42,42))
+	_coins = _label(_frame,"0",22,Color("ebcc8b"),Rect2(930,38,96,36))
+	_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var close := _button("关闭 [Tab]",on_close)
+	_place(_frame,close,Rect2(1026,37,98,36))
+	_rule(_frame,Rect2(38,98,1084,1))
+	# Left bookmarks.
+	var nav := Panel.new()
+	nav.add_theme_stylebox_override("panel",_style(Color("18231f"),Color("39473c"),7))
+	_place(_frame,nav,Rect2(38,114,188,470))
+	_label(nav,"行囊索引",17,GOLD,Rect2(14,14,160,25))
+	for i in TITLES.size():
+		_build_tab(nav,i)
+	_label(nav,"每格代表一类物品",12,MUTED,Rect2(14,433,160,22))
+	# Center inventory. Only one active grid, so items are larger and empty space is restrained.
+	_category_title = _label(_frame,"全部物品",26,INK,Rect2(248,117,340,35))
+	_category_caption = _label(_frame,"行囊一览",13,MUTED,Rect2(250,154,360,21))
+	_count_label = _label(_frame,"",14,GOLD,Rect2(680,125,110,27))
+	_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_rule(_frame,Rect2(248,181,542,1))
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_scroll.follow_focus = true
+	_place(_frame,_scroll,Rect2(248,193,542,390))
+	_grid = GridContainer.new()
+	_grid.columns = COLUMNS
+	_grid.add_theme_constant_override("h_separation",8)
+	_grid.add_theme_constant_override("v_separation",8)
+	_scroll.add_child(_grid)
+	_empty_label = _label(_frame,"这里还没有物品。",19,MUTED,Rect2(250,325,530,55))
+	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_empty_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_empty_label.hide()
+	# Right: inspection pedestal, metadata, and actions.
+	var detail := Panel.new()
+	detail.add_theme_stylebox_override("panel",_style(Color("d3bd93"),Color("a78b54"),8))
+	_place(_frame,detail,Rect2(812,114,310,470))
+	_make_surface(detail,Rect2(5,5,300,460),true)
+	_label(detail,"物品鉴赏",15,Color("59412a"),Rect2(18,14,270,22))
+	var ring := InspectArt.new()
+	ring.accent = Color("9b753e")
+	_place(detail,ring,Rect2(19,40,272,200))
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_detail_art = TextureRect.new()
+	_detail_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_detail_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_detail_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(detail,_detail_art,Rect2(48,47,214,190))
+	_rule(detail,Rect2(18,244,274,1),Color("aa8955"))
+	_detail_title = _label(detail,"物品详情",24,Color("493525"),Rect2(18,254,274,62))
+	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_title.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_detail_meta = _label(detail,"旅途收藏",14,Color("87602d"),Rect2(18,313,274,24))
+	_detail_caption = _label(detail,"物品用途",13,Color("785b35"),Rect2(18,343,274,20))
+	_detail_text = Book.paragraph("请选择一件物品。",16,Color("4d3b29"))
+	_place(detail,_detail_text,Rect2(18,374,274,59))
+	_detail_text.clip_text = true
+	_action = _button("",_activate,true)
+	_place(detail,_action,Rect2(18,433,274,28))
+	_secondary_action = _button("",_activate.bind("secondary_action"))
+	_place(detail,_secondary_action,Rect2(160,433,132,28))
+	# The detail is scrollable when the description is long (readable at every resolution).
+	_detail_reader = ScrollContainer.new()
+	var reader := _detail_reader
+	reader.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	reader.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_place(detail,reader,Rect2(18,365,274,65))
+	_detail_text.reparent(reader,false)
+	_detail_text.clip_text = false
+	_detail_text.custom_minimum_size.x = 254
+	_detail_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Footer.
+	_rule(_frame,Rect2(38,597,1084,1))
+	_label(_frame,"点击查看物品   ·   滚轮翻阅行囊",13,MUTED,Rect2(42,605,560,24))
+	_prep = _button("备餐 [R]",on_prep,true)
+	_place(_frame,_prep,Rect2(866,603,112,30))
+	_station = _button("料理试做",on_station)
+	_place(_frame,_station,Rect2(990,603,132,30))
 
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 10)
-	margins.add_child(content)
+func _fit_frame() -> void:
+	if not is_instance_valid(_frame): return
+	var factor := clampf(minf((size.x-28)/DESIGN.x,(size.y-28)/DESIGN.y),0.25,1.2)
+	_frame.scale = Vector2.ONE*factor
+	_frame.position = (size-DESIGN*factor)*0.5
 
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 18)
-	content.add_child(header)
-	var title := Book.label("旅人背包", 36, Color("f1ddad"))
-	title.add_theme_font_override("font", preload("res://assets/ui/arcane_display_font.tres"))
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	_coins = Book.label("", 19, Book.GOLD)
-	header.add_child(_coins)
-	header.add_child(_button("关闭  [Tab]", on_close, 112))
-	content.add_child(Book.rule())
+func _place(parent: Control,node: Control,rect: Rect2) -> void:
+	parent.add_child(node)
+	node.position = rect.position
+	node.size = rect.size
 
-	var columns := HBoxContainer.new()
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	columns.add_theme_constant_override("separation", 12)
-	content.add_child(columns)
-	for index in TITLES.size():
-		_build_column(columns, index)
+func _label(parent: Control,value: String,px: int,color: Color,rect: Rect2) -> Label:
+	var label := Book.label(value,px,color)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(parent,label,rect)
+	return label
 
-	var detail := PanelContainer.new()
-	detail.custom_minimum_size.y = 88
-	detail.add_theme_stylebox_override("panel", Book.style(Color("262723"), Color("685436"), 9))
-	content.add_child(detail)
-	var details := HBoxContainer.new()
-	details.add_theme_constant_override("separation", 14)
-	detail.add_child(details)
-	var words := VBoxContainer.new()
-	words.add_theme_constant_override("separation", 4)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	details.add_child(words)
-	_detail_title = Book.label("", 21)
-	words.add_child(_detail_title)
-	_detail_text = Book.paragraph("", 16, Color("d5c6a7"))
-	words.add_child(_detail_text)
-	_action = _button("", _activate, 128, true)
-	_action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	details.add_child(_action)
+func _rule(parent: Control,rect: Rect2,color := Color("59634c")) -> void:
+	var rule := ColorRect.new()
+	rule.color = color
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(parent,rule,rect)
 
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 10)
-	content.add_child(footer)
-	var hint := Book.label("点击格子查看物品", 16, Book.MUTED)
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(hint)
-	_quest = _button("任务物品", on_quest, 112)
-	footer.add_child(_quest)
-	_prep = _button("备餐  [R]", on_prep, 112)
-	footer.add_child(_prep)
-	_station = _button("灶台试做", on_station, 112)
-	footer.add_child(_station)
+func _make_surface(parent: Control,rect: Rect2,paper: bool) -> void:
+	var surface := ColorRect.new()
+	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(parent,surface,rect)
+	var shader := Shader.new()
+	shader.code = """shader_type canvas_item;
+uniform bool paper = false;
+float grain(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+void fragment(){
+ float n = grain(FRAGCOORD.xy)-0.5;
+ float edge = min(min(UV.x,1.0-UV.x),min(UV.y,1.0-UV.y));
+ float vignette = smoothstep(0.0,0.18,edge);
+ float glow = max(0.0,1.0-length((UV-vec2(0.44,0.25))*vec2(1.2,1.0)));
+ vec3 col;
+ if(paper){col=mix(vec3(0.72,0.57,0.39),vec3(0.89,0.81,0.64),vignette);col+=n*0.045;}
+ else{col=mix(vec3(0.055,0.095,0.081),vec3(0.125,0.180,0.145),glow);col+=n*0.023;}
+ COLOR=vec4(col,1.0);
+}"""
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.set_shader_parameter("paper",paper)
+	surface.material = mat
 
+func _texture(kind: String) -> Texture2D:
+	if _icon_cache.has(kind): return _icon_cache[kind]
+	var path := ICON_DIR + kind + ".png"
+	if not ResourceLoader.exists(path) and not FileAccess.file_exists(path): path = ICON_DIR+"ingredient.png"
+	var tex: Texture2D
+	if ResourceLoader.exists(path): tex = load(path) as Texture2D
+	elif FileAccess.file_exists(path):
+		var img := Image.load_from_file(path)
+		if img != null: tex = ImageTexture.create_from_image(img)
+	_icon_cache[kind] = tex
+	return tex
 
-func _build_column(columns: HBoxContainer, index: int) -> void:
+func _image(kind: String) -> TextureRect:
+	var art := TextureRect.new()
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.texture = _texture(kind)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return art
+
+func _build_tab(parent: Control,index: int) -> void:
+	var button := Button.new()
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_place(parent,button,Rect2(8,52+index*70,172,60))
+	_tab_buttons.append(button)
+	button.pressed.connect(_switch_category.bind(index,true))
+	_place(button,_image(TAB_ICONS[index]),Rect2(5,10,42,40))
+	var title := _label(button,TITLES[index],17,INK,Rect2(49,7,115,25))
+	_tab_titles.append(title)
+	_label(button,CAPTIONS[index],11,MUTED,Rect2(50,33,110,19))
+	var count := _label(button,"0",14,GOLD,Rect2(136,33,29,20))
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_tab_counts.append(count)
+	_style_tab(index,false)
+
+func _style_tab(index: int,active: bool) -> void:
+	var b := _tab_buttons[index]
 	var accent: Color = ACCENTS[index]
-	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", Book.style(Color("121917"), Color(accent, 0.5), 6))
-	columns.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 5)
-	panel.add_child(column)
+	var s := _style(Color("344235") if active else Color("1b2722"),Color(accent,.88 if active else .13),5)
+	s.border_width_left = 3 if active else 1
+	b.add_theme_stylebox_override("normal",s)
+	b.add_theme_stylebox_override("hover",_style(Color("3a4a39"),Color(accent,.75),5))
+	b.add_theme_stylebox_override("pressed",_style(Color("43513e"),accent,5))
+	b.add_theme_stylebox_override("focus",_style(Color("344235"),accent,5))
+	_tab_titles[index].add_theme_color_override("font_color",accent if active else INK)
 
-	var heading := HBoxContainer.new()
-	column.add_child(heading)
-	var title := Book.label("  " + TITLES[index], 24, accent)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_child(title)
-	var count := Book.label("", 15, Book.MUTED)
-	heading.add_child(count)
-	_counts.append(count)
-	column.add_child(Book.rule())
-
-	var slots_area := Control.new()
-	slots_area.custom_minimum_size.y = SLOT_SIZE.y * 3.0 + 12.0
-	slots_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(slots_area)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	slots_area.add_child(scroll)
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var grid := GridContainer.new()
-	grid.columns = COLUMNS
-	grid.add_theme_constant_override("h_separation", 5)
-	grid.add_theme_constant_override("v_separation", 5)
-	scroll.add_child(grid)
-	_grids.append(grid)
-	var empty := Book.label(EMPTY_TEXT[index], 18, Book.MUTED)
-	empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slots_area.add_child(empty)
-	empty.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_empty_labels.append(empty)
-
-
-func update_items(groups: Array, coins: int, can_prep: bool, can_try: bool, has_quests: bool, focus_category: int = -1) -> void:
-	_coins.text = "金币  %d" % coins
+func update_items(groups: Array,coins: int,can_prep: bool,can_try: bool,_has_quests: bool,focus_category: int = -1) -> void:
+	_coins.text = str(coins)
 	_prep.visible = can_prep
 	_station.visible = can_try
-	_quest.visible = has_quests
+	_groups = []
 	_entries.clear()
-	_slots.clear()
-	for index in TITLES.size():
-		var entries: Array = groups[index]
-		var grid := _grids[index]
-		for child in grid.get_children():
-			grid.remove_child(child)
-			child.queue_free()
-		_counts[index].text = "%d 种  " % entries.size()
-		_empty_labels[index].visible = entries.is_empty()
-		var total := maxi(VISIBLE_SLOTS, ceili(float(entries.size()) / COLUMNS) * COLUMNS)
-		for slot_index in total:
-			if slot_index >= entries.size():
-				grid.add_child(_empty_slot(index))
-				continue
-			var entry: Dictionary = entries[slot_index]
-			var key: String = entry.key
-			_entries[key] = entry
-			var slot := _item_slot(entry, ACCENTS[index])
-			_slots[key] = slot
-			grid.add_child(slot)
-	if focus_category >= 0:
-		var entries: Array = groups[focus_category]
-		_selected = entries[0].key if not entries.is_empty() else ""
+	var total := 0
+	for i in 4:
+		var items: Array = groups[i] if i<groups.size() else []
+		_groups.append(items)
+		total += items.size()
+		_tab_counts[i+1].text = str(items.size())
+		for entry in items:
+			entry["category"] = TITLES[i+1]
+			entry["category_index"] = i+1
+			_entries[entry.key] = entry
+	_tab_counts[0].text = str(total)
+	if focus_category >= 0 and focus_category < 4:
+		_category = focus_category+1
+		_selected = ""
 	elif _entries.has("tutorial_soup") and _entries["tutorial_soup"].action.is_valid():
+		_category = 3
 		_selected = "tutorial_soup"
 	elif not _entries.has(_selected):
 		_selected = ""
-	_select(_selected)
+		_category = 0
+	_switch_category(_category,false)
 	if _selected == "tutorial_soup" and _action.visible and not _action.disabled:
 		_action.grab_focus()
 	elif focus_category >= 0 and _slots.has(_selected):
 		_slots[_selected].grab_focus()
 
+func _switch_category(index: int,reset: bool) -> void:
+	_category = index
+	if reset: _selected = ""
+	for i in _tab_buttons.size(): _style_tab(i,i==index)
+	_category_title.text = TITLES[index]
+	_category_title.add_theme_color_override("font_color",ACCENTS[index])
+	_category_caption.text = CAPTIONS[index]
+	var items: Array = []
+	if index==0:
+		for group in _groups: items.append_array(group)
+	else: items = _groups[index-1]
+	for child in _grid.get_children():
+		_grid.remove_child(child)
+		child.queue_free()
+	_slots.clear()
+	_count_label.text = "%d 种物品" % items.size()
+	_empty_label.visible = items.is_empty()
+	# One item in one tile, no stacks of empty slots.
+	for entry in items:
+		var slot := _item_slot(entry,ACCENTS[int(entry.category_index)])
+		_slots[entry.key] = slot
+		_grid.add_child(slot)
+	if not _slots.has(_selected): _selected = items[0].key if not items.is_empty() else ""
+	_scroll.scroll_vertical = 0
+	_select(_selected)
 
-func _empty_slot(index: int) -> Panel:
-	var slot := Panel.new()
-	slot.custom_minimum_size = SLOT_SIZE
-	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slot.add_theme_stylebox_override("panel", _slot_style(Color("141a18"), Color(ACCENTS[index], 0.19)))
-	return slot
-
-
-func _item_slot(entry: Dictionary, accent: Color) -> Button:
+func _item_slot(entry: Dictionary,accent: Color) -> Button:
 	var slot := Button.new()
 	slot.name = entry.key
 	slot.custom_minimum_size = SLOT_SIZE
+	slot.clip_contents = true
+	slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	slot.toggle_mode = true
 	slot.button_group = _group
 	slot.tooltip_text = entry.title
-	slot.add_theme_stylebox_override("normal", _slot_style(Color("222a25"), Color(accent, 0.52)))
-	slot.add_theme_stylebox_override("hover", _slot_style(Color("343c30"), accent))
-	slot.add_theme_stylebox_override("pressed", _slot_style(Color("3d3a2e"), accent, 2))
-	slot.add_theme_stylebox_override("hover_pressed", _slot_style(Color("494235"), accent, 2))
-	slot.add_theme_stylebox_override("focus", _slot_style(Color.TRANSPARENT, Book.CREAM))
+	slot.add_theme_stylebox_override("normal",_style(Color("1d2b26"),Color(accent,.25),7))
+	slot.add_theme_stylebox_override("hover",_style(Color("304035"),Color(accent,.86),7))
+	var selected := _style(Color("354332"),accent,7)
+	selected.set_border_width_all(2)
+	slot.add_theme_stylebox_override("pressed",selected)
+	slot.add_theme_stylebox_override("hover_pressed",selected)
+	slot.add_theme_stylebox_override("focus",_style(Color(0,0,0,0),accent,7))
 	slot.pressed.connect(_select.bind(entry.key))
-
-	var art := Illustration.new()
-	art.set_kind(entry.icon)
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slot.add_child(art)
-	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	art.offset_left = 8
-	art.offset_right = -8
-	art.offset_top = 3
-	art.offset_bottom = -18
-
-	var title := Book.label(entry.title, 15)
+	var art := _image(entry.icon)
+	_place(slot,art,Rect2(10,9,105,91))
+	var title := _label(slot,entry.get("short_title",entry.title),15,INK,Rect2(4,102,117,21))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slot.add_child(title)
-	title.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	title.offset_left = 4
-	title.offset_right = -4
-	title.offset_top = -23
-	title.offset_bottom = -3
-	var badge: String = entry.get("badge", "")
+	title.size = Vector2(117,21)
+	title.set_deferred("size",Vector2(117,21))
+	var stripe := ColorRect.new()
+	stripe.color = Color(accent,.76)
+	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_place(slot,stripe,Rect2(6,9,2,20))
+	var badge: String = entry.get("badge","")
 	if not badge.is_empty():
-		var badge_label := Book.label(badge, 13, accent.lightened(0.32))
-		badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		badge_label.add_theme_stylebox_override("normal", _slot_style(Color("161918"), Color(accent, 0.35)))
-		badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(badge_label)
-		badge_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		badge_label.offset_left = -badge_label.get_combined_minimum_size().x - 5
-		badge_label.offset_right = -4
-		badge_label.offset_top = 4
+		var count := Book.label(badge,12,accent.lightened(.20))
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var count_style := _style(Color("101c19"),Color(accent,.25),3)
+		count_style.set_content_margin_all(3)
+		count.add_theme_stylebox_override("normal",count_style)
+		var w := minf(107,count.get_combined_minimum_size().x+4)
+		_place(slot,count,Rect2(120-w,5,w,24))
 	return slot
-
 
 func _select(key: String) -> void:
 	_selected = key
-	var entry: Dictionary = _entries.get(key, {})
-	if _slots.has(key):
-		_slots[key].set_pressed_no_signal(true)
-	_detail_title.text = entry.get("title", "物品详情")
-	_detail_text.text = entry.get("description", "食物栏收纳食材，装备栏展示武器与穿戴，料理栏收纳已做好的料理。")
-	_action.text = entry.get("action_label", "")
+	var entry: Dictionary = _entries.get(key,{})
+	if _slots.has(key): _slots[key].set_pressed_no_signal(true)
+	_detail_title.text = entry.get("title","未选择物品")
+	_detail_art.texture = _texture(entry.icon) if not entry.is_empty() else null
+	_detail_meta.text = "%s   /   %s" % [entry.get("category",""),entry.get("badge","")] if not entry.is_empty() else "旅途收藏"
+	_detail_text.text = entry.get("description","在旅途中取得的物品会收纳在行囊中。")
+	_action.text = entry.get("action_label","")
 	_action.visible = not _action.text.is_empty()
-	_action.disabled = not entry.get("action", Callable()).is_valid()
+	_action.disabled = not entry.get("action",Callable()).is_valid()
+	_secondary_action.text = entry.get("secondary_action_label", "")
+	_secondary_action.visible = _action.visible and not _secondary_action.text.is_empty()
+	_secondary_action.disabled = not entry.get("secondary_action", Callable()).is_valid()
+	_action.size.x = 136.0 if _secondary_action.visible else 274.0
+	_detail_reader.size.y = 65.0 if _action.visible else 92.0
+	_detail_reader.scroll_vertical = 0
+	if is_instance_valid(_detail_tween): _detail_tween.kill()
+	_detail_art.modulate.a = 0.55
+	_detail_tween = create_tween()
+	_detail_tween.tween_property(_detail_art,"modulate:a",1.0,0.16)
 
+func _activate(key := "action") -> void:
+	var action: Callable = _entries.get(_selected,{}).get(key,Callable())
+	if action.is_valid(): action.call()
 
-func _activate() -> void:
-	var action: Callable = _entries.get(_selected, {}).get("action", Callable())
-	if action.is_valid():
-		action.call()
+func _button(caption: String,callback: Callable,primary := false) -> Button:
+	var b := Button.new()
+	b.text = caption
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_size_override("font_size",15)
+	b.add_theme_color_override("font_color",Color("f1dfb7"))
+	b.add_theme_stylebox_override("normal",_style(Color("3d533e") if primary else Color("26352c"),Color("aa8e59"),5))
+	b.add_theme_stylebox_override("hover",_style(Color("576449"),Color("f3d49a"),5))
+	b.add_theme_stylebox_override("pressed",_style(Color("394b3a"),Color("e0bc79"),5))
+	b.add_theme_stylebox_override("disabled",_style(Color("222b25"),Color("635c49"),5))
+	b.add_theme_stylebox_override("focus",_style(Color("46583e"),Color("e5cd9d"),5))
+	b.pressed.connect(callback)
+	return b
 
-
-func _button(caption: String, callback: Callable, width: int, primary: bool = false) -> Button:
-	var node := Book.button(caption, primary)
-	node.custom_minimum_size = Vector2(width, 34)
-	node.add_theme_font_size_override("font_size", 16)
-	node.pressed.connect(callback)
-	return node
-
-
-func _slot_style(background: Color, border: Color, width: int = 1) -> StyleBoxFlat:
-	var box := Book.style(background, border, 2)
-	box.set_border_width_all(width)
-	box.shadow_size = 0
-	return box
+func _style(bg: Color,border: Color,radius: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(radius)
+	s.set_content_margin_all(0)
+	return s

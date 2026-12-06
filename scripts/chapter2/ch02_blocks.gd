@@ -20,8 +20,7 @@ const LAVA_SCRIPT := preload("res://scripts/chapter2/ch02_lava_zone.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 const STONE_MAT := "res://assets/chapter2/materials/mat_stone.tres"
-## 临时预览：Boss 门直接抬起，便于查看圆厅；确认后改回 false。
-const REVIEW_OPEN_BOSS_GATE := true
+const RETURN_LINE := preload("res://scripts/chapter2/ch02_return_line.gd")
 const METAL_MAT := "res://assets/chapter2/materials/mat_metal.tres"
 const CHARCOAL_MAT := "res://assets/chapter2/materials/mat_charred_tree.tres"
 const EMBER_MAT := "res://assets/chapter2/materials/mat_ember.tres"
@@ -69,6 +68,9 @@ var _elevator
 var _rift
 var _minecart: Node3D
 var _cleared := false
+var _guard_alive := true
+var _steam_phase := 0.0
+var _steam_damage_timer := 0.0
 
 
 func setup(world_origin: Vector3, host_player: Node3D) -> void:
@@ -252,10 +254,11 @@ func _build_transport() -> void:
 		_vents.append(_steam_vent(hall + Vector3(vent_x[i], 0.0, zt)))
 		var valve := VALVE_SCRIPT.new()
 		valve.name = "Valve_%d" % i
-		valve.label = "喷气阀 %d" % (i + 1)
+		valve.label = "%d 号喷气阀" % (i + 1)
 		valve.position = hall + Vector3(vent_x[i] + (1.9 if vent_x[i] > 0.0 else -1.9), 0.0, zt + 1.2)
 		_container.add_child(valve)
 		valve.turned.connect(_on_valve_turned.bind(i))
+		valve.block_reason = _transport_valve_block.bind(i)
 		_valves.append(valve)
 
 	# 蒸汽机械：锅炉 + 管线 + 抽气泵，让运输站读成一台活着的机器
@@ -269,13 +272,14 @@ func _build_transport() -> void:
 		[Vector3(6, 0, 12), ENEMY_SCRIPT.FoodKind.PUDDING],
 		[Vector3(15, 0, 3), ENEMY_SCRIPT.FoodKind.FLATBREAD],
 	]
-	for sentry in sentries:
+	for i in sentries.size():
+		var sentry: Array = sentries[i]
 		var enemy := ENEMY_SCRIPT.new()
 		enemy.name = "LineHolder"
 		enemy.food_kind = sentry[1]
 		enemy.position = hall + (sentry[0] as Vector3)
 		_container.add_child(enemy)
-		enemy.died.connect(_on_enemy_died)
+		enemy.died.connect(_on_enemy_died.bind(i))
 		_enemies.append(enemy)
 		_alive += 1
 		# 只在运输站里活动：出了这块矩形就回原位，不会追进生活区
@@ -299,6 +303,7 @@ func _build_transport() -> void:
 			_light(foot + Vector3(0, 3.2, 0), Color(1.0, 0.56, 0.16), 2.1, 13.0)
 	_light(hall + Vector3(0, 6.0, 0), Color(1.0, 0.5, 0.22), 1.6, 26.0)
 	_add_checkpoint("Checkpoint_Transport", Vector3(origin.x + 12.0, 1.0, origin.z), "运输站")
+	_restore_station()
 
 
 ## 蒸汽机械：西墙一台锅炉（罐体 + 支座 + 压力表 + 顶管），
@@ -502,8 +507,9 @@ func _build_core_gate() -> void:
 	# 通往 Boss 的门：北墙（-Z 侧，z-78）正中，正对千席宴炉
 	_boss_gate = _box(Vector3(6.0, 2.4, 0.6), room + Vector3(0, 1.2, -11.0), _panel)
 	_boss_gate.name = "BossGate"
-	if REVIEW_OPEN_BOSS_GATE:
+	if Ch02State.has("ch02.console") or Ch02State.has("ch02.boss_down"):
 		_boss_gate.position.y += 4.6
+		_console.closed = true
 	_light(room + Vector3(0, 4.0, 0), Color(0.9, 0.6, 0.3), 1.6, 16.0)
 	_add_checkpoint("Checkpoint_Core", Vector3(origin.x + 54.0, 1.0, origin.z), "主炉控制区")
 
@@ -664,6 +670,14 @@ func _build_boss_arena() -> void:
 
 	_build_elevator(center)
 	_build_rift(center)
+	var return_line := RETURN_LINE.new()
+	return_line.name = "OldReturnLine"
+	return_line.rotation.y = _rift.rotation.y
+	return_line.position = _rift.position + Basis(Vector3.UP, _rift.rotation.y) * Vector3(0, 0.06, 3.35)
+	_container.add_child(return_line)
+	return_line.setup(_announce)
+	if Ch02State.has("ch02.boss_down"):
+		_boss.call("restore_defeated")
 	_add_checkpoint("Checkpoint_Boss", Vector3(origin.x + 83.0, 1.0, origin.z), "千席宴炉")
 
 
@@ -701,6 +715,7 @@ func _arena_vent_points(center: Vector3) -> Array:
 
 func _process(delta: float) -> void:
 	_tick_valve_hint(delta)
+	_tick_station_steam(delta)
 	if _boss_lava == null or not is_instance_valid(_boss_lava):
 		return
 	var phase_two: bool = _boss != null and is_instance_valid(_boss) \
@@ -757,6 +772,7 @@ func _on_boss_defeated() -> void:
 
 # ------------------------------------------------------------------ 流程
 func _on_valve_turned(index: int) -> void:
+	Ch02State.set_flag("ch02.valve_%d_closed" % index, true)
 	OBJECTIVE.note_valve_closed()
 	# 一个阀门只管自己那个喷口：关一个少一个，
 	# 而不是「三个都关完才一起停」——那样玩家会以为阀没起作用。
@@ -788,12 +804,65 @@ func _announce_progress() -> void:
 
 
 func _stop_vent(vent: Node3D) -> void:
+	_set_steam(vent, false)
+
+
+func _set_steam(vent: Node3D, emitting: bool) -> void:
 	for child in vent.get_children():
-		if child is CPUParticles3D:
-			(child as CPUParticles3D).emitting = false
+		if child is CPUParticles3D and child.emitting != emitting:
+			child.emitting = emitting
 
 
-func _on_enemy_died() -> void:
+func _transport_valve_block(who: Node, index: int) -> String:
+	if not Ch02State.has("ch02.wrench_taken"):
+		return "阀杆卡住了，先去陶陶餐车取检修扳手"
+	if index == 0 and _guard_alive:
+		return "先清掉守在 1 号阀边的敌人"
+	if index == 1 and who is Node3D and who.global_position.x < _valves[index].global_position.x:
+		return "从管线外侧绕过去，才能够到 2 号阀"
+	if index == 2 and _steam_phase < 2.1:
+		return "等蒸汽停歇，再拧 3 号阀"
+	return ""
+
+
+func _tick_station_steam(delta: float) -> void:
+	if _vents.size() < 3 or _valves[2].closed:
+		return
+	_steam_phase = fposmod(_steam_phase + delta, 4.8)
+	var vent: Node3D = _vents[2]
+	var blasting := _steam_phase < 2.1
+	_set_steam(vent, blasting)
+	_steam_damage_timer = maxf(0.0, _steam_damage_timer - delta)
+	if blasting and _steam_damage_timer == 0.0 and is_instance_valid(player) \
+			and player.global_position.distance_squared_to(vent.global_position + Vector3.UP * 0.7) < 5.0:
+		player.call("take_damage", 8.0)
+		_steam_damage_timer = 0.8
+
+
+func _restore_station() -> void:
+	var complete := Ch02State.has("ch02.area_transport")
+	for i in _valves.size():
+		var valve = _valves[i]
+		if complete or Ch02State.has("ch02.valve_%d_closed" % i):
+			valve.restore_closed()
+			_stop_vent(_vents[i])
+			_valves_closed += 1
+	for i in _enemies.size():
+		if complete or Ch02State.has("ch02.line_enemy_%d_down" % i):
+			_enemies[i].queue_free()
+			_alive -= 1
+			if i == 0:
+				_guard_alive = false
+	Ch02State.set_flag(OBJECTIVE.VALVES, _valves_closed)
+	Ch02State.set_flag(OBJECTIVE.KILLS, _enemies.size() - _alive)
+	if _valves_closed == _valves.size() and _alive == 0:
+		_try_open_shortcut()
+
+
+func _on_enemy_died(index: int) -> void:
+	if index == 0:
+		_guard_alive = false
+	Ch02State.set_flag("ch02.line_enemy_%d_down" % index, true)
 	OBJECTIVE.note_kill()
 	# 不能用「列表里还有没有活着的节点」判断：died 是在 queue_free 之前发的，
 	# 那一帧所有敌人看起来都还活着。用计数才可靠。

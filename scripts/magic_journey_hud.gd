@@ -3,6 +3,7 @@ extends CanvasLayer
 const Meter := preload("res://scripts/magic_meter.gd")
 const Choices := preload("res://scripts/hud.gd")
 const Recipes := preload("res://scripts/recipe_system.gd")
+const UiSfx := preload("res://scripts/ui_sfx.gd")
 
 var meter: Control
 var chooser: CanvasLayer
@@ -12,7 +13,8 @@ var _show_meter: Callable
 var _previous_mouse := Input.MOUSE_MODE_CAPTURED
 
 
-func setup(host: Node, at: Vector2, accent: Color, can_present: Callable, show_meter: Callable) -> void:
+func setup(host: Node, at: Vector2, accent: Color, can_present: Callable, show_meter: Callable,
+		chapter: int) -> void:
 	name = "MagicJourneyHud"
 	layer = 9
 	_can_present = can_present
@@ -28,6 +30,7 @@ func setup(host: Node, at: Vector2, accent: Color, can_present: Callable, show_m
 	chooser.upgrade_only = true
 	chooser.layer = 45
 	add_child(chooser)
+	chooser.upgrade_overlay.chapter = chapter
 	chooser.upgrade_chosen.connect(_choose)
 	RunState.magic_progress.changed.connect(_refresh)
 	_refresh()
@@ -41,12 +44,17 @@ func _process(_delta: float) -> void:
 	_previous_mouse = Input.mouse_mode
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	UiSfx.play_level_up(chooser)
 	chooser.show_upgrade(_recipes.get_upgrade_options(3), false, progress.level - progress.pending + 1)
 
 
 func _refresh() -> void:
 	var progress = RunState.magic_progress
 	meter.update_magic(progress.experience, progress.needed, progress.level)
+
+
+func is_choice_open() -> bool:
+	return chooser.is_upgrade_open()
 
 
 func _choose(id: String) -> void:

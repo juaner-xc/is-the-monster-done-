@@ -208,7 +208,6 @@ func dispatch() -> void:
 	motion.tween_property(hall.archive_cart, "position", Vector3(-5.2, 0, -13.0), 1.2)
 	hall._set_phase(hall.Phase.AFTERMATH)
 	hall.close_panel()
-	hall.show_notice("返程轨已恢复。旧车将手稿匣送到保温灯旁。初代在革命成功以后，一直在寻找末席。")
 
 func heat_panel() -> void:
 	temperature = 20.0
@@ -322,4 +321,3 @@ func choose_mechanism(answer: int) -> void:
 	hall.points.final_boss.set_meta("title", "带着完整的调查结果去见末席")
 	hall._set_phase(hall.Phase.REVEAL)
 	hall.close_panel()
-	hall.show_notice("真相拼合完成：初代本想留住一份温暖，执念却让末席无法离席。")

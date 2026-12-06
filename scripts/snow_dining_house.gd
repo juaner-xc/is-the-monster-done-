@@ -1,5 +1,6 @@
 extends Node3D
 ## A walk-in lodge with an intact ground floor and cutaway upper-floor views.
+const Book := preload("res://scripts/book_ui.gd")
 const GROUND_CAMERA_MIN := Vector3(-5.65, 0.22, -4.6)
 const GROUND_CAMERA_MAX := Vector3(5.65, 3.86, 4.57)
 var player: CharacterBody3D
@@ -13,8 +14,6 @@ var elapsed := 0.0
 var saved_mouse := Input.MOUSE_MODE_CAPTURED
 var saved_camera_lock := false
 var overlay: CanvasLayer
-var hint: Label
-var dialogue_hint: Label
 var dialogue_panel: PanelContainer
 var dialogue_text: Label
 var continue_button: Button
@@ -57,7 +56,6 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	if get_tree().paused:
-		hint.hide()
 		return
 	elapsed += delta
 	var rack_already_taken: bool = opening_active() and opening.stage in [opening.WEAPON_GUIDE, opening.WEAPON_GUIDE_TALK, opening.SUPPLY_CHEST]
@@ -83,11 +81,7 @@ func _physics_process(delta: float) -> void:
 	if opening_active():
 		$Kendeqi/Nameplate.hide()
 		opening.tick()
-		hint.text = "" if _busy() or get_tree().paused or game.map_open or game.kitchen.page != "" else opening.objective_hint()
-		hint.visible = not hint.text.is_empty()
 		return
-	hint.text = "" if _busy() or get_tree().paused or game.map_open or game.kitchen.page != "" else (opening.objective_hint() if is_instance_valid(opening) else "")
-	hint.visible = not hint.text.is_empty()
 	$Kendeqi/Nameplate.visible = inside
 
 func constrain_ground_camera(point: Vector3, focus: Vector3) -> Vector3:
@@ -175,7 +169,6 @@ func _show_dialogue() -> void:
 		game.game_camera.cinematic_locked = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	hint.hide()
 	_update_line()
 
 func advance_dialogue() -> void:
@@ -193,11 +186,9 @@ func _is_wake_dialogue() -> bool:
 
 func _update_line() -> void:
 	dialogue_text.text = lines[dialogue_index]
-	dialogue_hint.text = "继续"
-	dialogue_hint.show()
 	if dialogue_index == opening.choice_line:
-		dialogue_hint.text = "选择后确认"
 		choice_row = HBoxContainer.new()
+		choice_row.add_theme_constant_override("separation", 8)
 		dialogue_panel.get_child(0).add_child(choice_row)
 		dialogue_panel.show()
 		dialogue_name.text="肯德齐"
@@ -207,6 +198,10 @@ func _update_line() -> void:
 			option.text=answer
 			choice_row.add_child(option)
 			option.pressed.connect(_answer.bind(answer))
+		var confirm_hint := Book.label("F · 确认", 14, Color("e5ce9e"))
+		confirm_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		confirm_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		choice_row.add_child(confirm_hint)
 		choice_row.get_child(0).grab_focus()
 		return
 	if dialogue_index == opening.lull_line:
@@ -221,15 +216,13 @@ func _update_line() -> void:
 			action = "起身"
 		elif opening.stage in [opening.ROUTE, opening.AFTER]:
 			action = "接过热汤"
-	continue_button.text = action
-	dialogue_hint.text = action
+	continue_button.text = "F · " + action
 	dialogue_panel.show()
 
 func _answer(answer: String) -> void:
+	choice_row.get_parent().remove_child(choice_row)
 	choice_row.queue_free()
-	choice_row=null
-	continue_button.show()
-	dialogue_panel.hide()
+	choice_row = null
 	lines.insert(dialogue_index+1,"其实我是个魔法厨师，我做饭的时候往锅里加了太多魔力。锅一响，就突然出现了裂隙，我就掉进来了。" if answer=="说实话" else "我也没看清。只记得眼前一亮，再睁眼就躺在这里了。")
 	opening.speaker_names.insert(dialogue_index+1,"奶蛙")
 	opening.choice_line = -1
@@ -242,7 +235,6 @@ func close_dialogue() -> void:
 	if opening.wok_preview_line >= 0:
 		opening.set_wok_lesson_preview(false)
 	dialogue_open = false
-	dialogue_hint.hide()
 	elder.listening = false
 	dialogue_panel.hide()
 	if game != null:
@@ -257,6 +249,15 @@ func _exit_tree() -> void:
 	if dialogue_open:
 		get_tree().paused = false
 
+func _fit_dialogue() -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	dialogue_panel.size = Vector2(minf(620.0, viewport_size.x * 0.76), 0.0)
+	dialogue_panel.position = Vector2(
+		(viewport_size.x - dialogue_panel.size.x) * 0.5,
+		viewport_size.y - dialogue_panel.size.y - 30.0
+	).round()
+
+
 func _build_ui() -> void:
 	overlay = CanvasLayer.new()
 	overlay.name = "CookConversation"
@@ -266,53 +267,60 @@ func _build_ui() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(root)
+
 	var skin := Theme.new()
-	skin.default_font_size = 18
+	skin.default_font_size = 14
+	skin.set_color("font_color", "Button", Color("e5ce9e"))
+	skin.set_color("font_hover_color", "Button", Color("fff1d5"))
+	skin.set_color("font_pressed_color", "Button", Color("fff1d5"))
+	skin.set_color("font_focus_color", "Button", Color("fff1d5"))
+	var button_style := StyleBoxFlat.new()
+	button_style.bg_color = Color("334b58")
+	button_style.set_corner_radius_all(4)
+	button_style.content_margin_left = 10
+	button_style.content_margin_right = 10
+	button_style.content_margin_top = 3
+	button_style.content_margin_bottom = 3
+	var button_hover := button_style.duplicate() as StyleBoxFlat
+	button_hover.bg_color = Color("45616f")
+	var button_focus := button_style.duplicate() as StyleBoxFlat
+	button_focus.draw_center = false
+	button_focus.set_border_width_all(1)
+	button_focus.border_color = Color("d8bb84")
+	skin.set_stylebox("normal", "Button", button_style)
+	skin.set_stylebox("hover", "Button", button_hover)
+	skin.set_stylebox("pressed", "Button", button_hover)
+	skin.set_stylebox("focus", "Button", button_focus)
 	root.theme = skin
-	hint = Label.new()
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	hint.position = Vector2(-210, -115)
-	hint.size = Vector2(420, 42)
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", Color("fff2d3"))
-	hint.add_theme_color_override("font_outline_color", Color("302b25"))
-	hint.add_theme_constant_override("outline_size", 4)
-	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(hint)
-	hint.hide()
-	dialogue_hint = hint.duplicate() as Label
-	root.add_child(dialogue_hint)
-	dialogue_hint.offset_top = -29
-	dialogue_hint.offset_bottom = -5
+
 	dialogue_panel = PanelContainer.new()
-	dialogue_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	dialogue_panel.offset_left = 320
-	dialogue_panel.offset_right = -100
-	dialogue_panel.offset_top = -226
-	dialogue_panel.offset_bottom = -30
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("263c3df5")
-	style.border_color = Color("b3a27b")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 28
-	style.content_margin_right = 28
-	style.content_margin_top = 18
-	style.content_margin_bottom = 14
+	style.bg_color = Color("172931ed")
+	style.border_color = Color("a7c8d67a")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(7)
+	style.content_margin_left = 17
+	style.content_margin_right = 17
+	style.content_margin_top = 9
+	style.content_margin_bottom = 9
+	style.shadow_color = Color("08151c48")
+	style.shadow_size = 7
+	style.shadow_offset = Vector2(0, 2)
 	dialogue_panel.add_theme_stylebox_override("panel", style)
 	root.add_child(dialogue_panel)
+
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 5)
 	dialogue_panel.add_child(column)
-	dialogue_name = Label.new()
-	dialogue_name.add_theme_font_size_override("font_size", 24)
-	dialogue_name.add_theme_color_override("font_color", Color("efd9a8"))
-	column.add_child(dialogue_name)
-	dialogue_text = Label.new()
-	dialogue_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dialogue_text.add_theme_font_size_override("font_size", 21)
-	dialogue_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 7)
+	column.add_child(heading)
+	heading.add_child(Book.label("❄", 14, Color("b6dae8")))
+	dialogue_name = Book.label("", 16, Color("efd9a8"))
+	heading.add_child(dialogue_name)
+
+	dialogue_text = Book.paragraph("", 19, Color("f4f2e9"))
+	dialogue_text.add_theme_constant_override("line_spacing", 3)
 	column.add_child(dialogue_text)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
@@ -321,4 +329,8 @@ func _build_ui() -> void:
 	continue_button.focus_mode = Control.FOCUS_NONE
 	continue_button.pressed.connect(advance_dialogue)
 	row.add_child(continue_button)
+
+	dialogue_panel.minimum_size_changed.connect(_fit_dialogue)
+	root.resized.connect(_fit_dialogue)
+	_fit_dialogue()
 	dialogue_panel.hide()

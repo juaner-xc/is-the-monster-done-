@@ -31,6 +31,7 @@ class Mote:
 var _game: Node
 var _player: Node3D
 var _flake: MeshInstance3D
+var _echo_flakes: Array[MeshInstance3D] = []
 var _material: StandardMaterial3D
 var _halo_material: StandardMaterial3D
 var _trail: MultiMeshInstance3D
@@ -45,6 +46,7 @@ var _stair_phase := false
 var _last_target := Vector3.INF
 var _nav_target := Vector3.INF
 var _stair_hint := ""
+var _hall_search := false
 
 
 func setup(host: Node) -> void:
@@ -58,15 +60,26 @@ func _ready() -> void:
 	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_material.billboard_keep_scale = true
 
 	_flake = MeshInstance3D.new()
-	_flake.mesh = _build_snowflake()
+	_flake.mesh = build_snowflake_mesh()
 	_flake.material_override = _material
 	_flake.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_flake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flake.hide()
 	add_child(_flake)
 	_build_magic_trail()
+
+	for i in 2:
+		var echo := MeshInstance3D.new()
+		echo.mesh = _flake.mesh
+		echo.material_override = _material
+		echo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		echo.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		echo.hide()
+		add_child(echo)
+		_echo_flakes.append(echo)
 
 	_hint_label = Label3D.new()
 	_hint_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -77,19 +90,26 @@ func _ready() -> void:
 	add_child(_hint_label)
 
 
-func _build_snowflake() -> ArrayMesh:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+static func snowflake_strokes() -> Array[PackedVector2Array]:
+	var strokes: Array[PackedVector2Array] = []
 	for i in 6:
 		var arm := Vector2.UP.rotated(TAU * float(i) / 6.0)
-		_add_stroke(surface, Vector2.ZERO, arm * FLAKE_RADIUS)
-		var branch_root := arm * FLAKE_RADIUS * 0.54
-		_add_stroke(surface, branch_root, branch_root + arm.rotated(PI / 3.0) * FLAKE_RADIUS * 0.42)
-		_add_stroke(surface, branch_root, branch_root + arm.rotated(-PI / 3.0) * FLAKE_RADIUS * 0.42)
+		var branch_root := arm * 0.54
+		strokes.append(PackedVector2Array([Vector2.ZERO, arm]))
+		strokes.append(PackedVector2Array([branch_root, branch_root + arm.rotated(PI / 3.0) * 0.42]))
+		strokes.append(PackedVector2Array([branch_root, branch_root + arm.rotated(-PI / 3.0) * 0.42]))
+	return strokes
+
+
+static func build_snowflake_mesh() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for stroke in snowflake_strokes():
+		_add_stroke(surface, stroke[0] * FLAKE_RADIUS, stroke[1] * FLAKE_RADIUS)
 	return surface.commit()
 
 
-func _add_stroke(surface: SurfaceTool, start: Vector2, end: Vector2) -> void:
+static func _add_stroke(surface: SurfaceTool, start: Vector2, end: Vector2) -> void:
 	var edge := (end - start).normalized().orthogonal() * 0.007
 	var tip := edge * 0.38
 	var corners := PackedVector2Array([start - edge, start + edge, end + tip, end - tip])
@@ -228,6 +248,13 @@ func _process(delta: float) -> void:
 	_material.albedo_color = color
 	_halo_material.albedo_color = Color(color, color.a * (0.32 + 0.06 * sin(progress * TAU * 2.0)))
 	_flake.show()
+	for i in _echo_flakes.size():
+		var echo := _echo_flakes[i]
+		echo.visible = _hall_search
+		if echo.visible:
+			var side := direction.cross(Vector3.UP) * (0.23 if i == 0 else -0.26)
+			echo.global_position = _flake.global_position - direction * (0.36 + i * 0.25) + side
+			echo.scale = Vector3.ONE * ((0.62 - i * 0.15) * lerpf(0.5, 1.0, color.a))
 	_update_trail(delta, direction, 1.0 - smoothstep(0.82, 1.0, progress))
 	_hint_label.visible = not _stair_hint.is_empty()
 	if _hint_label.visible:
@@ -247,16 +274,13 @@ func reveal() -> bool:
 
 
 func _can_guide() -> bool:
-	return (
-		is_instance_valid(_game.player) and not get_tree().paused and not _game.finished
-		and not _game.aftermath_active and not _game.cinematic_entry and not _game.recipe_arrival_active
-		and not _game.shelter_dialogue_active and not _game.recipe_compose_active and not _game._riding
-	)
+	return is_instance_valid(_game.player) and not _game.is_snow_objective_obscured()
 
 
 func _update_route() -> void:
 	var player: Node3D = _game.player
 	var player_changed := _player != player
+	_hall_search = _game.is_hall_investigation_active()
 	_player = player
 	var target := _current_target()
 	if target == Vector3.INF:
@@ -293,7 +317,7 @@ func _update_route() -> void:
 			else:
 				_stair_phase = false
 
-	var arrive_range := 0.85 if _uses_dining_town_route(at) else ARRIVE_RANGE
+	var arrive_range := 0.85 if _hall_search or _uses_dining_town_route(at) else ARRIVE_RANGE
 	if next_waypoint == target and _flat_dist(at, target) < arrive_range:
 		_nav_target = Vector3.INF
 		_stair_hint = ""
@@ -301,7 +325,10 @@ func _update_route() -> void:
 		return
 
 	var waypoint_changed := _nav_target == Vector3.INF or _nav_target.distance_to(next_waypoint) > 0.5
-	if player_changed or target_changed or waypoint_changed or _stair_hint != stair_hint:
+	if _hall_search:
+		if target_changed or waypoint_changed or player_changed:
+			_hide_guide()
+	elif player_changed or target_changed or waypoint_changed or _stair_hint != stair_hint:
 		_restart_glide()
 	_nav_target = next_waypoint
 	_stair_hint = stair_hint
@@ -317,6 +344,8 @@ func _hide_guide() -> void:
 	_elapsed = GLIDE_TIME
 	_flake.hide()
 	_hint_label.hide()
+	for echo in _echo_flakes:
+		echo.hide()
 	_motes.clear()
 	_trail.multimesh.visible_instance_count = 0
 
@@ -336,34 +365,45 @@ func _uses_dining_town_route(at: Vector3) -> bool:
 func _current_target() -> Vector3:
 	var house := _game.get_node_or_null("SnowWorld/House")
 	var opening: Node = house.get("opening") if house != null else null
-	if opening != null:
+	if opening != null and not _hall_search:
 		var lesson_target: Vector3 = opening.task_target()
 		if lesson_target != Vector3.INF:
 			return lesson_target
 
-	if not RunState.snow_route_unlocked:
-		if RunState.snow_portrait_seen:
-			return _game.snow_town.hall_puzzle_target()
-		if RunState.has_item("ice_castle_keys") or RunState.ice_castle_keys_returned:
-			var at: Vector3 = _game.player.global_position
-			if _flat_dist(at, SnowRoute.HALL_DOOR) > 12.0:
-				return _follow_path(SnowRoute.MAIN_PATH, at)
-			var master := _game.get_node_or_null("SnowWorld/IceCastleMaster") as Node3D
-			return master.global_position if master != null else SnowRoute.HALL_DOOR
-		if RunState.snow_opening_seen:
-			var at: Vector3 = _game.player.global_position
-			if _flat_dist(at, SnowRoute.KEY) < 12.0:
-				var puzzle := _game.get_node_or_null("SnowWorld/KeyPickup")
-				return puzzle.task_target() if puzzle != null else SnowRoute.KEY
-			return _follow_path(SnowRoute.MAIN_PATH, at, false, SnowRoute.MAIN_PATH.find(SnowRoute.KEY))
-		return Vector3.INF
+	var at: Vector3 = _player.global_position
+	if _hall_search:
+		var castle := _game.get_node_or_null("SnowWorld/IceCastle")
+		if castle != null and castle.contains_hall_point(at):
+			return Vector3.INF
+		if _flat_dist(at, SnowRoute.HALL_DOOR) > 12.0:
+			return _follow_path(SnowRoute.MAIN_PATH, at)
+		return castle.to_global(Vector3(0, castle.HALL_FLOOR, castle.DOOR_Z + 0.25)) if castle != null else SnowRoute.HALL_DOOR
 
-	if not RunState.magic_recipe_received:
+	if RunState.has_item("ice_castle_keys") or (RunState.ice_castle_keys_returned and not RunState.magic_recipe_received):
 		var master := _game.get_node_or_null("SnowWorld/IceCastleMaster") as Node3D
+		if _flat_dist(at, SnowRoute.HALL_DOOR) > 12.0:
+			return _follow_path(SnowRoute.MAIN_PATH, at)
 		return master.global_position if master != null else SnowRoute.HALL_DOOR
+
+	if not RunState.snow_route_unlocked:
+		if not RunState.snow_opening_seen:
+			return Vector3.INF
+		var puzzle := _game.get_node_or_null("SnowWorld/KeyPickup")
+		if puzzle == null:
+			return SnowRoute.KEY
+		if not RunState.has_snow_hall_route_clue():
+			return puzzle.castle_key_target()
+		if _flat_dist(at, SnowRoute.KEY) < 14.0:
+			return puzzle.task_target()
+		var key_index := SnowRoute.MAIN_PATH.find(SnowRoute.KEY)
+		if at.z < SnowRoute.KEY.z - 8.0:
+			var return_path: Array[Vector3] = []
+			return_path.assign(SnowRoute.MAIN_PATH.slice(key_index))
+			return _follow_path(return_path, at, true)
+		return _follow_path(SnowRoute.MAIN_PATH, at, false, key_index)
+
 	if _game.furnace_encounter.started:
 		return Vector3.INF
-	var at: Vector3 = _game.player.global_position
 	if RunState.match_girl_stage == 1:
 		if at.z < SnowRoute.HALL_DOOR.z and _flat_dist(at, SnowRoute.HALL_DOOR) < 28.0:
 			return SnowRoute.TOWN_PATH.front()

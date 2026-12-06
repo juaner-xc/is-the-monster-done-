@@ -7,6 +7,7 @@ signal enemy_hit(enemy: Node)
 
 const RING_BASE := 3.2  # 与 fire_ring.tres 主半径一致，用于把缩放映射到世界半径
 const ImpactRing3D = preload("res://scripts/impact_ring_3d.gd")
+const Syrup := preload("res://scripts/cooking_syrup.gd")
 const HIT_KNOCKBACK := 5.5  ## 命中弹开力度，与玩家近战挥锅一致
 
 @onready var _ring: MeshInstance3D = $Ring
@@ -22,6 +23,7 @@ var _finishing := false
 var _visual_only := false
 var _targets: Array = []
 var _triggers_cooking := true
+var heats_cooking_surfaces := false
 
 
 func configure(center: Vector3, damage: float, max_radius: float, duration: float, visual_only := false, targets: Array = [], triggers_cooking := true) -> void:
@@ -32,7 +34,7 @@ func configure(center: Vector3, damage: float, max_radius: float, duration: floa
 	_visual_only = visual_only
 	_targets = targets.duplicate()
 	_triggers_cooking = triggers_cooking
-	position = Vector3(center.x, 0.12, center.z)
+	position = Vector3(center.x, center.y + 0.12 if heats_cooking_surfaces else 0.12, center.z)
 
 
 func _ready() -> void:
@@ -61,6 +63,11 @@ func _physics_process(delta: float) -> void:
 	var e := 1.0 - (1.0 - t) * (1.0 - t)  # ease-out，波前先快后慢
 	var world_radius := _max_radius * e
 	scale = Vector3(world_radius / RING_BASE, 1.0, world_radius / RING_BASE)
+	if heats_cooking_surfaces:
+		for surface in get_tree().get_nodes_in_group(Syrup.SURFACE_GROUP):
+			if not _hit.has(surface) and not surface.is_queued_for_deletion() and surface.heat_distance(_center) <= world_radius:
+				_hit[surface] = true
+				surface.receive_fire_ring()
 	# 波前扫过敌人时，按距离逐个结算一次（水波扩散感）：
 	# 播冲击环特效 + 弹开；_damage>0 时才扣血（visual_only 兼容旧调用，等价于不扣血）。
 	var enemies: Array = get_tree().get_nodes_in_group("enemies") if _targets.is_empty() else _targets

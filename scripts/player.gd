@@ -1,5 +1,6 @@
 extends CharacterBody3D
 const UiSfx := preload("res://scripts/ui_sfx.gd")
+const Syrup := preload("res://scripts/cooking_syrup.gd")
 
 const HeroInput = preload("res://scripts/hero_input.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
@@ -52,6 +53,7 @@ var active_recipes: Array[String] = []
 
 var travel_combat := false
 var staff_mode := false
+var pan_dish := ""
 var cooking := false
 var input_latch := false
 var timed: Dictionary = {}
@@ -245,7 +247,7 @@ func _physics_process(delta: float) -> void:
 	water_depth = 0.0
 	if water_zone != null:
 		var dd: float = water_zone.depth_at(global_position)
-		if dd >= 0.0:
+		if dd >= 0.0 and not Syrup.supports(self):
 			in_water = true
 			water_depth = dd
 	if in_water:
@@ -319,9 +321,13 @@ func _physics_process(delta: float) -> void:
 		skill_cooldown = 0.62
 		if not travel_combat or has_meta("opening_combat"):
 			_fire_projectile()
+		elif not staff_mode and pan_dish == Syrup.SYRUP_DISH:
+			if Input.is_action_just_pressed("main_skill"):
+				Syrup.pour(self)
 		elif not staff_mode and spend_dish("fire_ring"):
 			_play_pan_swing()
 			var wave := FIRE_RING_WAVE.instantiate()
+			wave.heats_cooking_surfaces = true
 			get_tree().current_scene.add_child(wave)
 			wave.configure(global_position, basic_damage * meal_power(), 4.25, 0.45)
 		elif not staff_mode and Input.is_action_just_pressed("main_skill"):
@@ -494,7 +500,7 @@ func _fire_projectile() -> void:
 		pan_heat.adjust(-18.0)
 	play_hero_action(&"Cast")
 	var ember_power := 1.0
-	if _uses_ember_charge() and can_trigger_recipe and RunState.ember_cooking_charges > 0:
+	if _uses_ember_charge() and RunState.ember_cooking_charges > 0:
 		ember_power = 2.0
 		RunState.ember_cooking_charges -= 1
 		RunState.save_progress()
@@ -510,7 +516,7 @@ func _fire_projectile() -> void:
 	if can_trigger_recipe and active_recipes.has("ice_shot"):
 		recipe_slow = maxf(recipe_slow, 0.4)
 	projectile.configure(
-		muzzle + forward * 1.0,
+		muzzle + forward * (0.52 if travel_combat else 1.0),
 		forward,
 		projectile_damage * damage_multiplier * ember_power * heat_damage,
 		recipe_slow,
@@ -530,6 +536,9 @@ func _aim_direction() -> Vector3:
 	if camera == null:
 		return flat
 	var view_dir := -camera.global_basis.z
+	var hit := Syrup.aimed_hit(self, camera)
+	if not hit.is_empty() and hit.collider.collision_layer == Syrup.ICE_TARGET_LAYER:
+		return muzzle.direction_to(hit.position)
 	var best_point := Vector3.ZERO
 	var best_angle := deg_to_rad(8.0)
 	for node in get_tree().get_nodes_in_group("enemies"):
@@ -547,13 +556,8 @@ func _aim_direction() -> Vector3:
 	if best_angle < deg_to_rad(8.0):
 		return (best_point - muzzle).normalized()
 	var aim := camera.global_position - camera.global_basis.z * 60.0
-	var space := get_world_3d().direct_space_state
-	if space != null:
-		var query := PhysicsRayQueryParameters3D.create(camera.global_position, aim, 3, [get_rid()])
-		var hit: Dictionary = space.intersect_ray(query)
-		if not hit.is_empty():
-			var hit_point: Vector3 = hit.get("position", aim)
-			aim = hit_point
+	if not hit.is_empty():
+		aim = hit.position
 	var direction := aim - muzzle
 	var planar := Vector3(direction.x, 0.0, direction.z)
 	if planar.length() < 2.0:
@@ -1044,7 +1048,7 @@ func meal_power() -> float:
 func kitchen_status() -> String:
 	if cooking:
 		return "备餐中…"
-	var id := "ice_shot" if staff_mode else "fire_ring"
+	var id := "ice_shot" if staff_mode else (pan_dish if not pan_dish.is_empty() else "fire_ring")
 	return "%s  × %d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
 
 func _tick_kitchen(delta: float) -> void:

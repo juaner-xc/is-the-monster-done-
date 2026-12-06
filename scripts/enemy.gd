@@ -15,6 +15,8 @@ const COOKING_NAMES := {
 }
 const SPORE_WINDUP := 0.85
 const COOKING_UI_RANGE_SQ := 14.0 * 14.0
+# 按当前四个 GLB 的本地网格包围盒实测高度校准，保留状态图标与血条的净空。
+const COOKING_HEAD_TOP := {"toast": 1.90, "mushroom": 1.83, "swelling_dough": 1.56, "cargo_loader": 1.04}
 
 const STORY_MODELS := {
 	"cargo_loader": ["res://assets/story_enemies/cargo_loader.glb", 0.418],
@@ -60,6 +62,7 @@ var slow_multiplier := 1.0
 var slow_time := 0.0
 var knockback_velocity := Vector3.ZERO
 var windup_time := 0.0
+var _windup_duration := 1.0
 var dash_time := 0.0
 var dash_direction := Vector3.ZERO
 var body_material: StandardMaterial3D
@@ -110,13 +113,8 @@ func setup(player_target: Node3D, health_value: float, speed_value: float, kind:
 		_install_story_model(STORY_MODELS[enemy_type])
 	if COOKING_NAMES.has(enemy_type):
 		_cooking_feedback = CookingFeedback.new()
-		_cooking_feedback.position.y = 1.7
-		if enemy_type == "toast":
-			_cooking_feedback.position.y = 2.1
-		elif enemy_type == "cargo_loader":
-			_cooking_feedback.position.y = 1.15
-		# Leave space below the bar for status text, even at a pitched camera angle.
-		_cooking_feedback.position.y += 0.48 / scale.y
+		# 头顶 UI 的世界高度不随怪物大小改变，状态条也不压住模型。
+		_cooking_feedback.position.y = float(COOKING_HEAD_TOP[enemy_type]) + 0.66 / scale.y
 		_cooking_feedback.scale = Vector3.ONE / scale.y
 		add_child(_cooking_feedback)
 		_cooking_feedback.configure(COOKING_NAMES[enemy_type])
@@ -345,6 +343,7 @@ func _process_dash_state(delta: float) -> bool:
 func _begin_dash(to_target: Vector3, duration: float) -> void:
 	dash_direction = to_target.normalized()
 	windup_time = duration
+	_windup_duration = duration
 	special_cooldown = 3.2 if enemy_type == "fork_imp" else 4.4
 
 
@@ -421,6 +420,16 @@ func apply_slow(strength: float, duration: float) -> void:
 	slow_time = maxf(slow_time, duration)
 
 
+func try_break_sugar_plate() -> bool:
+	if dead or enemy_type != "cargo_loader" or dash_time <= 0.0:
+		return false
+	_cancel_charge()
+	velocity = Vector3.ZERO
+	_stagger_left = 1.2
+	_show_cooking_reaction("硬糖碎裂 · 搬运机卡轴")
+	return true
+
+
 func take_ice_shot_hit(amount: float, knockback: Vector3, strength: float) -> void:
 	if not dead:
 		if is_boss and is_instance_valid(furnace_brain) and is_instance_valid(furnace_brain.phase_two):
@@ -472,6 +481,7 @@ func _cancel_charge() -> void:
 
 
 func _show_cooking_reaction(message: String) -> void:
+	if not is_instance_valid(_cooking_feedback): return
 	_update_cooking_feedback()
 	_cooking_feedback.show_reaction(message)
 
@@ -484,11 +494,13 @@ func _update_cooking_feedback() -> void:
 	if not _cooking_feedback.visible:
 		return
 	if _frozen_left > 0.0:
-		_cooking_feedback.update_status("❄ 冻结中 · 可触发脆裂", Color("b7eaff"))
+		_cooking_feedback.update_status("冰冻·可碎裂", Color("b7eaff"), "ice", _frozen_left / 2.5)
 	elif _spore_windup_left > 0.0:
-		_cooking_feedback.update_status("蓄孢中", Color("e8b9ff"))
+		_cooking_feedback.update_status("蓄孢中", Color("e8b9ff"), "spore", _spore_windup_left / SPORE_WINDUP)
 	elif enemy_type == "cargo_loader" and windup_time > 0.0:
-		_cooking_feedback.update_status("冲锋蓄力", Color("ffce8d"))
+		_cooking_feedback.update_status("冲锋蓄力", Color("ffce8d"), "charge", windup_time / maxf(_windup_duration, 0.01))
+	elif enemy_type == "toast" and _wok_reaction_cooldown <= 0.0 and target.get("pan_heat") != null and target.pan_heat.has_wok_breath():
+		_cooking_feedback.update_status("锅气·可回香", Color("ffe0a0"), "wok")
 	else:
 		_cooking_feedback.update_status("", Color.WHITE)
 

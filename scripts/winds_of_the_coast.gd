@@ -11,6 +11,7 @@ const EYE := Color("2f211b")
 const MUSIC_FULL_DISTANCE := 5.0
 const MUSIC_FADE_DISTANCE := 44.0
 const MUSIC_VOLUME_DB := -10.0
+const TOWN_MUSIC_GAIN := 0.40
 const PERFORMANCE_DETAIL_RANGE := 20.0
 const MEMBERS := [
 	{ "name": "Bandleader", "at": Vector3(-2.90, 0.0, 0.12), "yaw": 0.12,
@@ -28,6 +29,7 @@ var _sphere := SphereMesh.new()
 var _performers: Array[Node3D] = []
 var _time := 0.0
 var _listener: Node3D
+var _town_music_gain := 0.0
 var _piano_mix := 1.0
 var _piano_performing := false
 @onready var _music: AudioStreamPlayer3D = $BandMusic
@@ -56,7 +58,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_piano_mix = move_toward(_piano_mix, 0.20 if _piano_performing else 1.0, delta * 3.0)
-	_update_music()
+	_update_music(delta)
 	if not is_instance_valid(_listener) or _listener.global_position.distance_squared_to(global_position) > PERFORMANCE_DETAIL_RANGE * PERFORMANCE_DETAIL_RANGE:
 		return
 	_time += delta
@@ -70,7 +72,7 @@ func set_piano_performing(performing: bool) -> void:
 	_piano_performing = performing
 
 
-func _update_music() -> void:
+func _update_music(delta: float) -> void:
 	if not is_instance_valid(_listener):
 		_listener = get_tree().get_first_node_in_group("player") as Node3D
 
@@ -78,6 +80,10 @@ func _update_music() -> void:
 	if is_instance_valid(_listener):
 		var distance := _listener.global_position.distance_to(_music.global_position)
 		gain = 1.0 - smoothstep(MUSIC_FULL_DISTANCE, MUSIC_FADE_DISTANCE, distance)
+	var in_town := is_instance_valid(_listener) and _listener.has_meta("snow_town_safe")
+	var town_target := TOWN_MUSIC_GAIN if in_town else 0.0
+	_town_music_gain = move_toward(_town_music_gain, town_target, TOWN_MUSIC_GAIN * delta / 0.8)
+	gain = maxf(gain, _town_music_gain)
 	_music.volume_linear = db_to_linear(MUSIC_VOLUME_DB) * gain * _piano_mix
 
 	if gain > 0.0:

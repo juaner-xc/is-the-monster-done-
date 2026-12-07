@@ -16,6 +16,20 @@ const INK := Color("f0dcc0")
 const MUTED := Color("8d7a65")
 const C_GRID := Color(0.85, 0.62, 0.38, 0.10)
 const C_PATH := Color(0.92, 0.62, 0.30, 0.62)
+const C_DASH := Color(0.92, 0.62, 0.30, 0.34)
+## 连线关系单独写：仓库和小厨房是从运输站分出去的支台，
+## 按地标数组顺序连会把两条支线串成一团。
+const ROUTE_LINKS := [
+	["camp", "station"],
+	["camp", "old_return_warehouse"],
+	["station", "warehouse"],
+	["station", "kitchen"],
+	["station", "core"],
+	["core", "tent"],
+	["tent", "boss"],
+	["boss", "elevator"],
+	["elevator", "rift"],
+]
 
 var player: Node3D
 var accepts_input := true
@@ -33,8 +47,7 @@ func _ready() -> void:
 	if not mini:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_build_hint()
-	_font = SystemFont.new()
-	_font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimSun"])
+	_font = ThemeDB.fallback_font
 	visible = false
 
 
@@ -190,14 +203,30 @@ func _draw() -> void:
 		draw_string(_font, board.position + Vector2(board.size.x - 90.0, 44.0), "北 ↑",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 18, ORANGE)
 
-	# 主路：生活区 → 运输站 → 控制区 → 千席宴炉
-	var route: Array = []
+	# 主路：生活区 → 运输站 → 主炉 → 千席宴炉，两条支台从中段分出去。
+	# 走过的段画实线；只有一端是「听说过」的画虚线；都没听说过的连不上。
+	var by_id := {}
 	for m in _markers:
-		if bool(m.get("known", false)):
-			route.append(_project(Vector2((m.get("pos", Vector3.ZERO) as Vector3).x,
-				(m.get("pos", Vector3.ZERO) as Vector3).z), area, s))
-	for i in range(route.size() - 1):
-		draw_dashed_line(route[i], route[i + 1], C_PATH, 2.4 * k, 7.0 * k)
+		by_id[String(m.get("id", ""))] = m
+	for link in ROUTE_LINKS:
+		var a: Dictionary = by_id.get(link[0], {})
+		var b: Dictionary = by_id.get(link[1], {})
+		if a.is_empty() or b.is_empty():
+			continue
+		var a_known := bool(a.get("known", false))
+		var b_known := bool(b.get("known", false))
+		var a_heard := a_known or bool(a.get("heard", false))
+		var b_heard := b_known or bool(b.get("heard", false))
+		if not (a_heard and b_heard):
+			continue
+		var pa := _project(Vector2((a.get("pos", Vector3.ZERO) as Vector3).x,
+			(a.get("pos", Vector3.ZERO) as Vector3).z), area, s)
+		var pb := _project(Vector2((b.get("pos", Vector3.ZERO) as Vector3).x,
+			(b.get("pos", Vector3.ZERO) as Vector3).z), area, s)
+		if a_known and b_known:
+			draw_line(pa, pb, C_PATH, 2.4 * k)
+		else:
+			draw_dashed_line(pa, pb, C_DASH, 2.0 * k, 7.0 * k)
 
 	# 地标
 	var idx := 0
@@ -214,13 +243,23 @@ func _draw() -> void:
 		draw_circle(dot, 6.0 * k, Color("ffd79a"))
 		draw_arc(dot, 6.0 * k, 0.0, TAU, 20, Color(0.35, 0.16, 0.06, 0.9), 1.5)
 		if not mini:
-			draw_string(_font, dot + Vector2(10.0, -8.0), "你在这里",
+			# 玩家正好站在某个已认识的地标上时，名字会撞在一起：这时把自己的标签放到点的下方
+			var crowded := false
+			for m in _markers:
+				if not bool(m.get("known", false)):
+					continue
+				var mp: Vector3 = m.get("pos", Vector3.ZERO)
+				if _project(Vector2(mp.x, mp.z), area, s).distance_to(dot) < 34.0 * k:
+					crowded = true
+					break
+			var label_at := dot + Vector2(10.0, 22.0) if crowded else dot + Vector2(10.0, -8.0)
+			draw_string(_font, label_at, "你在这里",
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("ffd79a"))
 
 	# 图例
 	if not mini:
 		var legend := board.position + Vector2(26.0, board.size.y - 26.0)
-		draw_string(_font, legend, "实线：走过的路   虚线：只在纸上   空白：还没人去过",
+		draw_string(_font, legend, "实线：走过的路   虚线：听说的方向   ?：还没去过",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 15, MUTED)
 
 
@@ -229,6 +268,7 @@ func _draw_marker(m: Dictionary, board: Rect2, s: Vector2, k: float, index: int)
 	var at := _project(Vector2(p.x, p.z), board, s)
 	var title := String(m.get("title", ""))
 	var known := bool(m.get("known", false))
+	var heard := known or bool(m.get("heard", false))
 	var kind := String(m.get("kind", ""))
 	var ink := INK if known else Color(0.62, 0.55, 0.47, 0.55)
 	var r := 13.0 * k
@@ -236,37 +276,43 @@ func _draw_marker(m: Dictionary, board: Rect2, s: Vector2, k: float, index: int)
 	if bool(m.get("objective", false)):
 		var pulse := 0.55 + 0.25 * sin(float(Time.get_ticks_msec()) * 0.004)
 		draw_arc(at, r + 9.0 * k, 0.0, TAU, 32, Color(1.0, 0.66, 0.30, pulse), 2.0)
-	match kind:
-		"boss":
-			draw_circle(at, r + 3.0 * k, Color(0.85, 0.26, 0.10, 0.22))
-			draw_arc(at, r + 3.0 * k, 0.0, TAU, 24, Color(0.98, 0.52, 0.22, 0.8), 2.0)
-			draw_circle(at, r * 0.55, Color(0.98, 0.52, 0.22, 0.7))
-		"elevator":
-			draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), ink, false, 2.0)
-			draw_line(at + Vector2(0, -r), at + Vector2(0, r), ink, 1.5)
-		"tent":
-			var pts := PackedVector2Array([
-				at + Vector2(-r, r * 0.7), at + Vector2(0, -r), at + Vector2(r, r * 0.7)])
-			draw_polyline(pts, ink, 2.0)
-		"kitchen", "warehouse":
-			draw_rect(Rect2(at - Vector2(r * 0.8, r * 0.6), Vector2(r, r) * 1.6), ink, false, 2.0)
-		"station":
-			draw_line(at + Vector2(-r, r * 0.6), at + Vector2(r, r * 0.6), ink, 2.0)
-			draw_line(at + Vector2(-r, r * 0.6), at + Vector2(-r, -r * 0.2), ink, 2.0)
-			draw_line(at + Vector2(r, r * 0.6), at + Vector2(r, -r * 0.2), ink, 2.0)
-		_:
-			draw_circle(at, r * 0.6, ink)
+	if not heard:
+		# 谁也没提过的地方：纸上一块空白，只点一个铅笔圈，不画符号——符号本身就是剧透。
+		draw_arc(at, r * 0.5, 0.0, TAU, 16, Color(0.62, 0.55, 0.47, 0.34), 1.4 * k)
+	else:
+		match kind:
+			"boss":
+				draw_circle(at, r + 3.0 * k, Color(0.85, 0.26, 0.10, 0.22))
+				draw_arc(at, r + 3.0 * k, 0.0, TAU, 24, Color(0.98, 0.52, 0.22, 0.8), 2.0)
+				draw_circle(at, r * 0.55, Color(0.98, 0.52, 0.22, 0.7))
+			"elevator":
+				draw_rect(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0), ink, false, 2.0)
+				draw_line(at + Vector2(0, -r), at + Vector2(0, r), ink, 1.5)
+			"tent":
+				var pts := PackedVector2Array([
+					at + Vector2(-r, r * 0.7), at + Vector2(0, -r), at + Vector2(r, r * 0.7)])
+				draw_polyline(pts, ink, 2.0)
+			"kitchen", "warehouse", "side_warehouse":
+				draw_rect(Rect2(at - Vector2(r * 0.8, r * 0.6), Vector2(r, r) * 1.6), ink, false, 2.0)
+			"station":
+				draw_line(at + Vector2(-r, r * 0.6), at + Vector2(r, r * 0.6), ink, 2.0)
+				draw_line(at + Vector2(-r, r * 0.6), at + Vector2(-r, -r * 0.2), ink, 2.0)
+				draw_line(at + Vector2(r, r * 0.6), at + Vector2(r, -r * 0.2), ink, 2.0)
+			_:
+				draw_circle(at, r * 0.6, ink)
 
 	# 小图只画符号，名字挤在一起没法看；大图才写字，并且左右交错避免叠字
 	if mini:
 		return
 	var size_px := int(17.0 * k)
 	var text := title if known else "?"
+	# 有目标呼吸环时把字再往外让一点，免得环压在第一个字上
+	var gap := r + 15.0 if bool(m.get("objective", false)) else r + 9.0
 	# 奇数号往左挂、偶数号往右挂，路线两侧各占一行
 	if index % 2 == 1:
 		var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
-		draw_string(_font, at + Vector2(-r - 8.0 - w, 5.0), text,
+		draw_string(_font, at + Vector2(-gap - w, 5.0), text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, ink)
 	else:
-		draw_string(_font, at + Vector2(r + 6.0, 5.0), text,
+		draw_string(_font, at + Vector2(gap, 5.0), text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, ink)

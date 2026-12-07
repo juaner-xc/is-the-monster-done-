@@ -44,9 +44,11 @@ var in_town := false
 var _game
 var _town: Node3D
 var _map_board: Node3D
+var _hall_puzzle: Node3D
 var _bell_heard := false
 var _departure_bell_heard := false
 var _path_material: ShaderMaterial
+var _curio_caches: Array[Dictionary] = []
 
 
 func lights_task_text() -> String:
@@ -63,6 +65,7 @@ func _ready() -> void:
 		streamer.no_spawn_zones.append(Vector3(town_clearance.x, town_clearance.z, 124))
 		streamer.no_spawn_zones.append(Vector3(HALL.x, HALL.z, 32))
 		streamer.no_spawn_zones.append(Vector3(WHEEL.x, WHEEL.z, 21))
+		streamer.no_spawn_zones.append(Vector3(KEY.x + 3.5, KEY.z + 2.5, 10.0))
 		for path in [MAIN_PATH, PASS_PATH, TOWN_PATH, DINING_TOWN_PATH]:
 			for i in range(path.size() - 1):
 				var a: Vector3 = path[i]
@@ -76,6 +79,10 @@ func _ready() -> void:
 	_sign(TOWN_CENTER + TOWN_BASIS * Vector3(0, 0, 9), "雪原礼堂 · 沿这条巷子往回走")
 	_sign(Vector3(7, 0, -122), "山口 · 公共灶台")
 	_build_map_board()
+	_hall_puzzle = preload("res://scripts/snow_hall_puzzle.gd").new()
+	_hall_puzzle.name = "HallFreightInvestigation"
+	add_child(_hall_puzzle)
+	_hall_puzzle.setup(_game, self, HALL)
 	_build_stove(PASS_STOVE, "山口公共灶台")
 	var stone := StaticBody3D.new()
 	stone.name = "OldFreightWaystone"
@@ -97,11 +104,15 @@ func _ready() -> void:
 	_town.build(load("res://preview_asset/model.glb").instantiate(), plaza_transform, plaza_walk)
 	_town.basis = TOWN_BASIS
 	_build_stove(TOWN_STOVE, "圣诞小镇 · 公共灶台")
+	_build_curio_cache("spring_boots", TOWN_ENTRANCE + Vector3(0, 4.2, 0), "蛙靴跃空 · 空中的旧礼盒", ["flour", "caramel"])
+	_build_curio_cache("clockwork_deer", Vector3(73, 0.9, -53), "机械鹿 · 雪原邮差的行李", ["cream", "sweet_potato"])
+	_build_curio_cache("flying_pan", BONFIRE_SQUARE + Vector3(0, 7.0, 0), "飞行锅 · 高处的节日礼盒", ["fruit", "ice"])
 
 func _process(_delta: float) -> void:
 	if not is_instance_valid(_game.player):
 		return
 	var p: Vector3 = _game.player.global_position
+	_update_curio_caches(p)
 	in_town = is_town_position(p)
 	if in_town and not _game.player.has_meta("snow_town_safe"):
 		_game.player.set_meta("snow_town_safe", true)
@@ -118,6 +129,41 @@ func _process(_delta: float) -> void:
 			_game.furnace_encounter.ring_route_bell()
 			_game.hud.show_notice("取餐铃 · 声音是从山脚传来的")
 
+func _build_curio_cache(id: String, at: Vector3, title: String, rewards: Array) -> void:
+	var chest := Node3D.new()
+	chest.name = "CurioCache_" + id
+	add_child(chest)
+	chest.position = Vector3(at.x, _game._terrain_height(at.x, at.z) + at.y, at.z)
+	_brick(chest, Vector3.ZERO, Vector3(0.76, 0.46, 0.52), Color("734b37"))
+	_brick(chest, Vector3(0, 0.26, 0), Vector3(0.80, 0.12, 0.55), Color("996b43"))
+	for x in [-0.25, 0.25]:
+		_brick(chest, Vector3(x, 0.08, 0.275), Vector3(0.07, 0.56, 0.035), Color("c49a51"))
+	_brick(chest, Vector3(0, 0.05, 0.28), Vector3(0.17, 0.14, 0.05), Color("e0b86d"))
+	_label(chest, Vector3(0, 0.75, 0), title, 33)
+	_curio_caches.append({"id": id, "node": chest, "rewards": rewards})
+	chest.visible = RunState.curio_owned.has(id) and not RunState.has_item("curio_cache_" + id)
+
+func _update_curio_caches(at: Vector3) -> void:
+	if get_tree().paused or _game.cinematic_entry or _game.finished or _game.aftermath_active:
+		return
+	for entry in _curio_caches:
+		var id: String = entry.id
+		var chest: Node3D = entry.node
+		var flag := "curio_cache_" + id
+		chest.visible = RunState.curio_owned.has(id) and not RunState.has_item(flag)
+		if not chest.visible or _game.player.get("_curio_mode") != id:
+			continue
+		if at.distance_to(chest.global_position) > 1.9:
+			continue
+		RunState.give_item(flag)
+		var names: Array[String] = []
+		for ingredient in entry.rewards:
+			RunState.cooking_inventory.add_ingredient(ingredient)
+			names.append(FoodData.ingredient_name(ingredient))
+		RunState.save_progress()
+		chest.hide()
+		_game.hud.show_notice("奇物探险 · 找到旧礼盒：" + "、".join(names))
+
 func is_town_position(at: Vector3, margin := 0.0) -> bool:
 	var town_offset := TOWN_BASIS.inverse() * (at - TOWN_CENTER)
 	return (
@@ -133,37 +179,46 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _game.cinematic_entry or _game.finished or _game.shelter_dialogue_active or _game.kitchen.page != "":
 		return
 	var p: Vector3 = _game.player.global_position
+	if _hall_puzzle.interact(p):
+		get_viewport().set_input_as_handled()
+		return
 	if p.distance_to(_map_board.global_position) < 3.7:
 		if not RunState.snow_portrait_seen:
-			_game.hud.show_notice("先和照片旁的豆奶交谈")
+			_game.hud.show_notice("先与豆奶交谈，询问旧运输路线图")
+		elif not RunState.snow_route_unlocked:
+			_hall_puzzle.compare()
 		else:
-			var first_read := not RunState.snow_route_unlocked
-			RunState.snow_route_unlocked = true
-			RunState.save_progress()
 			_game.open_snow_route_map()
-			if first_read:
-				_game.hud.show_notice("路线已抄入手记 · 地图解锁（M） · 下一站：山口")
-				_game.get_node("SnowWorld/IceCastleMaster").head_to_door()
 	elif p.distance_to(PASS_STOVE) < 3.5:
 		if not RunState.snow_route_unlocked:
 			_game.hud.show_notice("先去雪原礼堂查看旧运输路线图")
 		else:
-			if not RunState.snow_pass_recipe_taught and not RunState.magic_recipe_received:
-				RunState.snow_pass_recipe_taught = true
-				var inv = RunState.cooking_inventory
-				inv.add_ingredient("chocolate")
-				inv.add_ingredient("cream")
-				RunState.save_progress()
-				_game.hud.show_notice("基础配方：巧克力＋奶油 · 已备好一份食材")
-			_game.open_recipe_cook()
+			if RunState.magic_recipe_received:
+				_game.open_recipe_cook()
+			else:
+				_game.hud.show_notice("先回冰堡找豆奶领取料理手札")
 	elif p.distance_to(TOWN_STOVE) < 3.5:
 		if RunState.magic_recipe_received or RunState.snow_pass_recipe_taught:
 			_game.open_recipe_cook()
 		else:
-			_game.hud.show_notice("旧食谱或山口教的基础配方可以开启料理合成")
+			_game.hud.show_notice("先到冰堡领取料理手札")
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+func unlock_hall_route() -> void:
+	if RunState.snow_route_unlocked: return
+	RunState.snow_route_unlocked = true
+	RunState.give_item("old_transport_map")
+	_game.get_node("SnowWorld/IceCastleMaster").wait_for_map_close()
+	RunState.save_progress()
+	_game.open_snow_route_map()
+	_game.hud.show_notice("获得旧运输路线图 · 地图解锁（M） · 山口旧运输道")
+
+
+func hall_puzzle_target() -> Vector3:
+	return _hall_puzzle.task_target() if is_instance_valid(_hall_puzzle) else route_board_position()
+
 
 func route_board_position() -> Vector3:
 	return _map_board.global_position
@@ -195,7 +250,7 @@ func _build_map_board() -> void:
 	image.pixel_size = 2.48 / map_viewport.size.y
 	image.position.z = 0.025
 	_map_board.add_child(image)
-	_label(_map_board, Vector3(0, 1.55, 0.2), "F · 查看旧运输路线图", 40)
+	_label(_map_board, Vector3(0, 1.55, 0.2), "F · 比对旧运输路线图", 40)
 
 func _build_stove(at: Vector3, text: String) -> void:
 	var stove := StaticBody3D.new()

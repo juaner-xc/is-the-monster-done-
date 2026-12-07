@@ -232,10 +232,10 @@ func _read_owner_note() -> void:
 
 func try_inspect():
 	if not is_instance_valid(wreck) or not wreck.wreck_ready or get_tree().paused or _distance(player, wreck) > 4.5: return false
-	_show_panel("余温炉芯", "炉门和烟囱散落在雪里。旧菜单上写着：\n「第一炉面包，留给早起的人。」\n\n铁壳深处，一枚炉芯仍然温热。它已经不再吞食燃料。")
+	_show_panel("余温炉芯", "炉门和烟囱散落在雪里。旧菜单上写着：\n「第一炉面包，留给早起的人。」\n\n托盘上留着最后一块稍焦的面包。铁壳深处，一枚炉芯仍然温热。它已经不再吞食燃料。")
 	if not RunState.snow_core_found: _button("取出炉芯 · 带回食堂请老人确认用途", _take_core, true).grab_focus()
 	else: _button("炉芯已取出 · 返回雪原", close, true).grab_focus()
-	_button("轻敲残骸上的铃 · 听一听旧日的声音", _ring)
+	_button("尝一口最后的面包 · 轻敲取餐铃", _ring)
 	_button("暂不离开 · 继续观察", close)
 	return true
 
@@ -256,7 +256,7 @@ func _ring():
 	if is_instance_valid(wreck): wreck.ring_memory()
 	rang_bell = true
 	close()
-	_notice("奶蛙：……原来，你以前是在等人来吃面包。")
+	_notice("奶蛙：……其实还挺好吃的。让你久等了。")
 
 func _start_elder():
 	if talking: return
@@ -383,7 +383,7 @@ func _advance_ending():
 	elif line_index == 3:
 		ending_camera.global_position = PassLandscape.PASS + Vector3(1.8, 2.8, -9)
 		ending_camera.look_at(PassLandscape.PASS + Vector3(0, 2.2, -27))
-		subtitle.text = "通道深处，透出火山的红光。\n第一章 · 雪原边境 完"
+		subtitle.text = "通道深处，透出火山的红光。\n第一章 · 雪夜未熄的灯 完"
 		prompt_text.text = "F / Enter 前往火山工坊"
 	else:
 		RunState.snow_tunnel_seen = true

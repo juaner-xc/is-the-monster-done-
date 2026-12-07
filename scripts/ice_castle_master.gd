@@ -3,8 +3,8 @@ extends Node3D
 ## 冰堡主人交互（doubao 模型，女性）。支持：
 ##  · 初始按 F 对话（没钥匙时提示钥匙丢了）
 ##  · 还钥匙 → 门开 → 豆包经门洞走人大厅（多路点+随坡爬升高度），到画像前站定
-##  · 到画像后底部小字「她好像还有话说」，F 触发多说话人对话（仅一次）：
-##    画像 → 道谢并给零钱（让玩家去圣诞小镇买火柴取暖）→ 底部小字「去圣诞小镇买火柴」
+##  · 进堡后询问路线图 → 拾取地图 → 关闭地图后介绍画像并赠送旧食谱。
+##  · 食谱解锁后回到门房，保留可选买火柴支线。
 ##  · 普通对话面板样式同食堂肯德齐，F/Enter 逐句推进，对话期间暂停游戏
 const INTERACT_RANGE := 3.4
 
@@ -36,6 +36,11 @@ var _dialogue_kind := ""
 var _choices: HBoxContainer
 var _hearth_fire: OmniLight3D
 var _doorway := Vector3.ZERO
+var _waiting_map_close := false
+var _reward_layer: CanvasLayer
+var _reward_video: VideoStreamPlayer
+var _reward_playback: ColorRect
+var _reward_clock := 0.0
 
 # 画像/喷泉前站位（冰堡本地坐标，由 _castle.global_position 换算到世界）
 # 喷泉碰撞半径 4.0（中心 z=-6.15），站位取 z=-1.6 保证站在泉外
@@ -46,7 +51,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_after_key = RunState.ice_castle_keys_returned
 	_doorway = position
-	if _after_key and not RunState.snow_route_unlocked:
+	if _after_key and not RunState.magic_recipe_received:
 		_restore_portrait_position.call_deferred()
 	_build_door_hearth.call_deferred()
 	_body = get_node_or_null("Body")
@@ -93,10 +98,7 @@ func _build_ui() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(root)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC"])
 	var skin := Theme.new()
-	skin.default_font = font
 	skin.default_font_size = 18
 	root.theme = skin
 	_hint_label = Label.new()
@@ -162,6 +164,10 @@ func _on_body_exited(b: Node3D) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_reward_video):
+		_reward_clock += delta
+		if _reward_clock > 22.0 or (_reward_clock > 4.0 and _reward_video.stream_position < 0.01):
+			_finish_recipe_video()
 	_update_prompts()
 	if _walking:
 		_glide(delta)
@@ -172,12 +178,14 @@ func task_target() -> Vector3:
 
 
 func awaiting_portrait_dialogue() -> bool:
-	return _walk_done and not _walking and not _open and not RunState.snow_portrait_seen
+	return _walk_done and not _walking and not _open and not RunState.magic_recipe_received and (not RunState.snow_portrait_seen or RunState.snow_route_unlocked)
 
 
 func _update_prompts() -> void:
 	if _prompt != null:
-		_prompt.text = "F · 与豆奶交谈" if not _after_key or RunState.snow_route_unlocked else "F · 查看照片并与豆奶交谈"
+		_prompt.text = "F · 与豆奶交谈"
+		if not _after_key and RunState.has_item("ice_castle_keys"):
+			_prompt.text = "F · 将钥匙还给豆奶"
 		_prompt.visible = _player_near and not _open and not _walking and not Engine.is_editor_hint()
 
 
@@ -217,7 +225,7 @@ func _build_door_hearth() -> void:
 	opening.mesh = grille
 	opening.position = Vector3(0, 0.48, 0.43)
 	var ember := StandardMaterial3D.new()
-	var lit := RunState.magic_recipe_received
+	var lit := RunState.match_girl_stage == 3
 	ember.albedo_color = Color("e48a42") if lit else Color("22272b")
 	ember.emission_enabled = lit
 	ember.emission = Color("ff852a")
@@ -269,6 +277,14 @@ func _glide(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.echo:
 		return
+	if is_instance_valid(_reward_layer):
+		if event.is_action_pressed("interact") or event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			if is_instance_valid(_reward_video):
+				_finish_recipe_video()
+			else:
+				_close_recipe_reward()
+		return
 	if _open:
 		if _choices.visible:
 			return
@@ -292,10 +308,12 @@ func _talk() -> void:
 		if RunState.has_item("ice_castle_keys"):
 			_dialogue_kind = "return"
 			_start_dialogue([
-				"还真是我的。我都快把门口这片雪翻完了。",
-				"你好，我想找一下雪原的路线图。",
-				"原来你在找回家的路。进来吧。",
-			], ["豆奶", "奶蛙", "豆奶"])
+				"你好！请问，这是你丢的钥匙吗？",
+				"哇啊！原来掉在那里了！我还以为今晚要在外面过夜了呢。",
+				"咦？你的衣服……你不是这里的人吧？",
+				"嗯。我正在寻找回家的路。",
+				"这样啊……对了，我叫豆奶！外面怪冷的，先进来坐坐吧！",
+			], ["奶蛙", "豆奶", "豆奶", "奶蛙", "豆奶"])
 		else:
 			_dialogue_kind = ""
 			_start_dialogue(["我刚巡完一圈回来，钥匙却不见了。你在附近见过一串钥匙吗？"], ["豆奶"])
@@ -303,24 +321,24 @@ func _talk() -> void:
 	if not RunState.snow_route_unlocked:
 		if RunState.snow_portrait_seen:
 			_dialogue_kind = ""
-			_start_dialogue(["路线图挂在照片旁边。你可以把那条旧运输道抄进手记。"], ["豆奶"])
+			_start_dialogue(["路线图就在那边，去看看吧！"], ["豆奶"])
 			return
 		_dialogue_kind = "portrait"
 		_start_dialogue([
-			"墙上挂着一张照片。照片里的人端着一口锅，脸微微偏过来，像是拍照的人刚叫了他一声。",
-			"我刚见你的时候，还以为在哪儿见过你。你跟照片上这人长得真像。",
-			"你认识他？",
-			"不认识。镇上的人从一堆旧厨具里翻出来的。大伙儿说，礼堂墙上总得挂幅像样的画，就把它挂上了。",
-			"相框底下露着半张旧货签。边角的印记，和奶蛙出门前看过的家传旧配方一模一样。",
-			"你要找的路线图在这边。旧运输道穿过山口，能走出雪原。",
-		], ["旁白", "豆奶", "奶蛙", "豆奶", "旁白", "豆奶"])
+			"请问，你这里有以前的运输路线图吗？",
+			"旧运输路线图？你算是找对人啦！",
+			"喏，就在那边。我可是花了好大功夫才收集到的。",
+		], ["奶蛙", "豆奶", "豆奶"])
+		return
+	if not RunState.magic_recipe_received:
+		_start_recipe_dialogue()
 		return
 	match RunState.match_girl_stage:
 		0, 4:
 			_dialogue_kind = "offer"
 			_start_dialogue([
 				"刚才多亏你找回了钥匙。门房还有柴，火柴倒是一根也没了。",
-				"圣诞镇广场上有个小姑娘卖火柴。你要是从那儿过，帮我捎一盒？",
+				"圣诞镇是大家拿旧运输车和废木料建起来的，今夜过节。广场有个卖火柴的小姑娘，你若从那儿过，帮我捎一盒？",
 			], ["豆奶", "豆奶"])
 		1:
 			_dialogue_kind = ""
@@ -329,11 +347,9 @@ func _talk() -> void:
 			_dialogue_kind = "delivery"
 			_start_dialogue([
 				"豆奶接过火柴，蹲在门房的炉子前。第一根没擦着，第二根亮起来。柴火渐渐噼啪作响。",
-				"喏，给你的圣诞礼物。轻点拆，这纸我包了好几回呢。",
-				"以前守礼堂的人说，这食谱大概一百年前就有人留在这儿了。你带着锅，路上兴许用得上。",
-				"彩纸里是一本旧食谱。它记着下料的火候，纸角还留着一块擦不掉的油印。",
+				"终于暖和起来啦！多亏你帮忙，奶蛙。",
 				"奶蛙！你是要从山口过吧？洞口那台烤炉早就疯了，铃倒还响。你离炉门远点。",
-			], ["旁白", "豆奶", "豆奶", "旁白", "豆奶"])
+			], ["旁白", "豆奶", "豆奶"])
 			_light_hearth()
 		_:
 			_dialogue_kind = ""
@@ -427,16 +443,177 @@ func _close() -> void:
 		"portrait":
 			RunState.snow_portrait_seen = true
 			RunState.save_progress()
-		"delivery":
-			if RunState.take_item("matches"):
+		"recipe":
+			if not RunState.magic_recipe_received:
 				RunState.give_item("old_recipe_book")
 				RunState.magic_recipe_received = true
+				RunState.record_cooked_recipe("ice_shot")
+				RunState.save_progress()
+				_show_recipe_reward()
+		"delivery":
+			if RunState.take_item("matches"):
 				RunState.match_girl_stage = 3
 				RunState.save_progress()
 				var game := get_tree().current_scene
 				if game != null and game.get("hud") != null:
-					game.hud.show_notice("获得旧食谱 · 料理合成已解锁 · 可使用公共灶台")
+					game.hud.show_notice("火柴已交给豆奶 · 门房的炉火暖起来了")
 	_dialogue_kind = ""
+
+
+func wait_for_map_close() -> void:
+	_waiting_map_close = true
+
+
+func continue_after_map() -> void:
+	if not _waiting_map_close:
+		return
+	_waiting_map_close = false
+	if not RunState.magic_recipe_received:
+		_start_recipe_dialogue()
+
+
+func _start_recipe_dialogue() -> void:
+	_dialogue_kind = "recipe"
+	_start_dialogue([
+		"这座冰堡，是为了纪念一位很久以前来到这里的魔法师而建造的。",
+		"不过，那时候的事情，我也只知道一些传闻。",
+		"豆奶看看画像，又回头看看奶蛙。",
+		"等等……怎么越看越觉得，你和他有点像呢？",
+		"诶？有吗？",
+		"哈哈，说不定是我看走眼了。",
+		"豆奶注意到了奶蛙随身携带的锅。",
+		"你是个厨师？",
+		"嗯……不过，我还只是个见习厨师。",
+		"那这个东西，或许你用得上。",
+		"豆奶走向收藏柜，从几本旧书中抽出一本泛黄的手札。",
+		"这是……食谱？",
+		"嗯！据说是百年前留下来的。不过里面大部分都是空白的，只留下了一种料理的做法。",
+		"奶蛙小心地翻开手札。第一页记载着冰沙弹的合成配方，往后的书页几乎都是空白。",
+		"冰沙弹……原来还可以这样制作。",
+		"我一直把它当作收藏品。不过，比起在柜子里落灰，它应该更适合跟着一位厨师去旅行吧。",
+		"可是，我还只是个见习厨师……",
+		"那有什么关系？剩下的空白，就留给你慢慢写满吧！",
+		"……谢谢你！",
+		"等你研究出什么好吃的料理，记得回来请我尝尝哦！",
+	], ["豆奶", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "奶蛙", "豆奶", "奶蛙", "豆奶"])
+
+
+func _show_recipe_reward() -> void:
+	var game := get_tree().current_scene
+	game.recipe_arrival_active = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_reward_layer = CanvasLayer.new()
+	_reward_layer.layer = 105
+	add_child(_reward_layer)
+	# 原始 MP4 对应的 Theora/Vorbis 转码，保留原片和音轨。
+	_reward_playback = ColorRect.new()
+	_reward_playback.color = Color.BLACK
+	_reward_playback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reward_layer.add_child(_reward_playback)
+	_reward_video = VideoStreamPlayer.new()
+	_reward_video.expand = true
+	_reward_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_playback.add_child(_reward_video)
+	_reward_playback.resized.connect(_layout_recipe_video)
+	_layout_recipe_video()
+	var skip := Button.new()
+	skip.text = "跳过动画  →"
+	skip.add_theme_font_size_override("font_size", 20)
+	_reward_playback.add_child(skip)
+	skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip.offset_left = -208.0
+	skip.offset_top = -70.0
+	skip.offset_right = -22.0
+	skip.offset_bottom = -22.0
+	skip.pressed.connect(_finish_recipe_video)
+	_reward_clock = 0.0
+	_reward_video.finished.connect(_finish_recipe_video)
+	_reward_video.stream = load("res://assets/cinematics/recipe_arrival.ogv") as VideoStream
+	if _reward_video.stream == null:
+		_finish_recipe_video()
+	else:
+		_reward_video.play()
+
+
+func _layout_recipe_video() -> void:
+	if not is_instance_valid(_reward_video):
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var width := minf(viewport_size.x, viewport_size.y * 16.0 / 9.0)
+	_reward_video.size = Vector2(width, width * 9.0 / 16.0)
+	_reward_video.position = (viewport_size - _reward_video.size) * 0.5
+
+
+func _finish_recipe_video() -> void:
+	if not is_instance_valid(_reward_video):
+		return
+	_reward_video.stop()
+	_reward_playback.hide()
+	_reward_playback.queue_free()
+	_reward_playback = null
+	_reward_video = null
+	_show_recipe_reward_card()
+
+
+func _show_recipe_reward_card() -> void:
+	var shade := ColorRect.new()
+	shade.color = Color(0.025, 0.035, 0.045, 0.9)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reward_layer.add_child(shade)
+	var book := preload("res://scripts/recipe_book_surface.gd").new()
+	book.size = Vector2(1160, 630)
+	shade.add_child(book)
+	var viewport_size := get_viewport().get_visible_rect().size
+	var fit := minf(viewport_size.x / 1160.0, viewport_size.y / 630.0) * 0.92
+	book.scale = Vector2.ONE * fit
+	book.position = (viewport_size - book.size * fit) * 0.5
+	_reward_text(book, "获得新物品", Vector2(150, 95), Vector2(420, 45), 26)
+	_reward_text(book, "旧食谱·旅途料理手札", Vector2(150, 152), Vector2(420, 70), 32)
+	_reward_text(book, "一本尚未写完的料理手札，\n能够记录旅途中发现的料理配方。", Vector2(150, 260), Vector2(420, 120), 22)
+	_reward_text(book, "食谱系统已解锁", Vector2(635, 95), Vector2(420, 55), 32)
+	_reward_text(book, "已收录配方：冰沙弹", Vector2(635, 178), Vector2(420, 50), 25)
+	var icon := preload("res://scripts/recipe_illustration.gd").new()
+	icon.position = Vector2(775, 235)
+	icon.size = Vector2(145, 110)
+	book.add_child(icon)
+	icon.set_kind("ice_shot")
+	_reward_text(book, "魔法水果 + 冰块", Vector2(635, 355), Vector2(420, 35), 22)
+	_reward_text(book, "故事还没有写完，\n剩下的每一页，都由你亲手书写。", Vector2(635, 399), Vector2(420, 80), 21)
+	_reward_text(book, "[F / Enter / Esc] 继续旅途", Vector2(300, 585), Vector2(570, 40), 22, Color("e9ce97"))
+	book.modulate.a = 0.0
+	var tween := create_tween()
+	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tween.tween_property(book, "modulate:a", 1.0, 0.25)
+
+
+
+func _reward_text(parent: Control, value: String, at: Vector2, box: Vector2, font_size: int, color := Color("493a2c")) -> void:
+	var label := Label.new()
+	label.text = value
+	label.position = at
+	label.size = box
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+
+
+func _close_recipe_reward() -> void:
+	if is_instance_valid(_reward_video):
+		_reward_video.stop()
+		_reward_video = null
+		_reward_playback = null
+	_reward_layer.queue_free()
+	_reward_layer = null
+	var game := get_tree().current_scene
+	game.recipe_arrival_active = false
+	get_tree().paused = false
+	Input.mouse_mode = _saved_mouse
+	game.hud.show_notice("旧食谱已放入背包 · 按 R 随身备餐")
+	head_to_door()
 
 
 ## 门开后：豆包经门洞走人大厅到喷泉/画像前（无骨骼，整体滑行+颠簸）
@@ -464,5 +641,5 @@ func _begin_after_key_walk() -> void:
 
 
 func _exit_tree() -> void:
-	if _open:
+	if _open or is_instance_valid(_reward_layer):
 		get_tree().paused = false

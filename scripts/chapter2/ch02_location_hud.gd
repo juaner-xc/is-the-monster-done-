@@ -27,10 +27,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	_banner = Banner.new()
 	add_child(_banner)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "SimHei"])
 	theme = Theme.new()
-	theme.default_font = font
 
 	_objective = PanelContainer.new()
 	_objective.name = "ActiveObjective"
@@ -108,6 +105,11 @@ func update_view(delta: float, position: Vector3, blocks: Node, riding: bool,
 	if next != _zone:
 		_zone = next
 		_zone_time = 0.0
+		if next == "kitchen" and not Ch02State.has("ch02.area_kitchen"):
+			Ch02State.set_flag("ch02.area_kitchen", true)
+			var scene := get_tree().current_scene
+			if scene != null and scene.has_method("_notice"):
+				scene.call("_notice", "灶上还空着。有食材的话，可以在这儿备两份。")
 	if _zone.is_empty() or _seen.has(_zone):
 		return
 	_zone_time += delta
@@ -145,10 +147,11 @@ func _area_at(p: Vector3) -> String:
 	if p.y < 2.5 and p.z >= 3.0 and p.z <= 42.0 and absf(p.x + 39.0) <= 25.0:
 		return "camp"
 	if p.y >= 3.8 and p.y < 6.7 and p.z >= -23.0 and p.z <= -6.0:
+		# 台地脚本与位置是交叉的：西侧那间摆的是灶台，东侧那间才是货架。
 		if p.x < -51.0:
-			return "warehouse"
-		if p.x > -27.0:
 			return "kitchen"
+		if p.x > -27.0:
+			return "warehouse"
 		return "plaza"
 	if absf(p.x + 39.0) > 21.0:
 		return ""

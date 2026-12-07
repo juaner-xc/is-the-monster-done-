@@ -46,8 +46,7 @@ const C_PATH := Color(0.42, 0.58, 0.72, 0.55)
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	font = SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei"])
+	font = ThemeDB.fallback_font
 	set_process(not board_display)
 
 
@@ -310,6 +309,11 @@ func _draw() -> void:
 	draw_arc(project(Vector2.ZERO), 5.0 * s, 0, TAU, 18, Color("ffffff"), 2)
 
 	if board_display:
+		for entry in [[Vector2(54,-53),"03"],[Vector2(-21,-127),"07"],[Vector2(62,-12),"11"]]:
+			var badge := project(entry[0]) + Vector2(-10,-25)
+			draw_rect(Rect2(badge,Vector2(32,22)),Color("344e61"))
+			draw_rect(Rect2(badge,Vector2(32,22)),Color("e0c28d"),false,1.0)
+			draw_string(font,badge+Vector2(6,16),entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color("fff0cf"))
 		return
 
 	# 飘雪动画

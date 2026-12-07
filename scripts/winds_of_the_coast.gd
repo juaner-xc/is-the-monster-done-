@@ -11,6 +11,7 @@ const EYE := Color("2f211b")
 const MUSIC_FULL_DISTANCE := 5.0
 const MUSIC_FADE_DISTANCE := 44.0
 const MUSIC_VOLUME_DB := -10.0
+const PERFORMANCE_DETAIL_RANGE := 20.0
 const MEMBERS := [
 	{ "name": "Bandleader", "at": Vector3(-2.90, 0.0, 0.12), "yaw": 0.12,
 		"skin": Color("edb92f"), "coat": Color("843037"), "hat": Color("4b5a36") },
@@ -56,6 +57,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_piano_mix = move_toward(_piano_mix, 0.20 if _piano_performing else 1.0, delta * 3.0)
 	_update_music()
+	if not is_instance_valid(_listener) or _listener.global_position.distance_squared_to(global_position) > PERFORMANCE_DETAIL_RANGE * PERFORMANCE_DETAIL_RANGE:
+		return
 	_time += delta
 	for i in _performers.size():
 		var phase := _time * 1.4 + i * 1.2

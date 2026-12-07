@@ -60,6 +60,78 @@ func _run() -> void:
 		scene.call("_ch02_close_map")
 		_check(not bool(map_view.call("is_open")), "再按一次能收起")
 
+	# 1b) 生活区 → 运输站：沿途要有指示灯串和三块导向牌
+	var guides := scene.find_child("RouteGuides", true, false)
+	_check(guides != null, "主路沿线有指示灯组")
+	if guides != null:
+		var lamps := (guides as Node).find_children("RouteLamp_*", "Node3D", true, false)
+		_check(lamps.size() >= 12, "主路沿线亮了 %d 盏指示灯" % lamps.size())
+		var off_axis := 0
+		for lamp in lamps:
+			var p: Vector3 = (lamp as Node3D).global_position
+			if absf(p.x + 39.0) > 5.0:
+				off_axis += 1
+		_check(off_axis == 0, "指示灯都钉在主路轴线上（偏出 %d 盏）" % off_axis)
+		var sign_nodes := scene.find_children("RouteGuide_*", "Node3D", true, false)
+		_check(sign_nodes.size() == 3, "沿途立了 %d 块导向牌" % sign_nodes.size())
+		var named := 0
+		for sign in sign_nodes:
+			for lab in (sign as Node).find_children("*", "Label3D", true, false):
+				if String((lab as Label3D).text).contains("运输站"):
+					named += 1
+		_check(named >= 3, "每块导向牌都写着运输站（%d 块）" % named)
+
+	# 1b2) 地图两级已知：仓库/小厨房不能画反；没去过的地方不提前写名字
+	if map_view != null:
+		var by_id := {}
+		for m in scene.call("_ch02_map_markers"):
+			by_id[String(m.get("id", ""))] = m
+		_check(by_id.has("warehouse") and by_id.has("kitchen"), "路线图上有仓库与小厨房两个地标")
+		if by_id.has("warehouse") and by_id.has("kitchen"):
+			var wx := float((by_id["warehouse"].get("pos") as Vector3).x)
+			var kx := float((by_id["kitchen"].get("pos") as Vector3).x)
+			_check(wx > kx, "备用小厨房在主路西侧、原料仓库在东侧（%.1f / %.1f）" % [wx, kx])
+		var camp: Dictionary = by_id.get("camp", {})
+		_check(bool(camp.get("heard", false)) and not bool(camp.get("known", false)),
+			"任务点过名的营地只算「听说过」，还没写名字")
+		var station: Dictionary = by_id.get("station", {})
+		_check(not bool(station.get("heard", false)) and not bool(station.get("known", false)),
+			"任务还没提到的运输站留一块空白")
+		state.call("set_flag", "ch02.seen_station", true)
+		var seen_by_id := {}
+		for m in scene.call("_ch02_map_markers"):
+			seen_by_id[String(m.get("id", ""))] = m
+		_check(bool(seen_by_id["station"].get("known")), "走近过的运输站会写进地图")
+
+	# 1b3) 音频：波形能出来、底噪带循环、场景常驻底噪已挂、铃真的接线了
+	var audio = preload("res://scripts/chapter2/ch02_audio.gd")
+	_check(audio.IDS.size() == 16, "音频配方共 16 条")
+	var bad_audio := 0
+	for id in audio.IDS:
+		var snd = audio.stream_for(String(id))
+		if snd == null or snd.data.size() == 0:
+			bad_audio += 1
+	_check(bad_audio == 0, "所有音频配方都能出波形（失败 %d）" % bad_audio)
+	var amb = audio.stream_for("amb_lava")
+	_check(amb != null and amb.loop_mode == AudioStreamWAV.LOOP_FORWARD, "熔岩底噪是可循环流")
+	_check(amb != null and absf(float(amb.data.size() / 2) / float(amb.mix_rate) - 12.0) < 0.06,
+			"底噪长 12 秒")
+	_check(audio.stream_for("bell") == audio.stream_for("bell"), "同一配方复用缓存，不重复算")
+	var amb_node := scene.get_node_or_null("Ch02Ambience") as AudioStreamPlayer
+	_check(amb_node != null and amb_node.stream != null, "场景根挂了常驻熔岩底噪")
+	var hub_node = scene.get("workshop_hub")
+	if hub_node != null and hub_node.get("_dock_bell") != null:
+		hub_node.call("_ring_dock_bell")
+		var wired := false
+		for child in (hub_node as Node).get_children():
+			if child is AudioStreamPlayer3D:
+				var p := child as AudioStreamPlayer3D
+				if p.stream == audio.stream_for("bell") and p.volume_db > -10.0:
+					wired = true
+		_check(wired, "卸货铃响的时候真的会发声")
+
+	# 1c) 一次性交互的回执：日记 / 食谱看完提示要变（放在 2) 里读过之后再验）
+
 	# 2) 帐篷与里面的东西
 	var tent = scene.get("tent_marker")
 	_check(tent != null, "中层大平台上有一顶旧帐篷")
@@ -86,11 +158,19 @@ func _run() -> void:
 		_check(not bool(state.call("get_flag", "ch02.soup_done", false)), "挡住时没有把汤做成")
 
 		# 日记与食谱
+		var diary_spot: Node = (tent as Node).get_node_or_null("TentDiarySpot")
+		var drawer_spot: Node = (tent as Node).get_node_or_null("TentDrawerSpot")
+		_check(diary_spot != null and not String(diary_spot.call("get_prompt")).contains("看过了"),
+				"没读过的日记提示还是「翻开」")
 		tent.call("_on_diary")
 		_check(bool(state.call("get_flag", "ch02.diary_read", false)), "翻过日记会记下 diary_read")
 		_stop_dialogue(tent)
+		_check(diary_spot != null and String(diary_spot.call("get_prompt")).contains("看过了"),
+				"读完日记后提示变成「看过了」")
 		tent.call("_on_drawer")
 		_check(bool(state.call("get_flag", "ch02.recipe_found", false)), "浅抽屉里能翻到黄金食谱")
+		_check(drawer_spot != null and String(drawer_spot.call("get_prompt")).contains("看过了"),
+				"翻过抽屉后提示变成「看过了」")
 
 		# 3) 做汤：再烧半格 → 倒吸 → 关侧阀 → 同一份汤出锅
 		tent.call("_on_cook")
@@ -116,6 +196,8 @@ func _run() -> void:
 	var objective: Script = load("res://scripts/chapter2/ch02_objective.gd")
 	var hud_stage: Dictionary = objective.stage()
 	_check(String(hud_stage.get("id", "")) == "clear", "车撞之后任务变成清运输线")
+	_check(String(hud_stage.get("where", "")).contains("运输站"),
+		"任务卡写清往哪走（北面运输站）")
 	var rows: Array = hud_stage.get("lines", [])
 	_check(rows.size() == 2 and String(rows[0]).contains("0/3") and String(rows[1]).contains("0/5"),
 		"屏幕上同时显示喷气阀与运输线敌人计数（%s）" % str(rows))
@@ -132,10 +214,84 @@ func _run() -> void:
 	hud_stage = objective.stage()
 	rows = hud_stage.get("lines", [])
 	_check(String(hud_stage.get("id", "")) == "warehouse", "清完运输线后任务指向仓库")
+	_check(String(hud_stage.get("where", "")).contains("东侧"), "仓库任务卡写明在主路东侧")
 	_check(rows.size() == 2 and String(rows[1]).contains("运输记录"), "任务卡会提示货架上的运输记录")
 	state.call("set_flag", "player_has_transport_record", true)
 	hud_stage = objective.stage()
 	_check((hud_stage.get("lines", []) as Array).size() == 1, "看过记录后这条子项会消失")
+
+	# 4d) 帐篷线两个条件缺一不可：食谱 + 那锅汤
+	state.call("set_flag", "ch02.energy_branch_set", true)
+	state.call("set_flag", "ch02.tent_seen", true)
+	state.call("set_flag", "ch02.recipe_found", false)
+	state.call("set_flag", "ch02.soup_done", false)
+	hud_stage = objective.stage()
+	rows = hud_stage.get("lines", [])
+	_check(String(hud_stage.get("id", "")) == "soup"
+			and rows.size() == 2
+			and String(rows[0]).contains("食谱")
+			and String(rows[1]).contains("汤"),
+			"没拿食谱也没做汤时，任务卡把两件事都列出来（%s）" % str(rows))
+	state.call("set_flag", "ch02.recipe_found", true)
+	hud_stage = objective.stage()
+	rows = hud_stage.get("lines", [])
+	_check(String(hud_stage.get("id", "")) == "soup"
+			and rows.size() == 1 and String(rows[0]).contains("汤"),
+			"拿到食谱后任务卡只差那一锅汤（%s）" % str(rows))
+	state.call("set_flag", "ch02.soup_done", true)
+	hud_stage = objective.stage()
+	_check(String(hud_stage.get("id", "")) == "boss",
+			"食谱与汤都完成后任务才指向主炉")
+	if hud != null:
+		hud.call("refresh")
+		var where_label: Label = hud.get("_where")
+		_check(where_label != null and where_label.visible and where_label.text.contains("控制台"),
+			"方位词真的画到任务卡上（%s）" % (where_label.text if where_label != null else "无"))
+
+	# 4e) 支线单独一栏：陶陶卡阀的时候，主线不能被顶掉
+	# 这一段只验卡阀那条，先把料理支线置为「已完成」，免得两条支线抢同一个卡位
+	var inv := RunState.cooking_inventory
+	var pudding_before := inv.dish_count("dish_lava_pudding")
+	inv.add_dish("dish_lava_pudding", 1)
+	state.call("set_flag", "ch02.valve_seen", true)
+	state.call("set_flag", "ch02.valve_shift", false)
+	state.call("set_flag", "ch02.boss_down", false)
+	state.call("set_flag", "ch02.after_choice", false)
+	var side: Dictionary = objective.side()
+	_check(String(side.get("id", "")) == "valve_shift", "陶陶卡阀这条支线有自己的卡面")
+	hud_stage = objective.stage()
+	_check(String(hud_stage.get("id", "")) == "boss", "支线出现时主线仍是主炉控制区")
+	var side_card = scene.get("objective_hud")
+	_check(side_card != null, "任务卡 HUD 已生成")
+	if side_card != null:
+		side_card.call("refresh")
+		var hud_title: Label = side_card.get("_title")
+		var side_box: VBoxContainer = side_card.get("_side_box")
+		var side_title: Label = side_card.get("_side_title")
+		_check(hud_title != null and hud_title.text == "去主炉控制区", "任务卡标题还是主线")
+		_check(side_box != null and side_box.visible, "任务卡下半区亮起支线")
+		_check(side_title != null and side_title.text == "支阀还在漏压", "支线标题写进下半区")
+	state.call("set_flag", "ch02.valve_shift", true)
+	_check((objective.side() as Dictionary).is_empty(), "关掉支阀后支线收掉")
+	if side_card != null:
+		side_card.call("refresh")
+		var side_box_after: VBoxContainer = side_card.get("_side_box")
+		_check(side_box_after != null and not side_box_after.visible, "支线做完后下半区收起")
+	state.call("set_flag", "ch02.valve_seen", false)
+	inv.dishes["dish_lava_pudding"] = pudding_before
+	if pudding_before <= 0:
+		inv.dishes.erase("dish_lava_pudding")
+	inv.changed.emit()
+
+	# 4f) 料理支线：进了小厨房、灶上还空着才出现；做出甜点就收
+	state.call("set_flag", "ch02.area_kitchen", true)
+	side = objective.side()
+	_check(String(side.get("id", "")) == "cook", "小厨房里出现料理支线")
+	_check(String(side.get("title", "")).contains("灶"), "料理支线卡面写的是灶")
+	inv.add_dish("dish_lava_candy", 1)
+	_check((objective.side() as Dictionary).is_empty(), "做出甜点后料理支线收掉")
+	inv.dishes["dish_lava_candy"] = 0
+	inv.changed.emit()
 
 	# 4c) 战后选了「留下」，任务卡要出现接燃料这一段
 	state.call("set_flag", "ch02.boss_down", true)
@@ -152,6 +308,34 @@ func _run() -> void:
 	var blocks_node: Node = scene.get("workshop_hub").get("_blocks")
 	_check(blocks_node != null, "运输站/主炉区块已建好")
 	if blocks_node != null:
+		# 分步指引：三个阀里只亮最近的一个，关掉后换下一个
+		var transport_valves: Array = blocks_node.get("_valves")
+		_check(transport_valves is Array and (transport_valves as Array).size() == 3,
+				"运输站有三个可关的喷气阀")
+		if transport_valves is Array and (transport_valves as Array).size() == 3:
+			blocks_node.call("_refresh_valve_hint")
+			var lit: Array = []
+			for valve in transport_valves:
+				var ring = valve.get("_hint_ring")
+				if ring != null and bool((ring as Node3D).visible):
+					lit.append(valve)
+			_check(lit.size() == 1, "三个喷气阀里只亮一个红轮（%d）" % lit.size())
+			if lit.size() == 1:
+				var first: Node = lit[0]
+				first.call("interact", null)
+				blocks_node.call("_refresh_valve_hint")
+				var next_lit: Array = []
+				for valve in transport_valves:
+					var ring = valve.get("_hint_ring")
+					if ring != null and bool((ring as Node3D).visible):
+						next_lit.append(valve)
+				_check(next_lit.size() == 1 and next_lit[0] != first,
+						"关掉当前阀后红轮换到下一个")
+				var notice = scene.get("_notice_label")
+				var notice_text := String(notice.text) if notice != null else ""
+				_check(notice_text.contains("喷气阀") and notice_text.contains("运输线"),
+						"关阀通告把两个计数并成一行（%s）" % notice_text)
+
 		var boss: Node = blocks_node.get("_boss")
 		_check(boss != null, "千席宴炉本体已生成")
 		var valves: Array = boss.get("_valves") if boss != null else []
@@ -161,6 +345,19 @@ func _run() -> void:
 			_check(String(v.call("get_prompt")).contains("扳不动"), "平时侧阀扳不动")
 			boss.call("_set_valve_window", true)
 			_check(String(v.call("get_prompt")).contains("关闭"), "过载时侧阀可以关")
+
+			# 关掉之后，新一轮过载必须把灯和转轮一起复位，不能只清 closed。
+			v.call("interact", null)
+			var indicator = v.get("_indicator")
+			_check(bool(v.get("closed")), "过载窗口里按 F 能把侧阀关上")
+			boss.call("_reset_valves")
+			_check(not bool(v.get("closed")), "新一轮侧阀恢复为可再次关闭")
+			_check(indicator != null and indicator.material_override == v.get("_indicator_base"),
+					"复位后指示灯回到橙色初始材质")
+			await get_tree().process_frame
+			var wheel = v.get("_wheel")
+			_check(wheel == null or absf(float(wheel.rotation.z) - float(v.get("_wheel_base_z"))) < 0.001,
+					"复位后转轮回到初始角度")
 
 
 	# 6) 升降台只负责上升；出口是它后面那道岩壁

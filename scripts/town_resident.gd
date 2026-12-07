@@ -1,8 +1,9 @@
 extends Node3D
-## 圣诞小镇的居民。纯氛围角色：站在广场上和玩家说几句话，不参战、不掉落、不推动剧情。
+## 圣诞小镇居民。远处保留模型，玩家走近后再更新表情、道具和交互。
 ## 模型从 GLB 载入后按目标身高归一化，并自动落地对齐。
 
 const INTERACT_RANGE := 2.8
+const ACTIVE_RANGE := 13.0
 const PROMPT_COLOR := Color(1.0, 0.92, 0.78)
 const PANEL_BG := Color("263c3df5")
 const PANEL_BORDER := Color("b3a27b")
@@ -17,10 +18,12 @@ var target_height: float = 1.5
 ## 呼吸/摇晃幅度，越高越"晃"
 var sway: float = 0.012
 var dialogue: Array = []
+var encore_dialogue: Array = []
+var encore_ingredient := ""
 var ambient_dialogue := false
 var audience_only := false
 
-var _player_near := false
+var _nearby_player: CharacterBody3D
 var _ambient_speaking := false
 var _prompt: Label3D
 var _body: Node3D
@@ -44,6 +47,8 @@ var _saved_mouse := Input.MOUSE_MODE_VISIBLE
 
 
 func _ready() -> void:
+	set_process(false)
+	set_process_unhandled_input(false)
 	if audience_only:
 		_t = randf() * TAU
 		_load_model()
@@ -53,17 +58,17 @@ func _ready() -> void:
 	_t = randf() * TAU
 	_load_model()
 	_build_prompt()
-	if not ambient_dialogue:
-		_build_ui()
 	_build_collision()
 	_build_area()
 
 
 func _build_area() -> void:
 	var area := Area3D.new()
+	area.collision_layer = 0
+	area.monitorable = false
 	var cs := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
-	shape.radius = INTERACT_RANGE
+	shape.radius = ACTIVE_RANGE
 	cs.shape = shape
 	cs.position.y = target_height * 0.5
 	area.add_child(cs)
@@ -139,6 +144,7 @@ func _finish_model(box: AABB) -> void:
 			for i in 3:
 				var steam := _orb(Vector3.ZERO, Vector3(0.125, 0.095, 0.105), Color(0.88, 0.83, 0.69, 0.31))
 				steam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				steam.hide()
 				_cocoa_steam.append(steam)
 			_cocoa_rim_height = box.end.y
 
@@ -218,10 +224,7 @@ func _build_ui() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(root)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC"])
 	var skin := Theme.new()
-	skin.default_font = font
 	skin.default_font_size = 18
 	root.theme = skin
 
@@ -271,16 +274,43 @@ func _build_ui() -> void:
 
 
 func _on_body_entered(b: Node3D) -> void:
-	if b.is_in_group("Player"):
-		_player_near = true
+	if b is CharacterBody3D and b.is_in_group("player"):
+		_nearby_player = b
+		set_process(true)
 
 
 func _on_body_exited(b: Node3D) -> void:
-	if b.is_in_group("Player"):
-		_player_near = false
+	if b == _nearby_player:
+		_sleep()
+
+
+func _sleep() -> void:
+	_nearby_player = null
+	set_process(false)
+	set_process_unhandled_input(_open)
+	_prompt.hide()
+	for puff in _cocoa_steam:
+		puff.hide()
+
+
+func _can_interact() -> bool:
+	return is_instance_valid(_nearby_player) and _nearby_player.is_physics_processing() \
+			and _nearby_player.health > 0.0 and not _ambient_speaking and not get_tree().paused \
+			and global_position.distance_squared_to(_nearby_player.global_position) <= INTERACT_RANGE * INTERACT_RANGE
 
 
 func _process(delta: float) -> void:
+	if not is_instance_valid(_nearby_player):
+		_sleep()
+		return
+	var can_talk := not _open and _can_interact()
+	if can_talk and not _prompt.visible and not encore_ingredient.is_empty():
+		_prompt.text = "F · 领取首演谢礼" if RunState.town_first_performance_done and not RunState.town_encore_gifts.has(resident_id) else "按 F 和" + display_name + "说话"
+	_prompt.visible = can_talk
+	if is_processing_unhandled_input() != (_open or can_talk):
+		set_process_unhandled_input(_open or can_talk)
+	if get_tree().paused:
+		return
 	_t += delta
 	if _body != null:
 		# 站着的轻微呼吸 + 前后一点点晃，静止角色不至于像雕塑
@@ -300,9 +330,7 @@ func _process(delta: float) -> void:
 			var puff := _cocoa_steam[i]
 			puff.position = Vector3(-0.18 + sin(i + phase * 2.8) * 0.08, _cocoa_rim_height + phase * 0.35, 0.02)
 			puff.scale = Vector3(0.10, 0.07, 0.09) * sin(phase * PI)
-	if _prompt != null:
-		_prompt.visible = _player_near and not _open and not _ambient_speaking and not get_tree().paused \
-				and not Engine.is_editor_hint()
+			puff.show()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -313,7 +341,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_advance()
 		return
-	if Engine.is_editor_hint() or not _player_near or _ambient_speaking or get_tree().paused:
+	if not _can_interact():
 		return
 	if event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
@@ -334,8 +362,20 @@ func _speak_without_pausing() -> void:
 func _open_dialogue() -> void:
 	if dialogue.is_empty():
 		return
-	_active_dialogue = dialogue.duplicate()
-	if RunState.snow_town_lights_stage == 1 and resident_id == "candy":
+	if _panel == null:
+		_build_ui()
+	if RunState.town_first_performance_done and not encore_dialogue.is_empty():
+		_active_dialogue = encore_dialogue.duplicate()
+		if not encore_ingredient.is_empty() and not RunState.town_encore_gifts.has(resident_id):
+			if RunState.claim_town_encore_gift(resident_id, encore_ingredient):
+				_active_dialogue.append("获得「%s」×1，已放入背包。" % FoodData.ingredient_name(encore_ingredient))
+			else:
+				_active_dialogue.append("食材暂未领取，稍后再来找我。")
+	else:
+		_active_dialogue = dialogue.duplicate()
+	if RunState.town_first_performance_done and RunState.snow_town_lights_stage == 0 and resident_id == "candy":
+		_active_dialogue.append("旧站收走的那车废料里可能有灯串。先去雪原礼堂找豆奶，看过旧运输路线图，就能沿着雪地里的灯去找。")
+	elif RunState.snow_town_lights_stage == 1 and resident_id == "candy":
 		_active_dialogue.append("那是我家屋顶！看，灯线拖进旧货运站了，站台上有根扳道杆。")
 	elif RunState.snow_town_lights_stage == 4:
 		match resident_id:
@@ -344,6 +384,7 @@ func _open_dialogue() -> void:
 			"cocoa", "candy": _active_dialogue.append("灯又亮了，我记得是你找回来的。篝火边给你留了一只碗。")
 	_index = 0
 	_open = true
+	_prompt.hide()
 	_saved_mouse = Input.mouse_mode
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

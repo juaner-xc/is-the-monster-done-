@@ -13,6 +13,7 @@ extends StaticBody3D
 signal defeated
 
 const ENEMY_GROUP := "enemies"
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 enum State { IDLE, VENT_TELEGRAPH, VENT, FAN_TELEGRAPH, FAN, OVERLOAD, STAGGER, DEAD }
 
@@ -56,12 +57,25 @@ func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 	if state == State.DEAD:
 		return
 	var dealt := amount * (2.0 if state == State.STAGGER else 1.0)
+	# 料理联动：炉子憋着一口气的时候，兜里那颗硬糖才咬得最狠
+	if state == State.OVERLOAD and _player_buff("dish_lava_candy") > 0.0:
+		dealt *= 1.5
 	hp = maxf(0.0, hp - dealt)
 	if _bar != null:
 		_bar.scale.x = maxf(0.02, hp / max_hp)
 	_flash()
 	if hp <= 0.0:
 		_die()
+
+
+## 玩家身上这道菜的 buff 还剩多少秒，0 表示没在生效
+func _player_buff(id: String) -> float:
+	var target := get_tree().get_first_node_in_group("player")
+	if target == null:
+		return 0.0
+	if target.has_method("buff_left"):
+		return float(target.call("buff_left", id))
+	return 0.0
 
 
 ## Boss 用的接口：玩家用冰沙弹打会调到这里
@@ -200,12 +214,14 @@ func _spit_fan() -> void:
 	var projectile_scene: PackedScene = load("res://scenes/enemy_projectile.tscn")
 	if projectile_scene == null:
 		return
+	# 料理联动：嘴里的乳酱糊住一层，喷过来的热流滑掉三成
+	var spray_damage := 8.0 * (0.7 if _player_buff("dish_smooth_sauce") > 0.0 else 1.0)
 	for i in 5:
 		var spread := deg_to_rad(-24.0 + 12.0 * float(i))
 		var shot := projectile_scene.instantiate()
 		scene.add_child(shot)
 		shot.configure(global_position + Vector3(0, 2.2, 0) + direction * 2.2,
-				direction.rotated(Vector3.UP, spread), 8.0, 9.0, Color("c2501e"))
+				direction.rotated(Vector3.UP, spread), spray_damage, 9.0, Color("c2501e"))
 		shot.add_to_group("boss_projectiles")
 	if _core != null:
 		var material := _core.material_override as StandardMaterial3D
@@ -220,6 +236,7 @@ func _erupt_vents() -> void:
 
 func _start_overload() -> void:
 	state = State.OVERLOAD
+	AUDIO.play_3d(self, "boss_roar", global_position + Vector3(0.0, 2.0, 0.0), -3.0, 70.0)
 	_timer = overload_charge
 	_valves_used = 0
 	_reset_valves()
@@ -252,7 +269,11 @@ func _enter_stagger(duration: float) -> void:
 func _reset_valves() -> void:
 	for valve in _valves:
 		if is_instance_valid(valve):
-			valve.closed = false
+			# 只清 closed 不够：指示灯、转轮还停在「已关闭」，第二轮会被误读成扳过了。
+			if valve.has_method("reset_visual"):
+				valve.call("reset_visual")
+			else:
+				valve.closed = false
 
 
 func _burst(at: Vector3, radius: float) -> void:
@@ -303,6 +324,8 @@ func _flash() -> void:
 
 func _die() -> void:
 	state = State.DEAD
+	# 炉体塌下去的那一下：闷响压住，别做成爆炸
+	AUDIO.play_3d(self, "clank", global_position + Vector3(0.0, 1.5, 0.0), -3.0, 80.0)
 	_burst(global_position + Vector3(0, 2.0, 0), 6.0)
 	defeated.emit()
 	if _core != null:

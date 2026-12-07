@@ -2,6 +2,7 @@ extends Node
 
 const SAVE_PATH := "user://adventure.cfg"
 const PERSIST_PROGRESS := false
+const TOWN_PERFORMANCE_TIP := 6
 const CHAPTERS := [
 	{"id": "snow", "title": "第一章 · 雪原边境", "status": "available", "scene": "res://scenes/main.tscn", "debug_hint": "战斗 / 烤炉二阶段 / 炉芯剧情"},
 	{"id": "second", "title": "第二章 · 火山洞窟", "status": "available", "scene": "res://scenes/chapter2/volcano_cave.tscn", "debug_hint": "工坊剧情 / 战斗 / 三层平台"},
@@ -64,6 +65,11 @@ var snow_opening_seen := false
 var snowleaf_rack_claimed := false
 var holiday_coins_claimed := false
 var coins := 0
+var curio_owned: Dictionary = {}
+var town_first_performance_done := false
+var town_tips_collected := 0
+var town_encore_gifts: Dictionary = {}
+var town_leave_light_gift := false
 
 func claim_holiday_coins() -> bool:
 	if holiday_coins_claimed:
@@ -80,6 +86,79 @@ func award_coins(amount: int) -> bool:
 	if save_progress() == OK:
 		return true
 	coins -= amount
+	return false
+
+
+func trade_curio(id: String, price: int, buying: bool) -> bool:
+	if id not in ["spring_boots", "clockwork_deer", "flying_pan"] or price <= 0:
+		return false
+	if buying:
+		if curio_owned.has(id) or coins < price:
+			return false
+		curio_owned[id] = true
+		if award_coins(-price):
+			return true
+		curio_owned.erase(id)
+	else:
+		if not curio_owned.has(id):
+			return false
+		curio_owned.erase(id)
+		if award_coins(int(price / 2.0)):
+			return true
+		curio_owned[id] = true
+	return false
+
+
+func buy_town_leave_light_gift() -> bool:
+	if town_leave_light_gift or coins < 10:
+		return false
+	town_leave_light_gift = true
+	if award_coins(-10):
+		return true
+	town_leave_light_gift = false
+	return false
+
+
+func record_town_performance() -> bool:
+	if town_first_performance_done:
+		return false
+	town_first_performance_done = true
+	if save_progress() == OK:
+		return true
+	town_first_performance_done = false
+	return false
+
+
+func town_tips_remaining() -> int:
+	return TOWN_PERFORMANCE_TIP - town_tips_collected if town_first_performance_done else 0
+
+
+func collect_town_tips(amount: int) -> bool:
+	if amount <= 0 or amount > town_tips_remaining():
+		return false
+	town_tips_collected += amount
+	if award_coins(amount):
+		return true
+	town_tips_collected -= amount
+	return false
+
+
+func claim_town_encore_gift(resident_id: String, ingredient_id: String) -> bool:
+	if not town_first_performance_done or town_encore_gifts.has(resident_id):
+		return false
+	var previous := cooking_inventory.ingredient_count(ingredient_id)
+	town_encore_gifts[resident_id] = true
+	# Save the gift flag and inventory together before notifying the inventory UI.
+	cooking_inventory.ingredients[ingredient_id] = previous + 1
+	if save_progress() == OK:
+		cooking_inventory.ingredient_gained.emit(ingredient_id, previous + 1)
+		cooking_inventory.changed.emit()
+		return true
+	town_encore_gifts.erase(resident_id)
+	if previous == 0:
+		cooking_inventory.ingredients.erase(ingredient_id)
+	else:
+		cooking_inventory.ingredients[ingredient_id] = previous
 	return false
 
 
@@ -116,10 +195,9 @@ var guards: Array = []
 var cooking_journal: Array[String] = []
 
 # ---- 冰堡支线：任务道具与状态 ----
+var wall_portal_unlocked := false
 var quest_items: Dictionary = {}
 var ice_castle_keys_returned := false
-## 死亡后重开才在复活点墙面出现传送阵，开局/剧情阶段不显示。
-var wall_portal_unlocked := false
 
 func give_item(id: String, n := 1) -> void:
 	quest_items[id] = quest_items.get(id, 0) + n
@@ -225,6 +303,11 @@ func save_progress() -> Error:
 	config.set_value("hero", "name", player_name)
 	config.set_value("hero", "magic_progress", magic_progress.to_data())
 	config.set_value("hero", "coins", coins)
+	config.set_value("snow_town", "curio_owned", curio_owned)
+	config.set_value("snow_town", "first_performance_done", town_first_performance_done)
+	config.set_value("snow_town", "tips_collected", town_tips_collected)
+	config.set_value("snow_town", "encore_gifts", town_encore_gifts)
+	config.set_value("snow_town", "leave_light_gift", town_leave_light_gift)
 	config.set_value("cooking", "journal", cooking_journal)
 	config.set_value("cooking","ingredients",cooking_inventory.ingredients)
 	config.set_value("cooking","dishes",cooking_inventory.dishes)
@@ -237,8 +320,8 @@ func save_progress() -> Error:
 	config.set_value("snow_story", "match_errand_stage", match_girl_stage)
 	config.set_value("snow_story", "town_lights_stage", snow_town_lights_stage)
 	config.set_value("snow_story", "quest_items", quest_items)
-	config.set_value("snow_story", "ice_castle_keys_returned", ice_castle_keys_returned)
 	config.set_value("snow_story", "wall_portal_unlocked", wall_portal_unlocked)
+	config.set_value("snow_story", "ice_castle_keys_returned", ice_castle_keys_returned)
 	config.set_value("journey", "chapter", chapter_id)
 	config.set_value("journey", "completed_chapters", completed_chapters)
 	config.set_value("journey", "row", current_row)
@@ -279,14 +362,21 @@ func load_progress() -> void:
 	snowleaf_rack_claimed = bool(config.get_value("snow_story", "snowleaf_rack_claimed", false))
 	holiday_coins_claimed = bool(config.get_value("snow_story", "holiday_coins_claimed", false))
 	coins = maxi(0, int(config.get_value("hero", "coins", 0)))
+	var owned_curio: Variant = config.get_value("snow_town", "curio_owned", {})
+	curio_owned = owned_curio if owned_curio is Dictionary else {}
+	town_first_performance_done = bool(config.get_value("snow_town", "first_performance_done", false))
+	town_tips_collected = clampi(int(config.get_value("snow_town", "tips_collected", 0)), 0, TOWN_PERFORMANCE_TIP)
+	var saved_encore_gifts: Variant = config.get_value("snow_town", "encore_gifts", {})
+	town_encore_gifts = saved_encore_gifts if saved_encore_gifts is Dictionary else {}
+	town_leave_light_gift = bool(config.get_value("snow_town", "leave_light_gift", false))
 	magic_recipe_received = bool(config.get_value("snow_story", "magic_recipe_received", false))
 	snow_portrait_seen = bool(config.get_value("snow_story", "portrait_seen", false))
 	snow_route_unlocked = bool(config.get_value("snow_story", "route_unlocked", false))
 	snow_pass_recipe_taught = bool(config.get_value("snow_story", "pass_recipe_taught", false))
+	wall_portal_unlocked = bool(config.get_value("snow_story", "wall_portal_unlocked", false))
 	var saved_quest_items: Variant = config.get_value("snow_story", "quest_items", {})
 	quest_items = saved_quest_items if saved_quest_items is Dictionary else {}
 	ice_castle_keys_returned = bool(config.get_value("snow_story", "ice_castle_keys_returned", false))
-	wall_portal_unlocked = bool(config.get_value("snow_story", "wall_portal_unlocked", false))
 	match_girl_stage = clampi(int(config.get_value("snow_story", "match_errand_stage", 0)), 0, 4)
 	snow_town_lights_stage = clampi(int(config.get_value("snow_story", "town_lights_stage", 0)), 0, 4)
 	# 旧版火柴流程留下的道具仍可使用。
@@ -351,6 +441,11 @@ func reset_run() -> void:
 	snowleaf_rack_claimed = false
 	holiday_coins_claimed = false
 	coins = 0
+	curio_owned.clear()
+	town_first_performance_done = false
+	town_tips_collected = 0
+	town_encore_gifts.clear()
+	town_leave_light_gift = false
 	magic_recipe_received = false
 	snow_portrait_seen = false
 	snow_route_unlocked = false
@@ -358,8 +453,8 @@ func reset_run() -> void:
 	match_girl_stage = 0
 	snow_town_lights_stage = 0
 	quest_items.clear()
-	ice_castle_keys_returned = false
 	wall_portal_unlocked = false
+	ice_castle_keys_returned = false
 	recipe_arrival_seen = false
 	chapter_mode = false
 	completed_chapters.clear()

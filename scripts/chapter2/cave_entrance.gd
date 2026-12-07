@@ -423,11 +423,8 @@ func _build_lever(x: float, floor_y: float) -> void:
 
 # ------------------------------------------------------------------ 「火山洞窟」墙字
 func _build_sign(mouth_x: float, floor_y: float) -> void:
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimHei", "SimSun"])
 	var sign := Label3D.new()
 	sign.text = "火山洞窟"
-	sign.font = font
 	sign.font_size = 220
 	sign.pixel_size = 0.0042
 	sign.modulate = Color("ffe9b8")

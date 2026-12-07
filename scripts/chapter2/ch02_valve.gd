@@ -4,6 +4,7 @@ extends Node3D
 ## 只负责「被按 F 关闭」和发信号，具体后果交给场景。
 
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 signal turned
 
@@ -18,8 +19,18 @@ var closed := false
 ## 窗口外按下时把提示交给场景（Boss 场用它说「它还没开始抽热」）
 var hint_target: Node
 var _wheel: Node3D
+var _spin_tween: Tween
 var _light: OmniLight3D
 var _indicator: MeshInstance3D
+## 运输站分步指引：只有「当前该关的那个阀」亮红轮
+var _hint_ring: MeshInstance3D
+var _hint_tween: Tween
+## 复位用的初始视觉：Boss 每一轮过载都要把「已关闭」的绿光/转轮恢复原样，
+## 否则第二轮阀门看着还是关的，玩家不会再去扳。
+var _indicator_base: Material
+var _wheel_base_z := 0.0
+var _light_base_color := Color(1.0, 0.55, 0.2)
+var _light_base_energy := 1.0
 
 
 func _ready() -> void:
@@ -54,15 +65,56 @@ func interact(_who: Node) -> void:
 		ok.emission = Color(0.25, 0.85, 0.4)
 		ok.emission_energy_multiplier = 1.8
 		_indicator.material_override = ok
+	AUDIO.play_3d(self, "valve_turn", global_position, -9.0, 18.0)
 	turned.emit()
+
+
+## 新一轮开始前把视觉状态也复位：灯回到橙色、转轮回到初始角度。
+## `closed` 由调用方清；这里只管「看起来是不是还关着」。
+func reset_visual() -> void:
+	closed = false
+	if _spin_tween != null and _spin_tween.is_valid():
+		_spin_tween.kill()
+		_spin_tween = null
+	if _indicator != null and _indicator_base != null:
+		_indicator.material_override = _indicator_base
+	if _wheel != null:
+		_wheel.rotation.z = _wheel_base_z
+	if _light != null:
+		_light.light_color = _light_base_color
+		_light.light_energy = _light_base_energy
+
+
+## 分步指引：地面红轮只亮在当前目标上，关掉一个再换下一个。
+func set_step_hint(on: bool) -> void:
+	if _hint_ring == null:
+		return
+	if on:
+		if _hint_ring.visible:
+			return
+		_hint_ring.visible = true
+		_hint_ring.scale = Vector3.ONE
+		_hint_tween = create_tween().set_loops()
+		_hint_tween.tween_property(_hint_ring, "scale", Vector3.ONE * 1.12, 0.7) \
+				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_hint_tween.tween_property(_hint_ring, "scale", Vector3.ONE, 0.7) \
+				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	else:
+		_hint_ring.visible = false
+		_hint_ring.scale = Vector3.ONE
+		if _hint_tween != null and _hint_tween.is_valid():
+			_hint_tween.kill()
+		_hint_tween = null
 
 
 ## 转半圈：让「按了 F」这件事有反馈
 func _spin() -> void:
 	if _wheel == null:
 		return
-	var tween := create_tween()
-	tween.tween_property(_wheel, "rotation:z", _wheel.rotation.z + PI, 0.45) \
+	if _spin_tween != null and _spin_tween.is_valid():
+		_spin_tween.kill()
+	_spin_tween = create_tween()
+	_spin_tween.tween_property(_wheel, "rotation:z", _wheel_base_z + PI, 0.45) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
@@ -205,8 +257,34 @@ func _build() -> void:
 	_indicator.material_override = warn
 	add_child(_indicator)
 
+	# 分步指引的红轮：平铺在底座外圈，默认不显示，由场景挑「当前该关的那一个」
+	_hint_ring = MeshInstance3D.new()
+	_hint_ring.name = "StepHint"
+	var hint_mesh := TorusMesh.new()
+	hint_mesh.inner_radius = 0.82
+	hint_mesh.outer_radius = 1.0
+	_hint_ring.mesh = hint_mesh
+	_hint_ring.position = Vector3(0, 0.09, 0)
+	var hint_mat := StandardMaterial3D.new()
+	hint_mat.albedo_color = Color(1.0, 0.24, 0.1, 0.85)
+	hint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hint_mat.emission_enabled = true
+	hint_mat.emission = Color(1.0, 0.26, 0.1)
+	hint_mat.emission_energy_multiplier = 3.0
+	hint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_hint_ring.material_override = hint_mat
+	_hint_ring.visible = false
+	add_child(_hint_ring)
+
 	# 指示灯本身就是自发光的，不再额外挂一盏点光源
 	_light = null
+
+	# 记下初始状态，供 Boss 每轮过载前复位
+	_indicator_base = warn
+	_wheel_base_z = _wheel.rotation.z
+	if _light != null:
+		_light_base_color = _light.light_color
+		_light_base_energy = _light.light_energy
 
 
 func _metal() -> StandardMaterial3D:

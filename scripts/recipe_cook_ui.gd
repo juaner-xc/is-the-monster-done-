@@ -116,16 +116,18 @@ func _select(id: String) -> void:
 		_first = ""
 		_refresh()
 		return
-	var found := ""
+	var recipe_id := ""
+	var dish_id := ""
 	for data in _recipes():
 		if pair.has(data[2]) and pair.has(data[3]):
-			found = data[0]
+			recipe_id = data[0]
+			dish_id = data[1]
 			break
 	inv.take_pair(pair[0], pair[1])
-	if found != "":
-		inv.add_dish(found, 1)
-		RunState.record_cooked_recipe(found)
-		_hint("食谱合成料理 · " + FoodData.dish_name(found) + " ×1 已放入背包")
+	if not dish_id.is_empty():
+		inv.add_dish(dish_id, 1)
+		RunState.record_cooked_recipe(recipe_id)
+		_hint("食谱合成料理 · " + FoodData.dish_name(dish_id) + " ×1 已放入背包")
 	else:
 		inv.add_ingredient(FoodData.BURNT)
 		_hint("食谱合成料理 · 糊掉的东西")

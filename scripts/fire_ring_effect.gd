@@ -7,9 +7,9 @@ signal enemy_hit(enemy: Node)
 
 const RING_BASE := 3.2  # 与 fire_ring.tres 主半径一致，用于把缩放映射到世界半径
 const ImpactRing3D = preload("res://scripts/impact_ring_3d.gd")
-const BurningEffect = preload("res://scripts/burning_effect.gd")
+const FireRingSpark = preload("res://scripts/fire_ring_spark.gd")
 const HIT_KNOCKBACK := 5.5  ## 命中弹开力度，与玩家近战挥锅一致
-const IGNITE_EVERY := 3     ## 每三次火圈触发一次燃烧
+const IGNITE_EVERY := 3     ## 每三次真实施放触发一次加强版火花
 
 static var cast_count := 0
 
@@ -26,17 +26,22 @@ var _finishing := false
 var _visual_only := false
 var _ignite := false
 var _targets: Array = []
+var _triggers_cooking := true
 
 
-func configure(center: Vector3, damage: float, max_radius: float, duration: float, visual_only := false, targets: Array = []) -> void:
+func configure(center: Vector3, damage: float, max_radius: float, duration: float, visual_only := false, targets: Array = [], triggers_cooking := true) -> void:
 	_center = center
 	_damage = damage
 	_max_radius = max_radius
 	_duration = duration
 	_visual_only = visual_only
 	_targets = targets.duplicate()
-	cast_count += 1
-	_ignite = (cast_count % IGNITE_EVERY == 0)
+	_triggers_cooking = triggers_cooking
+	# 只有真实伤害施放才计数；开场汤锅/洞窟预览不会吃掉“第三次”。
+	_ignite = false
+	if not visual_only and damage > 0.0:
+		cast_count += 1
+		_ignite = (cast_count % IGNITE_EVERY == 0)
 	position = Vector3(center.x, 0.12, center.z)
 
 
@@ -70,6 +75,27 @@ func _ready() -> void:
 	var blue := get_node_or_null("BlueSparks") as GPUParticles3D
 	if blue != null:
 		blue.emitting = true
+	if _ignite:
+		_mat.emission = Color(1.0, 0.30, 0.04)
+		_mat.emission_energy_multiplier = 3.4
+		if sparks != null:
+			sparks.amount = 180
+		if blue != null:
+			blue.amount = 70
+		if glow != null:
+			glow.scale = Vector3(1.12, 1.0, 1.12)
+		if light != null:
+			light.light_energy = 6.5
+
+
+func _spawn_enhanced_spark(enemy: Node3D) -> void:
+	var source := Vector3(_center.x, _center.y + 0.9, _center.z)
+	var players := get_tree().get_nodes_in_group("Player")
+	if not players.is_empty() and is_instance_valid(players[0]):
+		source = (players[0] as Node3D).global_position
+	var spark := FireRingSpark.new()
+	get_tree().current_scene.add_child(spark)
+	spark.configure(source, enemy, maxf(_damage * 0.45, 2.0), maxf(_damage * 0.35, 4.0))
 
 
 func _physics_process(delta: float) -> void:
@@ -96,11 +122,15 @@ func _physics_process(delta: float) -> void:
 			var hit_point: Vector3 = enemy.global_position + Vector3.UP * (0.7 * enemy.scale.y)
 			ImpactRing3D.spawn_fire_hit(get_tree().current_scene, hit_point)
 			if not _visual_only and _damage > 0.0:
-				enemy.take_damage(_damage, push.normalized() * HIT_KNOCKBACK)
+				var knockback := push.normalized() * HIT_KNOCKBACK
+				if _triggers_cooking and enemy.has_method("take_fire_ring_hit"):
+					enemy.take_fire_ring_hit(_damage, knockback)
+				else:
+					enemy.take_damage(_damage, knockback)
 			else:
 				enemy.take_damage(0.0, push.normalized() * HIT_KNOCKBACK)
 			if _ignite:
-				BurningEffect.apply(enemy, maxf(_damage * 0.35, 4.0), 2.0)
+				_spawn_enhanced_spark(enemy as Node3D)
 			enemy_hit.emit(enemy)
 	if t >= 1.0:
 		_finishing = true

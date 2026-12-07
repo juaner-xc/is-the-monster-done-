@@ -5,9 +5,24 @@ extends RefCounted
 
 const BattleRecipes = preload("res://scripts/recipe_system.gd")
 const BURNT := "burnt_scraps"
-
+## 帐篷那锅汤：不在配方表里，是剧情做出来的第一道菜，只发一次
+const TENT_SOUP := "dish_tent_soup"
 # 食材：shape 用于没有模型时程序化生成外观（bar/block/can/crystals）
 const INGREDIENTS := {
+	"frost_spore": {"name": "霜晶孢菇", "color": "b7dbfa", "shape": "crystals", "desc": "冰封喷孢蘑菇留下的稀有食材，可与奶油试做奶油菌卫。"},
+	"snow_cream": {
+		"name": "雪绒奶油",
+		"color": "f1e6cf",
+		"shape": "can",
+		"model": "res://assets/models/cream.glb",
+		"desc": "热可可太太的首演谢礼。和冬藏蜜糖一起煮，能做成雪夜蜜乳。",
+	},
+	"winter_honey": {
+		"name": "冬藏蜜糖",
+		"color": "d89b43",
+		"shape": "crystals",
+		"desc": "肉桂卷摊贩的首演谢礼。和雪绒奶油一起煮，能做成雪夜蜜乳。",
+	},
 	BURNT: {"name": "糊掉的东西", "color": "392d27", "desc": "可以和另一种食材试做黑暗料理。"},
 	"chocolate": {
 		"name": "巧克力",
@@ -49,6 +64,14 @@ const BUFF_LABELS := {
 
 # 配方：inputs 为两种食材 id（顺序无关）
 const RECIPES := [
+	{"id": "frost_spore_guard", "inputs": ["frost_spore", "cream"], "dish": "cream_guard", "buff": "defense", "desc": "霜晶孢菇与奶油融成温润的菌香。"},
+	{
+		"id": "snow_night_honey_milk",
+		"inputs": ["snow_cream", "winter_honey"],
+		"dish": "dish_snow_night_honey_milk",
+		"buff": "heal",
+		"desc": "淡金色的蜜糖在温奶油里化开，喝完手也暖了。",
+	},
 	{
 		"id": "lava_pudding",
 		"inputs": ["chocolate", "cream"],
@@ -77,13 +100,31 @@ const RECIPES := [
 		"buff": "defense",
 		"desc": "奶油与黄油打发成的乳酱，口感柔滑。",
 	},
+	{
+		"id": "cocoa_butter",
+		"inputs": ["chocolate", "butter"],
+		"dish": "dish_cocoa_butter",
+		"buff": "speed",
+		"desc": "可可和黄油搅在一起，抹在什么都香。",
+	},
+	{
+		"id": "sweet_cream",
+		"inputs": ["cream", "sugar"],
+		"dish": "dish_sweet_cream",
+		"buff": "heal",
+		"desc": "奶油打到发白，糖一撒就化。",
+	},
 ]
 
 const DISHES := {
+	"dish_snow_night_honey_milk": {"name": "雪夜蜜乳", "color": "e9c58b"},
 	"dish_lava_pudding": {"name": "熔岩甜羹", "color": "ff9a52"},
 	"dish_caramel_oil": {"name": "焦香糖油", "color": "e8b23a"},
 	"dish_lava_candy": {"name": "熔岩硬糖", "color": "e05243"},
 	"dish_smooth_sauce": {"name": "柔滑乳酱", "color": "f0e2b8"},
+	"dish_cocoa_butter": {"name": "熔岩可可抹酱", "color": "8a5a3a"},
+	"dish_sweet_cream": {"name": "雪顶奶霜", "color": "fff4de"},
+	"dish_tent_soup": {"name": "帐篷那锅汤", "color": "d8a05a"},
 }
 
 
@@ -162,8 +203,16 @@ static func find_recipe(id_a: String, id_b: String) -> Dictionary:
 			return recipe
 	if id_a == BURNT or id_b == BURNT:
 		var other := id_b if id_a == BURNT else id_a
-		var dark: String = {"black_salt":"dark_dish","chili":"spicy","caramel":"bitter","ice":"cold","flour":"crust"}.get(other,"")
-		return {} if dark.is_empty() else {"id":dark,"dish":dark}
+		# 火山段这四样也能救回来：糊掉的东西 + 任意一份料 = 一道黑暗料理，
+		# 失败不是纯亏，只是要拿一份好料去赔。
+		var dark_map := {
+			"black_salt": "dark_dish", "chili": "spicy", "caramel": "bitter",
+			"ice": "cold", "flour": "crust",
+			"chocolate": "dark_dish", "cream": "cold",
+			"butter": "bitter", "sugar": "bitter",
+		}
+		var dark: String = String(dark_map.get(other, ""))
+		return {} if dark.is_empty() else {"id": dark, "dish": dark}
 	for id in BattleRecipes.RECIPE_DETAILS:
 		var inputs: Array = BattleRecipes.RECIPE_DETAILS[id]["ingredients"]
 		if inputs.has(id_a) and inputs.has(id_b):

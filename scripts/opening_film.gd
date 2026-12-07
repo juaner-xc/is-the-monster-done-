@@ -30,10 +30,7 @@ func _ready() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	RunState.select_chapter(entry_chapter_id)
-	var ui_font := SystemFont.new()
-	ui_font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei", "sans-serif"])
 	theme = Theme.new()
-	theme.default_font = ui_font
 	theme.default_font_size = 20
 	var background := ColorRect.new()
 	background.color = Color.BLACK

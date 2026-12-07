@@ -178,6 +178,7 @@ func _build_title(column: VBoxContainer) -> void:
 	left.add_child(spacer)
 	var story := Book.button("从序章开始新冒险", false)
 	story.name = "StartAdventureButton"
+	story.add_theme_font_override("font", preload("res://assets/ui/arcane_display_font.tres"))
 	story.pressed.connect(func(): _transition_to("identity"))
 	left.add_child(story)
 	if RunState.has_profile():
@@ -199,6 +200,7 @@ func _build_title(column: VBoxContainer) -> void:
 		row.add_child(rename)
 	var recipes := Book.button("料理图鉴 / Tab", false)
 	recipes.name = "RecipeEncyclopediaButton"
+	recipes.add_theme_font_override("font", preload("res://assets/ui/arcane_display_font.tres"))
 	recipes.pressed.connect(_open_recipe_book)
 	left.add_child(recipes)
 	var right := VBoxContainer.new()
@@ -230,6 +232,7 @@ func _build_title(column: VBoxContainer) -> void:
 		words.add_child(_label(String(data["debug_hint"]), 16, Book.MUTED))
 		var enter := Book.button("进入第%s章" % ["一", "二", "三"][index], true)
 		enter.name = "ChapterButton_"+String(data["id"])
+		enter.add_theme_font_override("font", preload("res://assets/ui/arcane_display_font.tres"))
 		enter.custom_minimum_size = Vector2(140, 62)
 		enter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		enter.add_theme_font_size_override("font_size", 20)
@@ -482,7 +485,9 @@ func _style(background: Color, border: Color, radius: int, width: int) -> StyleB
 
 func _build_chapter_loader() -> void:
 	chapter_loading_overlay = ColorRect.new()
-	chapter_loading_overlay.color = Color(0.025,0.06,0.07,0.97)
+	chapter_loading_overlay.color = Color(0.025,0.06,0.07,1.0)
+	# 不透明且置于首页卷轴、魔法粒子和其他正 z_index 装饰上方。
+	chapter_loading_overlay.z_index = 100
 	chapter_loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	chapter_loading_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(chapter_loading_overlay)

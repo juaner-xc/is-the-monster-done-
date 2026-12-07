@@ -1,8 +1,18 @@
 extends CharacterBody3D
+const UiSfx := preload("res://scripts/ui_sfx.gd")
 
 const HeroInput = preload("res://scripts/hero_input.gd")
+var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var _jumping := false
+var _curio_mode := ""
+var _curio_model: Node3D
+var _curio_air_jump := false
+var _curio_flight_floor := 0.0
+var _curio_flight_landing := false
+var _curio_stride := 0.0
+var _curio_rider_height := 0.85
+
 
 const PanHeat = preload("res://scripts/pan_heat.gd")
 var pan_heat := PanHeat.new()
@@ -15,7 +25,72 @@ signal died
 signal camera_shake_requested(strength: float, duration: float)
 signal attack_dish_missing(id: String)
 
+
+## 烤红薯装备特效：淡薄荷绿加号，轻微浮动、脉动，并始终朝向相机。
+class HeadPlusEffect extends Node3D:
+	var enabled := true
+	var _time := 0.0
+	var _base_y := 1.95
+	var _mat: StandardMaterial3D = null
+
+	func _ready() -> void:
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.render_priority = 10
+		mat.albedo_color = Color(0.55, 1.0, 0.68, 1.0)
+		mat.emission_enabled = true
+		mat.emission = Color(0.42, 1.0, 0.55)
+		mat.emission_energy_multiplier = 1.2
+		_mat = mat
+
+		var horizontal := MeshInstance3D.new()
+		horizontal.name = "PlusHorizontal"
+		var hb := BoxMesh.new()
+		hb.size = Vector3(0.42, 0.11, 0.03)
+		horizontal.mesh = hb
+		horizontal.material_override = mat
+		add_child(horizontal)
+
+		var vertical := MeshInstance3D.new()
+		vertical.name = "PlusVertical"
+		var vb := BoxMesh.new()
+		vb.size = Vector3(0.11, 0.42, 0.03)
+		vertical.mesh = vb
+		vertical.material_override = mat
+		add_child(vertical)
+
+	func _process(delta: float) -> void:
+		if not enabled:
+			visible = false
+			return
+		_time += delta
+		position.y = _base_y + sin(_time * 3.0) * 0.06
+		var pulse := 1.0 + sin(_time * 4.0) * 0.08
+		scale = Vector3(pulse, pulse, pulse)
+		if _mat != null:
+			var phase := fmod(_time, 2.4)
+			var alpha := 0.0
+			if phase < 0.6:
+				alpha = phase / 0.6
+			elif phase < 1.5:
+				alpha = 1.0
+			else:
+				alpha = (2.4 - phase) / 0.9
+			var col := _mat.albedo_color
+			col.a = clampf(alpha, 0.0, 1.0)
+			_mat.albedo_color = col
+			visible = col.a > 0.01
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var dir := cam.global_position - global_position
+			dir.y = 0.0
+			if dir.length_squared() > 0.0001:
+				global_rotation.y = atan2(dir.x, dir.z)
+
+
 const PROJECTILE_SCENE: PackedScene = preload("res://scenes/projectile.tscn")
+const ICE_SHOT_BOOST := preload("res://scripts/ice_shot_boost.gd")
 ## 奶蛙的冒险模型沿用原骨架，动作与装备由 HeroMotion 共用。
 const NAILONG_MODEL_PATH := "res://assets/models/nailong_adventure.glb"
 const NAILONG_FALLBACK_PATH := "res://assets/models/nailong_runner.glb"
@@ -33,6 +108,7 @@ var basic_damage := 18.0
 var attack_radius := 2.35
 var projectile_damage := 30.0
 var slow_strength := 0.0
+var _ice_shot_count := 0
 var max_health := 100.0
 var health := 100.0
 var damage_reduction := 0.0
@@ -78,8 +154,6 @@ var water_zone: Node = null
 var in_water := false
 var water_depth := 0.0
 var ripple_timer := 0.0
-var footstep_timer := 0.0
-var footstep_player: AudioStreamPlayer
 var water_column: MeshInstance3D
 var water_col_h := 0.0
 var climbing := false
@@ -90,8 +164,21 @@ var _action_flash_mesh: CylinderMesh
 var _climb_dir := Vector3.UP
 var _ladder_lock := 0.0  # 到顶翻越后的爬梯锁定，防止在坡顶被重新吸附
 
+var footstep_timer := 0.0
+var footstep_player: AudioStreamPlayer
+
+# 奶油菌卫装备后脚边的滑尘特效（TERRALUX），独立于试炼场那套常驻版本。
+const GUARD_FOOT_SURFACE: StringName = &"guard_snow"
+const GUARD_FOOTFALL_SCRIPT := preload("res://addons/terralux_fx/nodes_3d/terralux_footfall_3d.gd")
+var _guard_foot_dust: TerraluxFootfall3D = null
+var _guard_last_footstep_timer := 0.0
+var _guard_was_dodging := false
+var _guard_was_on_floor := true
+
 func _ready() -> void:
 	HeroInput.ensure()
+	footstep_player = UiSfx.create_footstep_player(self)
+	_setup_guard_foot_dust()
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_to_group("player")
 	add_to_group("Player")
@@ -109,15 +196,28 @@ func _ready() -> void:
 	pan_heat.bind_pan(hero_motion.wardrobe.pan if hero_motion != null else pan_root)
 	pan_heat.burned.connect(_on_pan_burned)
 	add_child(pan_heat)
-	footstep_player = UiSfx.create_footstep_player(self)
 	health = max_health
 	health_changed.emit(health, max_health)
 	experience_changed.emit(experience, experience_needed, level)
 	water_zone = get_tree().get_first_node_in_group("water_zone")
 
 func _physics_process(delta: float) -> void:
+	var previous_vertical_speed := velocity.y
 	pan_heat.tick(delta, not staff_mode)
 	if health <= 0.0:
+		return
+	var recovery_allowed: bool = not cooking and (camera == null or not camera.get("cinematic_locked"))
+	if unstuck.tick(self, delta, is_on_floor() and not climbing and not in_water and dodge_time <= 0.0 and not is_on_wall(), recovery_allowed):
+		_clear_curio()
+		climbing = false
+		_ladder_lock = 0.8
+		_jumping = false
+		dodge_time = 0.0
+		dodge_invulnerable_time = 0.0
+		invulnerable_time = 0.0
+		dodge_presentation.cancel()
+		_finish_dodge(false)
+		if camera != null: camera.set("initialized", false)
 		return
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
@@ -137,6 +237,11 @@ func _physics_process(delta: float) -> void:
 		right.y = 0.0
 		movement = right.normalized() * input_vector.x - forward * input_vector.y
 
+	if not _curio_mode.is_empty() and (not _curio_allowed(_curio_mode) or not RunState.curio_owned.has(_curio_mode)):
+		_clear_curio()
+	if _curio_mode in ["clockwork_deer", "flying_pan"]:
+		_curio_move(movement, delta)
+		return
 	# ---- 爬梯 ----
 	if _ladder_lock > 0.0:
 		_ladder_lock -= delta
@@ -189,9 +294,16 @@ func _physics_process(delta: float) -> void:
 		dodge_invulnerable_time = DODGE_IFRAME
 		_play_dodge_visual()
 
-	if Input.is_action_just_pressed("jump") and is_on_floor() and dodge_time <= 0.0:
-		velocity.y = JUMP_SPEED
-		_jumping = true
+	if is_on_floor():
+		_curio_air_jump = false
+	if Input.is_action_just_pressed("jump") and dodge_time <= 0.0:
+		if is_on_floor():
+			velocity.y = 12.0 if _curio_mode == "spring_boots" else JUMP_SPEED
+			_jumping = true
+		elif _curio_mode == "spring_boots" and not _curio_air_jump:
+			_curio_air_jump = true
+			velocity.y = 8.2
+			_jumping = true
 
 	if dodge_time > 0.0:
 		dodge_time = maxf(0.0, dodge_time - delta)
@@ -238,6 +350,17 @@ func _physics_process(delta: float) -> void:
 	else:
 		ripple_timer = 0.0
 	move_and_slide()
+	var hs := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and hs > 0.5 and not climbing and dodge_time <= 0.0:
+		footstep_timer -= delta
+		if footstep_timer <= 0.0:
+			footstep_timer = lerpf(0.52, 0.30, clampf(hs / maxf(move_speed, 0.01), 0.0, 1.0))
+			if footstep_player != null and not footstep_player.playing:
+				footstep_player.pitch_scale = 1.0 + randf_range(-0.12, 0.12)
+				footstep_player.play()
+	else:
+		footstep_timer = 0.0
+	_update_guard_foot_dust(previous_vertical_speed)
 	if _jumping and is_on_floor() and velocity.y <= 0.0:
 		_jumping = false
 		if not dodge_presentation.active:
@@ -299,11 +422,37 @@ func configure_build(modifiers: Dictionary, recipes: Array[String]) -> void:
 
 
 const FIRE_RING_WAVE: PackedScene = preload("res://scenes/fire_ring_effect.tscn")
-const UiSfx := preload("res://scripts/ui_sfx.gd")
 
-# 酥皮护盾视觉：用 nojoule-energy-shield 的能量护盾球替换朴素球泡
+# 酥皮护盾视觉：水蓝波浪能量护盾球，由 nojoule-energy-shield + 程序化浪花组成
 const ENERGY_SHIELD_SCENE: PackedScene = preload("res://addons/nojoule-energy-shield/shield_sphere.tscn")
+const WATER_FOAM_SHADER_CODE := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, unshaded;
+
+uniform vec4 water_color : source_color = vec4(0.05, 0.38, 0.88, 1.0);
+uniform vec4 foam_color : source_color = vec4(0.68, 0.90, 1.0, 1.0);
+uniform float phase = 0.0;
+
+varying float v_foam;
+
+void vertex() {
+	float wobble = sin(UV.y * 9.0 + TIME * 3.0 + phase) * 0.010;
+	vec3 p = POSITION.xyz;
+	p.y += wobble;
+	v_foam = clamp(UV.y + UV.x * 0.25, 0.0, 1.0);
+	VERTEX = p;
+}
+
+void fragment() {
+	vec3 col = mix(water_color.rgb, foam_color.rgb, smoothstep(0.25, 1.0, v_foam));
+	ALBEDO = col.rgb;
+	ALPHA = mix(0.45, 1.0, v_foam);
+	EMISSION = col.rgb * (1.0 + v_foam * 1.6);
+}
+"""
 var _energy_shield: Node3D = null
+var _water_shield_rims: Array[MeshInstance3D] = []
+var _baked_plus: HeadPlusEffect = null
 
 
 func take_damage(amount: float) -> void:
@@ -318,7 +467,6 @@ func take_damage(amount: float) -> void:
 		amount *= 0.7
 		crust_hits -= 1
 	play_hero_action(&"Hurt")
-	UiSfx.play_enemy_hit(self)
 	invulnerable_time = 0.32
 	health -= amount * (1.0 - damage_reduction)
 	_pulse_shield()
@@ -331,42 +479,147 @@ func take_damage(amount: float) -> void:
 		pan_heat.adjust(6.0)
 
 
-## 酥皮护盾（面粉+奶油）：围绕角色的金色能量护盾球
-## 面粉等级越高（减伤越强），护盾越明显；受击时命中点激起涟漪提示抵伤生效
+## 酥皮护盾（面粉+奶油）：水蓝色波浪能量护盾球
+## 受击时命中点激起涟漪；烤红薯装备进守卫栏时，头顶另外出现淡绿色加号。
+func _make_wave_crest_mesh(radius: float, height: float, width: float, seed: float, curl: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(seed * 1000.0)
+	var cols := 20
+	var spikes: Array[float] = []
+	for i in cols + 1:
+		spikes.append(0.70 + rng.randf() * 0.60)
+	var rows: Array[Array] = []
+	for i in cols + 1:
+		var u := float(i) / float(cols)
+		var ang := (u - 0.5) * width
+		var envelope := sin(u * PI)
+		var spike := spikes[i]
+		var column: Array[Vector3] = []
+		for row in 3:
+			var v := float(row) / 2.0
+			var out := 0.02 + 0.20 * sin(v * PI * 0.85)
+			if v > 0.5:
+				out -= curl * (v - 0.5) * 2.0
+			var r := radius + out * envelope
+			var y := 0.04 + height * spike * envelope * v + 0.045 * sin(u * PI * 3.0 + seed) * v
+			column.append(Vector3(sin(ang) * r, y, cos(ang) * r))
+		rows.append(column)
+	for i in cols:
+		for row in 2:
+			var a: Vector3 = rows[i][row]
+			var b: Vector3 = rows[i][row + 1]
+			var c: Vector3 = rows[i + 1][row + 1]
+			var d: Vector3 = rows[i + 1][row]
+			st.set_uv(Vector2(float(i) / float(cols), float(row) / 2.0))
+			st.add_vertex(a)
+			st.set_uv(Vector2(float(i) / float(cols), float(row + 1) / 2.0))
+			st.add_vertex(b)
+			st.set_uv(Vector2(float(i + 1) / float(cols), float(row + 1) / 2.0))
+			st.add_vertex(c)
+			st.set_uv(Vector2(float(i) / float(cols), float(row) / 2.0))
+			st.add_vertex(a)
+			st.set_uv(Vector2(float(i + 1) / float(cols), float(row + 1) / 2.0))
+			st.add_vertex(c)
+			st.set_uv(Vector2(float(i + 1) / float(cols), float(row) / 2.0))
+			st.add_vertex(d)
+	return st.commit()
+
+
 func _build_shield_aura() -> void:
 	_energy_shield = ENERGY_SHIELD_SCENE.instantiate()
 	_energy_shield.name = "PastryShield"
-	# 关掉鼠标交互，避免护盾的 Area3D 抢走玩家开火/瞄准的输入
 	_energy_shield.set("handle_input_events", false)
 	_energy_shield.position = Vector3(0.0, 0.95, 0.0)
-	# 护盾网格默认半径只有 0.5m，放大 2.3 倍（半径≈1.15m）才能包裹全身；
-	# 插件会按节点缩放自动修正波纹尺度（object_scale），无需改 shader
 	_energy_shield.scale = Vector3(2.3, 2.3, 2.3)
 	add_child(_energy_shield)
-	# 护盾 _ready 之后才能拿到 material，这里再调色：暖金色呼应「酥皮」，强度随减伤等级变化
-	if _energy_shield.has_method("update_material"):
-		var k := _shield_strength()
-		_energy_shield.call("update_material", "_color_shield", Color(1.0, 0.82, 0.42))
-		_energy_shield.call("update_material", "_color_brightness_shield", lerpf(10.0, 18.0, k))
-		_energy_shield.call("update_material", "_intensity_shield", lerpf(2.0, 4.0, k))
+	_apply_water_shield_style()
 
+	var shader := Shader.new()
+	shader.code = WATER_FOAM_SHADER_CODE
+	var crest_count := 10
+	var crest_step := TAU / float(crest_count)
+	var crest_width := crest_step * 1.35
+	for i in crest_count:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("phase", float(i) * 0.64)
+		var crest := MeshInstance3D.new()
+		crest.name = "WaterShieldCrest%d" % i
+		crest.mesh = _make_wave_crest_mesh(1.02, 0.36, crest_width, float(i) * 1.7, 0.09)
+		crest.material_override = mat
+		crest.rotation.y = float(i) * crest_step
+		_energy_shield.add_child(crest)
+		_water_shield_rims.append(crest)
 
-func _shield_strength() -> float:
-	return clampf(damage_reduction / 0.55, 0.0, 1.0)
+		var foam_mat := ShaderMaterial.new()
+		foam_mat.shader = shader
+		foam_mat.set_shader_parameter("phase", float(i) * 0.64 + 0.3)
+		foam_mat.set_shader_parameter("water_color", Color(0.45, 0.82, 1.0))
+		foam_mat.set_shader_parameter("foam_color", Color(0.90, 0.98, 1.0))
+		var tip := MeshInstance3D.new()
+		tip.name = "WaterShieldFoam%d" % i
+		tip.mesh = _make_wave_crest_mesh(1.06, 0.40, crest_width * 0.92, float(i) * 1.7 + 0.3, 0.11)
+		tip.material_override = foam_mat
+		tip.rotation.y = float(i) * crest_step + 0.03
+		_energy_shield.add_child(tip)
+		_water_shield_rims.append(tip)
+
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.98
+	ring.outer_radius = 1.08
+	ring.rings = 96
+	ring.ring_segments = 16
+	var ring_mat := ShaderMaterial.new()
+	ring_mat.shader = shader
+	ring_mat.set_shader_parameter("phase", 3.1)
+	var ring_node := MeshInstance3D.new()
+	ring_node.name = "WaterShieldRing"
+	ring_node.mesh = ring
+	ring_node.material_override = ring_mat
+	ring_node.position.y = -0.12
+	_energy_shield.add_child(ring_node)
+	_water_shield_rims.append(ring_node)
 
 
 func _update_shield_visual() -> void:
-	# 护盾与减伤一致：只有把「酥皮护盾」装备进守卫栏才生效（与 _tick_kitchen 的减伤来源一致）
+	_ensure_baked_plus()
+	# 护盾只在装备酥皮护盾时显示；烤红薯加号独立于护盾。
 	var active := RunState.guards.has("pastry_shield")
 	if active and _energy_shield == null:
 		_build_shield_aura()
 	if _energy_shield == null:
 		return
 	_energy_shield.visible = active
-	if active and _energy_shield.has_method("update_material"):
-		var k := _shield_strength()
-		_energy_shield.call("update_material", "_color_brightness_shield", lerpf(10.0, 18.0, k))
-		_energy_shield.call("update_material", "_intensity_shield", lerpf(2.0, 4.0, k))
+	if active:
+		_apply_water_shield_style()
+
+
+func _apply_water_shield_style() -> void:
+	if _energy_shield == null or not _energy_shield.has_method("update_material"):
+		return
+	_energy_shield.call("update_material", "_color_shield", Color(0.12, 0.62, 0.95))
+	_energy_shield.call("update_material", "_color_brightness_shield", 14.0)
+	_energy_shield.call("update_material", "_intensity_shield", 3.2)
+	_energy_shield.call("update_material", "_speed_static", 0.35)
+	_energy_shield.call("update_material", "_frequency_static", 22.0)
+	_energy_shield.call("update_material", "_amplitude_static", 0.012)
+	_energy_shield.call("update_material", "_normal_amplitude_static", 0.012)
+	_energy_shield.call("update_material", "_active_border", false)
+	_energy_shield.call("update_material", "_intensity_border", 2.5)
+	_energy_shield.call("update_material", "_percentage_border", 0.08)
+
+
+func _ensure_baked_plus() -> void:
+	if _baked_plus == null:
+		_baked_plus = HeadPlusEffect.new()
+		_baked_plus.name = "BakedSweetPotatoPlus"
+		_baked_plus.position = Vector3(0.0, 1.95, 0.0)
+		add_child(_baked_plus)
+	var active := RunState.guards.has("baked_sweet_potato")
+	_baked_plus.enabled = active
+	_baked_plus.visible = active
 
 
 ## 受击瞬间让能量护盾在命中点激起涟漪，直观提示「减伤已生效」
@@ -405,6 +658,7 @@ func _basic_attack() -> void:
 	var forward := -global_transform.basis.z
 	var hit_targets: Dictionary = {}
 	var heat_damage := pan_heat.damage_scale()
+	var wok_breath := pan_heat.has_wok_breath()
 	for enemy in get_tree().get_nodes_in_group("enemies"):
 		if not is_instance_valid(enemy):
 			continue
@@ -412,7 +666,12 @@ func _basic_attack() -> void:
 		offset.y = 0.0
 		var reach := attack_radius + (1.25 if enemy.is_boss else 0.0)
 		if offset.length() <= reach and forward.dot(offset.normalized()) > -0.05:
-			enemy.take_damage(basic_damage * damage_multiplier * heat_damage, offset.normalized() * 5.5)
+			var damage := basic_damage * damage_multiplier * heat_damage
+			var knockback := offset.normalized() * 5.5
+			if wok_breath and enemy.has_method("take_wok_hit"):
+				enemy.take_wok_hit(damage, knockback)
+			else:
+				enemy.take_damage(damage, knockback)
 			hit_targets[enemy] = true
 	if not travel_combat and not pan_heat.is_cold() and active_recipes.has("fire_ring"):
 		# 火环伤害交给波前逐个结算：扫到敌人才弹开并炸出冲击环
@@ -425,6 +684,7 @@ func _basic_attack() -> void:
 	var hit_count := hit_targets.size()
 	pan_heat.stir(hit_count)
 	if hit_count > 0:
+		UiSfx.play_enemy_hit(self)
 		camera_shake_requested.emit(minf(0.3, 0.11 + hit_count * 0.025), 0.14)
 
 
@@ -449,8 +709,7 @@ func _fire_projectile() -> void:
 		RunState.save_progress()
 		_spawn_action_flash(Color("ffb45d"), 1.1, 0.4)
 	_spawn_action_flash(Color(0.44, 0.82, 1.0, 0.42), 0.52, 0.16)
-	var projectile := PROJECTILE_SCENE.instantiate()
-	get_tree().current_scene.add_child(projectile)
+
 	var muzzle := global_position + Vector3.UP * 0.75
 	var forward := -global_transform.basis.z
 	if travel_combat:
@@ -458,13 +717,64 @@ func _fire_projectile() -> void:
 	var recipe_slow := 0.4 if travel_combat else slow_strength
 	if can_trigger_recipe and active_recipes.has("ice_shot"):
 		recipe_slow = maxf(recipe_slow, 0.4)
+	var shot_damage := projectile_damage * damage_multiplier * ember_power * heat_damage
+
+	# 每第三发：用强化弹替换普通冰矛，不再额外追加追踪弹。
+	var boosted := false
+	if recipe_slow > 0.0:
+		_ice_shot_count += 1
+		boosted = _ice_shot_count % 3 == 0
+	if boosted:
+		_spawn_ice_shot_boost(muzzle, forward, shot_damage, recipe_slow)
+		return
+
+	var projectile := PROJECTILE_SCENE.instantiate()
+	get_tree().current_scene.add_child(projectile)
 	projectile.configure(
 		muzzle + forward * 1.0,
 		forward,
-		projectile_damage * damage_multiplier * ember_power * heat_damage,
+		shot_damage,
 		recipe_slow,
 		wok_breath
 	)
+
+
+func _spawn_ice_shot_boost(muzzle: Vector3, forward: Vector3, amount: float, slow_amount: float) -> void:
+	# 发射瞬间锁定目标判定点，按该高度水平直飞；飞行途中不追踪。
+	var target := _find_ice_shot_target(forward)
+	var aim := muzzle + forward
+	if target != null and is_instance_valid(target):
+		aim = target.global_position + Vector3.UP * maxf(0.55, 0.8 * target.scale.y)
+	var flat := aim - muzzle
+	flat.y = 0.0
+	if flat.length_squared() < 0.0001:
+		flat = forward
+		flat.y = 0.0
+	if flat.length_squared() < 0.0001:
+		flat = Vector3.FORWARD
+	flat = flat.normalized()
+	var start := muzzle + flat * 1.0
+	start.y = aim.y
+	var boost := ICE_SHOT_BOOST.new()
+	get_tree().current_scene.add_child(boost)
+	boost.configure(start, null, amount, slow_amount, flat, false)
+
+
+func _find_ice_shot_target(forward: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_score := -INF
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(enemy):
+			continue
+		var to_enemy: Vector3 = enemy.global_position - global_position
+		var dist := to_enemy.length()
+		if dist > 30.0 or dist < 0.001:
+			continue
+		var score := forward.dot(to_enemy / dist) - dist * 0.01
+		if score > best_score:
+			best_score = score
+			best = enemy
+	return best
 
 
 ## 远程攻击方向：准星附近有敌人就直接打它胸口（8° 内轻微吸附），
@@ -522,17 +832,6 @@ func _update_facing(movement: Vector3, delta: float) -> void:
 
 
 func _update_locomotion() -> void:
-	# 脚步声：着地且水平移动时按步频播放，速度越快间隔越短。
-	var hs := Vector2(velocity.x, velocity.z).length()
-	if is_on_floor() and hs > 0.5 and not climbing and dodge_time <= 0.0:
-		footstep_timer -= get_physics_process_delta_time()
-		if footstep_timer <= 0.0:
-			footstep_timer = lerpf(0.52, 0.30, clampf(hs / maxf(move_speed, 0.01), 0.0, 1.0))
-			if footstep_player != null and not footstep_player.playing:
-				footstep_player.pitch_scale = 1.0 + randf_range(-0.12, 0.12)
-				footstep_player.play()
-	else:
-		footstep_timer = 0.0
 	if hero_motion != null:
 		var vertical := 0.0 if is_on_floor() else velocity.y
 		hero_motion.update(Vector2(velocity.x, velocity.z).length(), move_speed, vertical, climbing)
@@ -559,7 +858,124 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 	return null
 
 
+func _clear_curio() -> void:
+	if _curio_mode in ["clockwork_deer", "flying_pan"] and hero_motion != null and hero_motion.action == &"PianoRest":
+		hero_motion.action = &""
+		hero_motion.update(0.0, move_speed, 0.0, false)
+	if is_instance_valid(_curio_model):
+		_curio_model.queue_free()
+	_curio_model = null
+	_curio_mode = ""
+	_curio_air_jump = false
+	_curio_flight_landing = false
+	if is_instance_valid(visual_root):
+		visual_root.position.y = 0.85
+
+
+func _curio_allowed(id: String) -> bool:
+	var host := get_tree().current_scene
+	if host != null and host.has_method("snow_curio_allowed"):
+		return host.snow_curio_allowed(id)
+	return has_meta("snow_town_safe")
+
+func _toggle_curio(id: String) -> void:
+	if not is_physics_processing() or not _curio_allowed(id) or not RunState.curio_owned.has(id):
+		return
+	if cooking or climbing or dodge_time > 0.0 or health <= 0.0:
+		return
+	if _curio_mode == id:
+		if id == "flying_pan" and not is_on_floor():
+			_curio_flight_landing = true
+		else:
+			_clear_curio()
+		return
+	if not is_on_floor():
+		return
+	_clear_curio()
+	var filenames := {"spring_boots":"spring_frog_boots.glb", "clockwork_deer":"caramel_clockwork_deer.glb", "flying_pan":"windward_flying_pan.glb"}
+	var packed := load("res://assets/town_props/curio/" + str(filenames[id])) as PackedScene
+	if packed == null:
+		return
+	_curio_mode = id
+	_curio_model = packed.instantiate() as Node3D
+	_curio_model.name = "EquippedCurio"
+	_curio_model.rotation.y = PI
+	add_child(_curio_model)
+	_curio_stride = 0.0
+	if id == "spring_boots":
+		_curio_model.scale = Vector3.ONE * 0.46
+		_curio_model.position = Vector3(0, -0.05, 0.08)
+		visual_root.position.y = 1.12
+	elif id == "clockwork_deer":
+		_curio_model.scale = Vector3.ONE * 0.78
+		visual_root.position.y = 2.43
+	else:
+		_curio_model.scale = Vector3.ONE * 0.86
+		visual_root.position.y = 1.49
+		_curio_flight_floor = global_position.y
+		_curio_flight_landing = false
+	if id in ["clockwork_deer", "flying_pan"] and hero_motion != null:
+		hero_motion.action = &""
+		hero_motion.perform(&"PianoRest")
+		hero_motion.player.advance(0.1)
+		hero_motion.skeleton.force_update_all_bone_transforms()
+		var bone := hero_motion.skeleton.find_bone("Thigh.L")
+		if bone >= 0:
+			var hip := hero_motion.skeleton.to_global(hero_motion.skeleton.get_bone_global_pose(bone).origin)
+			var seat := 2.01 * 0.78 if id == "clockwork_deer" else 0.89 * 0.86
+			visual_root.position.y += clampf(global_position.y + seat + 0.13 - hip.y, -0.55, 0.55)
+	_curio_rider_height = visual_root.position.y
+
+
+func _curio_move(movement: Vector3, delta: float) -> void:
+	var riding_deer := _curio_mode == "clockwork_deer"
+	var speed := 11.8 if riding_deer else 8.5
+	if not riding_deer and Input.is_physical_key_pressed(KEY_SHIFT):
+		speed = 12.3
+	if _curio_flight_landing:
+		movement = Vector3.ZERO
+	velocity.x = move_toward(velocity.x, movement.x * speed, delta * 22.0)
+	velocity.z = move_toward(velocity.z, movement.z * speed, delta * 22.0)
+	if riding_deer:
+		if Input.is_action_just_pressed("jump") and is_on_floor():
+			velocity.y = 8.6
+		elif is_on_floor() and velocity.y <= 0.0:
+			velocity.y = -0.8
+		else:
+			velocity.y -= gravity * delta
+	else:
+		var desired_y := 0.0
+		if _curio_flight_landing or Input.is_physical_key_pressed(KEY_CTRL):
+			desired_y = -3.8
+		elif Input.is_physical_key_pressed(KEY_SPACE) and global_position.y < _curio_flight_floor + 11.0:
+			desired_y = 4.0
+		velocity.y = move_toward(velocity.y, desired_y, delta * 10.0)
+	move_and_slide()
+	if movement.length_squared() > 0.02:
+		var angle := atan2(-movement.x, -movement.z)
+		rotation.y = lerp_angle(rotation.y, angle, 1.0-exp(-8.0*delta))
+	_curio_stride += delta * (7.0 if movement.length_squared() > 0.05 else 2.0)
+	if is_instance_valid(_curio_model):
+		if riding_deer:
+			var bounce := 0.045 * absf(sin(_curio_stride))
+			_curio_model.position.y = bounce
+			visual_root.position.y = _curio_rider_height + bounce
+		else:
+			_curio_model.rotation.z = lerpf(_curio_model.rotation.z, -movement.x * 0.12, delta*5.0)
+	if _curio_flight_landing and is_on_floor():
+		_clear_curio()
+		return
+	if hero_motion != null:
+		hero_motion.update(0.0, move_speed, 0.0, false)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Z, KEY_X, KEY_C]:
+		var item: String = {KEY_Z:"spring_boots", KEY_X:"clockwork_deer", KEY_C:"flying_pan"}[event.physical_keycode]
+		if has_meta("snow_town_safe") and RunState.curio_owned.has(item):
+			_toggle_curio(item)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_V:
 		if is_physics_processing() and not climbing and dodge_time <= 0.0 and play_hero_action(&"Wave"):
 			if camera != null:
@@ -903,15 +1319,112 @@ func _tick_kitchen(delta: float) -> void:
 			if id == "crust":
 				crust_hits = 0
 	var guards := RunState.guards
-	max_health = 100 + 8 * int("cream_guard" in guards) + 10 * int("baked_sweet_potato" in guards) - 8 * int("dark_dish" in guards)
+	max_health = 100 + 10 * int("baked_sweet_potato" in guards) - 8 * int("dark_dish" in guards)
 	health = minf(health, max_health)
-	health_regeneration = 0.35 if "cream_guard" in guards else 0.0
+	health_regeneration = 0.0
 	damage_reduction = 0.08 * (int("pastry_shield" in guards) + int("baked_sweet_potato" in guards)) + 0.2 * int(timed.has("dish_smooth_sauce"))
 	damage_multiplier = 1.0 + 0.28 * int("dark_dish" in guards) + 0.15 * int(timed.has("dish_lava_candy"))
-	move_speed = 6.2 * (1.15 if timed.has("dish_caramel_oil") else 1.0) * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
+	move_speed = 6.2 * (1.2 if "cream_guard" in guards else 1.0) * (1.15 if timed.has("dish_caramel_oil") else 1.0) * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
 	if hero_motion != null:
 		hero_motion.wardrobe.combat_mode = "staff" if staff_mode else "pan"
 		hero_motion.wardrobe.update(hero_motion.current, false)
 	if camera != null:
 		camera.fov = lerpf(camera.fov, 50.0 if staff_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))
 	_update_shield_visual()
+
+
+# ── 奶油菌卫：装备后脚边扬起蓝灰滑尘（护盾与其它配方不受影响） ──────────
+func _guard_foot_dust_enabled() -> bool:
+	return RunState.guards.has("cream_guard")
+
+
+func _setup_guard_foot_dust() -> void:
+	# 雪地偏亮，默认灰尘会看不见；给滑尘单独配一套蓝灰粉末和碎屑。
+	var surf := TerraluxSurfaces.new()
+	surf.overrides[GUARD_FOOT_SURFACE] = {
+		"ground": Color(0.42, 0.48, 0.55),
+		"dust": Color(0.58, 0.66, 0.74),
+		"chips": 0.8,
+		"grain": 1.0,
+		"dust_amount": 1.1,
+		"dust_rise": 0.35,
+		"dust_drift": 1.2,
+		"dust_life": 1.3,
+		"bounce": 0.15,
+		"gravity": 1.0,
+		"duration": 2.0,
+	}
+	_guard_foot_dust = GUARD_FOOTFALL_SCRIPT.new()
+	_guard_foot_dust.name = "GuardFootDust"
+	_guard_foot_dust.surfaces = surf
+	_guard_foot_dust.surface = GUARD_FOOT_SURFACE
+	_guard_foot_dust.use_ground_y = false
+	_guard_foot_dust.step_puffs = 5
+	_guard_foot_dust.step_radius = 0.28
+	_guard_foot_dust.step_rise = 0.16
+	_guard_foot_dust.skid_puffs = 12
+	_guard_foot_dust.skid_length = 1.4
+	_guard_foot_dust.skid_speed = 5.0
+	_guard_foot_dust.skid_width = 0.32
+	_guard_foot_dust.grit_count = 6
+	_guard_foot_dust.grit_size = 0.05
+	_guard_foot_dust.grit_speed = 2.0
+	_guard_foot_dust.grit_life = 0.8
+	_configure_guard_foot_dust(_guard_foot_dust)
+	add_child(_guard_foot_dust)
+	_guard_last_footstep_timer = footstep_timer
+	_guard_was_on_floor = is_on_floor()
+
+
+## 子类可以在节点入树前改试炼场/章节专属的滑尘参数。
+func _configure_guard_foot_dust(_dust: TerraluxFootfall3D) -> void:
+	pass
+
+
+## 行走/闪避时把尘团放到角色身后，避免脚边和身前也铺一层灰。
+func _guard_dust_position() -> Vector3:
+	var pos := global_position
+	pos.y += 0.06
+	var flat := Vector2(velocity.x, velocity.z)
+	if dodge_time > 0.0 and dodge_direction.length_squared() > 0.0001:
+		flat = Vector2(dodge_direction.x, dodge_direction.z)
+	var behind: Vector3
+	if flat.length_squared() > 0.04:
+		behind = Vector3(-flat.x, 0.0, -flat.y).normalized()
+	else:
+		behind = global_transform.basis.z
+		behind.y = 0.0
+		if behind.length_squared() < 0.0001:
+			behind = Vector3.FORWARD
+		behind = behind.normalized()
+	pos += behind * 0.55
+	return pos
+
+
+func _update_guard_foot_dust(previous_vertical_speed: float) -> void:
+	if _guard_foot_dust == null:
+		return
+	# 未装备时同步状态，避免刚装上时补放一堆旧脚步。
+	if not _guard_foot_dust_enabled():
+		_guard_last_footstep_timer = footstep_timer
+		_guard_was_dodging = dodge_time > 0.0
+		_guard_was_on_floor = is_on_floor()
+		return
+	var foot_pos := _guard_dust_position()
+	# 父类每次踏步都会把 footstep_timer 重置成新的间隔，借此在身后补一小团灰尘。
+	if footstep_timer > _guard_last_footstep_timer + 0.01:
+		_guard_foot_dust.step(foot_pos, GUARD_FOOT_SURFACE)
+	_guard_last_footstep_timer = footstep_timer
+	# 闪避起步时沿反方向铺一条滑尘。
+	var dodging := dodge_time > 0.0
+	if dodging and not _guard_was_dodging:
+		var slide := Vector3(dodge_direction.x, 0.0, dodge_direction.z)
+		if slide.length_squared() < 0.0001:
+			slide = global_transform.basis.z
+		_guard_foot_dust.skid(foot_pos, -slide.normalized())
+	_guard_was_dodging = dodging
+	# 从空中落地时给一个扩散圆环。
+	var on_floor := is_on_floor()
+	if on_floor and not _guard_was_on_floor:
+		_guard_foot_dust.land(foot_pos, clampf(absf(previous_vertical_speed), 3.0, 12.0))
+	_guard_was_on_floor = on_floor

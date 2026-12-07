@@ -8,9 +8,6 @@ const MAP_PATH := "res://assets/ui/chapter_snow.jpg"
 
 static func install(root: Control) -> void:
 	var book_theme := Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimSun"])
-	book_theme.default_font = font
 	book_theme.default_font_size = 20
 	root.theme = book_theme
 	var decoration := load("res://scripts/book_ui.gd").new() as Control

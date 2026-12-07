@@ -46,7 +46,7 @@ func _ready() -> void:
 	if not is_instance_valid(host):
 		queue_free()
 		return
-	position = Vector3(0.0, 0.85, 0.0)
+	position = Vector3(0.0, 0.70, 0.0)
 	_build_flames()
 	_build_blue_base()
 	_build_light()
@@ -55,39 +55,40 @@ func _ready() -> void:
 func _build_flames() -> void:
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = 0.22
+	pm.emission_sphere_radius = 0.50
 	pm.direction = Vector3(0.0, 1.0, 0.0)
-	pm.spread = 16.0
-	pm.initial_velocity_min = 1.4
-	pm.initial_velocity_max = 3.4
+	pm.spread = 28.0
+	pm.initial_velocity_min = 1.0
+	pm.initial_velocity_max = 3.0
 	pm.gravity = Vector3(0.0, -1.2, 0.0)
-	pm.scale_min = 0.55
-	pm.scale_max = 1.5
+	pm.scale_min = 1.0
+	pm.scale_max = 2.2
 	pm.lifetime_randomness = 0.7
 	var grad := Gradient.new()
-	grad.add_point(0.0, Color(1.0, 0.96, 0.62, 1.0))
-	grad.add_point(0.22, Color(1.0, 0.68, 0.15, 1.0))
-	grad.add_point(0.58, Color(1.0, 0.22, 0.03, 0.92))
+	grad.add_point(0.0, Color(1.0, 0.86, 0.42, 1.0))
+	grad.add_point(0.22, Color(1.0, 0.55, 0.10, 1.0))
+	grad.add_point(0.58, Color(0.95, 0.16, 0.02, 0.92))
 	grad.add_point(1.0, Color(0.42, 0.02, 0.0, 0.0))
 	var ramp := GradientTexture1D.new()
 	ramp.gradient = grad
 	pm.color_ramp = ramp
 
 	var mesh := SphereMesh.new()
-	mesh.radius = 0.115
-	mesh.height = 0.23
+	mesh.radius = 0.18
+	mesh.height = 0.36
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	mat.vertex_color_use_as_albedo = true
 	mat.emission_enabled = true
 	mat.emission = Color(1.0, 0.42, 0.08)
-	mat.emission_energy_multiplier = 3.2
+	mat.emission_energy_multiplier = 1.8
 
 	_flames = GPUParticles3D.new()
 	_flames.name = "BurnFlames"
-	_flames.amount = 42
-	_flames.lifetime = 0.55
+	_flames.amount = 64
+	_flames.lifetime = 0.8
 	_flames.one_shot = false
 	_flames.explosiveness = 0.25
 	_flames.randomness = 0.8
@@ -126,14 +127,15 @@ func _build_blue_base() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	mat.vertex_color_use_as_albedo = true
 	mat.emission_enabled = true
 	mat.emission = Color(0.18, 0.38, 1.0)
-	mat.emission_energy_multiplier = 2.6
+	mat.emission_energy_multiplier = 1.6
 
 	_blue = GPUParticles3D.new()
 	_blue.name = "BurnBlueBase"
-	_blue.amount = 20
+	_blue.amount = 16
 	_blue.lifetime = 0.42
 	_blue.explosiveness = 0.15
 	_blue.randomness = 0.7
@@ -148,8 +150,8 @@ func _build_light() -> void:
 	_light = OmniLight3D.new()
 	_light.name = "BurnLight"
 	_light.light_color = Color(1.0, 0.42, 0.12)
-	_light.light_energy = 2.8
-	_light.omni_range = 4.5
+	_light.light_energy = 3.0
+	_light.omni_range = 5.0
 	_light.position = Vector3(0.0, 0.2, 0.0)
 	add_child(_light)
 

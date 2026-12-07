@@ -231,10 +231,6 @@ func _build_pause_overlay(root: Control) -> void:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(540,360)
 	panel.add_theme_stylebox_override("panel",Book.style(Color("222c24"),Book.GOLD,32))
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["KaiTi","STKaiti","SimSun"])
-	panel.theme = Theme.new()
-	panel.theme.default_font = font
 	center.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation",20)

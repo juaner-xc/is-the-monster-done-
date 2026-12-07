@@ -223,8 +223,7 @@ func _apply_map() -> void:
 	sv.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(sv)
 	var painter := MapPainter.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC"])
+	var font := ThemeDB.fallback_font
 	painter.font = font
 	sv.add_child(painter)
 	await RenderingServer.frame_post_draw

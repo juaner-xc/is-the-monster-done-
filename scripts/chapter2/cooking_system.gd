@@ -10,6 +10,9 @@ const FAIL_EMPTY := "empty"
 const FAIL_SAME := "same"
 const FAIL_MISSING := "missing"
 const FAIL_NO_RECIPE := "no_recipe"
+const FAIL_BURNT := "burnt"
+## 表针最多再走两格：一格多出一份，第二格必糊
+const MAX_NOTCHES := 2
 
 var inventory: FoodInventory
 
@@ -39,12 +42,17 @@ func preview(id_a: String, id_b: String) -> Dictionary:
 
 
 ## 试做会消耗两份有效食材，成果写入手记，失败留下焦糊原料。
-func craft(id_a: String, id_b: String) -> Dictionary:
+## notches：表针再走的格数。0 = 停在第一格直接出锅；1 = 再等半格，多出一份；2 = 烧过头，整锅糊掉。
+func craft(id_a: String, id_b: String, notches: int = 0) -> Dictionary:
 	var result := preview(id_a, id_b)
 	var reason := String(result["reason"])
-	if reason == FAIL_NO_RECIPE:
+	var overdone := notches >= MAX_NOTCHES
+	if reason == FAIL_NO_RECIPE or overdone:
 		if inventory.take_pair(id_a, id_b):
 			inventory.add_ingredient(FoodData.BURNT)
+	if overdone:
+		craft_failed.emit(id_a, id_b, FAIL_BURNT)
+		return _failure(id_a, id_b, FAIL_BURNT)
 	if not bool(result["ok"]):
 		craft_failed.emit(id_a, id_b, reason)
 		return result
@@ -54,9 +62,15 @@ func craft(id_a: String, id_b: String) -> Dictionary:
 	if not inventory.take_pair(id_a, id_b):
 		return _failure(id_a, id_b, FAIL_MISSING)
 	var dish_id := String(result["dish_id"])
-	inventory.add_dish(dish_id, 6 if dish_id == "ice_shot" else (3 if dish_id == "fire_ring" else 1))
+	var base := 6 if dish_id == "ice_shot" else (3 if dish_id == "fire_ring" else 1)
+	var amount := base + (1 if notches == 1 else 0)
+	inventory.add_dish(dish_id, amount)
 	RunState.save_progress()
-	result["message"] = "做成了 %s，已记进料理手记。" % FoodData.dish_name(dish_id)
+	if notches == 1:
+		result["message"] = "火候正好，%s 多出了一份（×%d），已记进料理手记。" % [
+			FoodData.dish_name(dish_id), amount]
+	else:
+		result["message"] = "做成了 %s，已记进料理手记。" % FoodData.dish_name(dish_id)
 	dish_crafted.emit(dish_id, recipe_id)
 	return result
 
@@ -71,6 +85,8 @@ func failure_text(reason: String) -> String:
 			return "背包里没有足够的食材。"
 		FAIL_NO_RECIPE:
 			return "试做失败会消耗两份食材，得到「糊掉的东西」。"
+		FAIL_BURNT:
+			return "火候过了，整锅糊了。糊掉的东西还能当配料。"
 	return "合成失败。"
 
 

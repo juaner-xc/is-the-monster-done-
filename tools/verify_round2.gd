@@ -22,7 +22,7 @@ func run():
  check(game.has_node("DayNight"), "day/night controller merged")
  var day = game.get_node("DayNight")
  check(day._found and day._lamp_omni.size() == 5, "day/night controller finds snow and five lamps")
- day._t = 95.0
+ day._t = day.duration * 1.8
  day._process(0.1)
  check(day._lamp_omni[0].visible, "street lamps turn on after dusk")
  game._toggle_map()

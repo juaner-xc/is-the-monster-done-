@@ -2,6 +2,8 @@ class_name CavePlayer
 extends CharacterBody3D
 
 const HeroInput = preload("res://scripts/hero_input.gd")
+const AUDIO = preload("res://scripts/chapter2/ch02_audio.gd")
+var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var travel_combat := false
 var staff_mode := false
@@ -14,6 +16,15 @@ var damage_reduction := 0.0
 var health_regeneration := 0.0
 const FIRE_RING_WAVE = preload("res://scenes/fire_ring_effect.tscn")
 var _jumping := false
+## 脚步节流：跑起来约 0.42 秒一步
+var _step_timer := 0.0
+
+# 奶油菌卫装备后的脚边滑尘（TERRALUX），只影响第二章玩家。
+const GUARD_FOOT_SURFACE: StringName = &"guard_snow"
+const GUARD_FOOTFALL_SCRIPT := preload("res://addons/terralux_fx/nodes_3d/terralux_footfall_3d.gd")
+var _guard_foot_dust: TerraluxFootfall3D = null
+var _guard_was_dodging := false
+var _guard_was_on_floor := true
 
 const PanHeat = preload("res://scripts/pan_heat.gd")
 var pan_heat := PanHeat.new()
@@ -91,6 +102,8 @@ var damage_cooldown := 0.0
 ## 死亡后回到哪里（熔岩即死用）
 var respawn_point := Vector3.ZERO
 var _health_fill: ColorRect
+var _dish_label: Label
+var _dish_text := ""
 
 var _focus: Node = null
 var _locomotion_clip: StringName
@@ -115,12 +128,24 @@ func _ready() -> void:
 	pan_heat.bind_pan(hero_motion.wardrobe.pan if hero_motion != null else pan_root)
 	pan_heat.burned.connect(_on_pan_burned)
 	add_child(pan_heat)
+	_setup_guard_foot_dust()
 
 
 func _physics_process(delta: float) -> void:
+	var previous_vertical_speed := velocity.y
 	pan_heat.tick(delta, not staff_mode)
 	if travel_combat and health > 0 and health_regeneration > 0 and health < max_health: heal(health_regeneration*delta)
 	if health <= 0.0:
+		return
+	var recovery_allowed: bool = not movement_locked and not cooking and (camera == null or not camera.get("cinematic_locked"))
+	if unstuck.tick(self, delta, is_on_floor() and dodge_time <= 0.0 and not is_on_wall(), recovery_allowed):
+		_jumping = false
+		dodge_time = 0.0
+		dodge_invulnerable_time = 0.0
+		invulnerable_time = 0.0
+		dodge_presentation.cancel()
+		_finish_dodge(false)
+		if camera != null: camera.set("initialized", false)
 		return
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
@@ -196,6 +221,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= gravity * delta
 	move_and_slide()
+	_update_cave_guard_foot_dust(previous_vertical_speed)
 	if _jumping and is_on_floor() and velocity.y <= 0.0:
 		_jumping = false
 		if not dodge_presentation.active:
@@ -229,12 +255,19 @@ func _physics_process(delta: float) -> void:
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("main_skill") and skill_cooldown <= 0.0:
 		skill_cooldown = 0.62
 		if not travel_combat or has_meta("opening_combat"):
-			_fire_projectile()
+			if not _try_warehouse_dough_skill():
+				_fire_projectile()
 		elif not staff_mode and spend_dish("fire_ring"):
 			_play_pan_swing()
 			var wave := FIRE_RING_WAVE.instantiate()
 			get_tree().current_scene.add_child(wave)
 			wave.configure(global_position, 0.0, 4.25, 0.45, true)
+			# 只触发本章废弃仓库的面团平台，不把它们当作敌人。
+			for seed in get_tree().get_nodes_in_group("ch02_warehouse_dough_targets"):
+				if seed is Node3D and seed.global_position.distance_to(global_position) <= 4.25:
+					var warehouse: Node = seed.get_meta("warehouse", null)
+					if is_instance_valid(warehouse):
+						warehouse.inflate_dough()
 			var power := meal_power()
 			for enemy in get_tree().get_nodes_in_group("enemies"):
 				if enemy.global_position.distance_to(global_position) <= 4.25:
@@ -243,11 +276,27 @@ func _physics_process(delta: float) -> void:
 			attack_dish_missing.emit("fire_ring")
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_footsteps(delta)
 	if movement_locked:
 		return
 	if Input.is_action_just_pressed("interact"):
 		_try_interact()
+
+
+## 脚步：落地、没在闪避、水平速度够快才响；pitch 抖动出四个变体的错觉
+func _update_footsteps(delta: float) -> void:
+	if movement_locked or not is_on_floor() or dodge_time > 0.0 or health <= 0.0:
+		_step_timer = 0.0
+		return
+	if Vector2(velocity.x, velocity.z).length() < 1.2:
+		_step_timer = 0.0
+		return
+	_step_timer -= delta
+	if _step_timer <= 0.0:
+		_step_timer = 0.42
+		AUDIO.play_step(self, global_position, -17.0)
+		_guard_cave_step()
 
 
 func _try_interact() -> void:
@@ -343,16 +392,62 @@ func _fire_projectile() -> void:
 	get_tree().current_scene.add_child(projectile)
 	var muzzle := global_position + Vector3.UP * 0.75
 	var forward := -global_transform.basis.z
+	var environmental_ice := false
 	if travel_combat:
 		forward = _aim_direction()
+	else:
+		# 旧版第二章的右键调味弹在冷却矿脉前可转为冰沙弹；其他区域仍然原样。
+		var ore := _warehouse_ice_target(forward)
+		if ore != null:
+			forward = (ore.global_position - muzzle).normalized()
+			environmental_ice = true
 	projectile.configure(
 		muzzle + forward * 1.0,
 		forward,
 		projectile_damage * heat_damage,
-		0.4 if travel_combat else slow_strength,
+		0.4 if travel_combat or environmental_ice else slow_strength,
 		wok_breath
 	)
 
+
+
+## Local environmental aim assist; never alters projectiles elsewhere in the volcano.
+func _warehouse_ice_target(forward: Vector3) -> Node3D:
+	var flat := Vector3(forward.x, 0, forward.z).normalized()
+	var best: Node3D
+	var best_score := 0.76
+	for node in get_tree().get_nodes_in_group("ch02_warehouse_ice_targets"):
+		if not node is Node3D:
+			continue
+		var offset: Vector3 = node.global_position - global_position
+		offset.y = 0.0
+		if offset.length() > 7.0 or offset.length() < 1.3:
+			continue
+		var score := flat.dot(offset.normalized())
+		if score > best_score:
+			best_score = score
+			best = node
+	return best
+
+## Chapter 2 uses the original free right-click cooking shot. Near the dormant dough
+## the same input performs a local fire-ring interaction without changing combat globally.
+func _try_warehouse_dough_skill() -> bool:
+	if _warehouse_ice_target(-global_transform.basis.z) != null:
+		return false
+	for seed in get_tree().get_nodes_in_group("ch02_warehouse_dough_targets"):
+		if not seed is Node3D or seed.global_position.distance_to(global_position) > 4.25:
+			continue
+		var warehouse: Node = seed.get_meta("warehouse", null)
+		if not is_instance_valid(warehouse) or warehouse.get("_dough_active"):
+			continue
+		_play_pan_swing()
+		var wave := FIRE_RING_WAVE.instantiate()
+		get_tree().current_scene.add_child(wave)
+		wave.configure(global_position, 0.0, 4.25, 0.45, true)
+		pan_heat.adjust(-18.0)
+		warehouse.inflate_dough()
+		return true
+	return false
 
 # ------------------------------------------------------------------ 瞄准
 ## 远程攻击方向：准星附近有敌人就直接打它胸口（8° 内轻微吸附），
@@ -689,6 +784,7 @@ func take_damage(amount: float) -> void:
 	health = maxf(0.0, health - amount)
 	health_changed.emit(health, max_health)
 	_flash_damage()
+	AUDIO.play_3d(self, "player_hurt", global_position, -7.0, 22.0)
 	if health <= 0.0:
 		_on_defeated()
 	elif amount > 0.0:
@@ -797,6 +893,33 @@ func _build_health_bar() -> void:
 		count.text = "%d / %d" % [ceili(maxf(0.0, current)), roundi(maximum)]
 	health_changed.connect(refresh)
 	refresh.call(health, max_health)
+	_build_dish_meter(root)
+
+
+## 锅里还剩几份：锅模式 / 法杖模式各显示对应料理的余量。
+func _build_dish_meter(root: Control) -> void:
+	var panel := PanelContainer.new()
+	panel.name = "DishMeter"
+	panel.position = Vector2(26, 113)
+	panel.custom_minimum_size.x = 214
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(panel)
+	var card := StyleBoxFlat.new()
+	card.bg_color = Color("241614ed")
+	card.border_color = Color("946040")
+	card.border_width_left = 2
+	card.border_width_bottom = 1
+	card.set_corner_radius_all(4)
+	card.content_margin_left = 10
+	card.content_margin_right = 10
+	card.content_margin_top = 4
+	card.content_margin_bottom = 5
+	panel.add_theme_stylebox_override("panel", card)
+	_dish_label = Label.new()
+	_dish_label.text = "锅里　—"
+	_dish_label.add_theme_font_size_override("font_size", 13)
+	_dish_label.add_theme_color_override("font_color", Color("edc2a2"))
+	panel.add_child(_dish_label)
 
 
 func _on_pan_burned() -> void:
@@ -815,6 +938,11 @@ func spend_dish(id: String) -> bool:
 	inv.changed.emit()
 	return true
 
+## 这道菜的效果还剩多少秒（0 = 没在生效）。Boss 那边读它做料理联动。
+func buff_left(id: String) -> float:
+	return maxf(0.0, float(timed.get(id, 0.0)))
+
+
 func meal_power() -> float:
 	var boosted := spicy_shots > 0
 	pan_heat.adjust(-10.0 if boosted else -18.0)
@@ -832,22 +960,115 @@ func _tick_kitchen(delta: float) -> void:
 		input_latch = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	for id in timed.keys():
 		var step := minf(delta, float(timed[id]))
-		if id == "dish_lava_pudding" or id == "bitter":
-			heal(max_health * (0.05 if id == "dish_lava_pudding" else 0.0625) * step)
+		if id == "dish_lava_pudding" or id == "bitter" or id == "dish_sweet_cream" or id == "dish_tent_soup":
+			heal(max_health * (0.05 if id != "bitter" else 0.0625) * step)
 		timed[id] -= step
 		if timed[id] <= 0:
 			timed.erase(id)
 			if id == "crust":
 				crust_hits = 0
 	var guards := RunState.guards
-	max_health = 100 + 8 * int("cream_guard" in guards) + 10 * int("baked_sweet_potato" in guards) - 8 * int("dark_dish" in guards)
+	max_health = 100 + 10 * int("baked_sweet_potato" in guards) - 8 * int("dark_dish" in guards)
 	health = minf(health, max_health)
-	health_regeneration = 0.35 if "cream_guard" in guards else 0.0
+	health_regeneration = 0.0
 	damage_reduction = 0.08 * (int("pastry_shield" in guards) + int("baked_sweet_potato" in guards)) + 0.2 * int(timed.has("dish_smooth_sauce"))
 	damage_multiplier = 1.0 + 0.28 * int("dark_dish" in guards) + 0.15 * int(timed.has("dish_lava_candy"))
-	move_speed = 6.2 * (1.15 if timed.has("dish_caramel_oil") else 1.0) * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
+	move_speed = 6.2 * (1.2 if "cream_guard" in guards else 1.0) * (1.15 if timed.has("dish_caramel_oil") or timed.has("dish_cocoa_butter") else 1.0) * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
 	if hero_motion != null:
 		hero_motion.wardrobe.combat_mode = "staff" if staff_mode else "pan"
 		hero_motion.wardrobe.update(hero_motion.current, false)
+	if _dish_label != null:
+		var dish_text := kitchen_status()
+		if dish_text != _dish_text:
+			_dish_text = dish_text
+			_dish_label.text = "锅里　%s" % dish_text
 	if camera != null:
 		camera.fov = lerpf(camera.fov, 50.0 if staff_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))
+
+
+# ── 奶油菌卫：装备后脚边扬起蓝灰滑尘（第二章白模玩家） ──────────
+func _guard_foot_dust_enabled() -> bool:
+	return RunState.guards.has("cream_guard")
+
+
+func _setup_guard_foot_dust() -> void:
+	var surf := TerraluxSurfaces.new()
+	surf.overrides[GUARD_FOOT_SURFACE] = {
+		"ground": Color(0.42, 0.48, 0.55),
+		"dust": Color(0.58, 0.66, 0.74),
+		"chips": 0.8,
+		"grain": 1.0,
+		"dust_amount": 1.1,
+		"dust_rise": 0.35,
+		"dust_drift": 1.2,
+		"dust_life": 1.3,
+		"bounce": 0.15,
+		"gravity": 1.0,
+		"duration": 2.0,
+	}
+	_guard_foot_dust = GUARD_FOOTFALL_SCRIPT.new()
+	_guard_foot_dust.name = "GuardFootDust"
+	_guard_foot_dust.surfaces = surf
+	_guard_foot_dust.surface = GUARD_FOOT_SURFACE
+	_guard_foot_dust.use_ground_y = false
+	_guard_foot_dust.step_puffs = 5
+	_guard_foot_dust.step_radius = 0.28
+	_guard_foot_dust.step_rise = 0.16
+	_guard_foot_dust.skid_puffs = 12
+	_guard_foot_dust.skid_length = 1.4
+	_guard_foot_dust.skid_speed = 5.0
+	_guard_foot_dust.skid_width = 0.32
+	_guard_foot_dust.grit_count = 6
+	_guard_foot_dust.grit_size = 0.05
+	_guard_foot_dust.grit_speed = 2.0
+	_guard_foot_dust.grit_life = 0.8
+	add_child(_guard_foot_dust)
+	_guard_was_on_floor = is_on_floor()
+
+
+## 行走/闪避时把尘团放到角色身后，避免脚边和身前也铺一层灰。
+func _guard_cave_dust_position() -> Vector3:
+	var pos := global_position
+	pos.y += 0.06
+	var flat := Vector2(velocity.x, velocity.z)
+	if dodge_time > 0.0 and dodge_direction.length_squared() > 0.0001:
+		flat = Vector2(dodge_direction.x, dodge_direction.z)
+	var behind: Vector3
+	if flat.length_squared() > 0.04:
+		behind = Vector3(-flat.x, 0.0, -flat.y).normalized()
+	else:
+		behind = global_transform.basis.z
+		behind.y = 0.0
+		if behind.length_squared() < 0.0001:
+			behind = Vector3.FORWARD
+		behind = behind.normalized()
+	pos += behind * 0.55
+	return pos
+
+
+func _guard_cave_step() -> void:
+	if _guard_foot_dust == null or not _guard_foot_dust_enabled():
+		return
+	var foot_pos := _guard_cave_dust_position()
+	_guard_foot_dust.step(foot_pos, GUARD_FOOT_SURFACE)
+
+
+func _update_cave_guard_foot_dust(previous_vertical_speed: float) -> void:
+	if _guard_foot_dust == null:
+		return
+	if not _guard_foot_dust_enabled():
+		_guard_was_dodging = dodge_time > 0.0
+		_guard_was_on_floor = is_on_floor()
+		return
+	var foot_pos := _guard_cave_dust_position()
+	var dodging := dodge_time > 0.0
+	if dodging and not _guard_was_dodging:
+		var slide := Vector3(dodge_direction.x, 0.0, dodge_direction.z)
+		if slide.length_squared() < 0.0001:
+			slide = global_transform.basis.z
+		_guard_foot_dust.skid(foot_pos, -slide.normalized())
+	_guard_was_dodging = dodging
+	var on_floor := is_on_floor()
+	if on_floor and not _guard_was_on_floor:
+		_guard_foot_dust.land(foot_pos, clampf(absf(previous_vertical_speed), 3.0, 12.0))
+	_guard_was_on_floor = on_floor

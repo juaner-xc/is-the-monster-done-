@@ -10,12 +10,20 @@ const TARGET_SIZE := 0.9
 
 @export var ingredient_id := "chocolate"
 @export var interact_range := 2.4
+## 非空时按旗标持久化：拿过就写旗标，读档 / 重进场景不再刷新
+@export var flag_key := ""
+## 大于 0 表示「会长回来的采集点」：拿走之后冷却这么久再冒出来，不写旗标
+@export var respawn_seconds := 0.0
 
 var _visual: Node3D
 var _time := 0.0
+var _cooling := false
 
 
 func _ready() -> void:
+	if not flag_key.is_empty() and Ch02State.has(flag_key):
+		queue_free()
+		return
 	add_to_group(INTERACT_GROUP)
 	_time = randf() * TAU
 	_build_visual()
@@ -30,17 +38,47 @@ func _physics_process(delta: float) -> void:
 
 
 func get_prompt() -> String:
+	if _cooling or is_queued_for_deletion():
+		return ""
+	if not flag_key.is_empty() and Ch02State.has(flag_key):
+		return ""
 	return "按 [F] 拾取 %s" % FoodData.ingredient_name(ingredient_id)
 
 
-func interact(who: Node) -> void:
-	if is_queued_for_deletion():
+func interact(_who: Node) -> void:
+	if is_queued_for_deletion() or _cooling:
 		return
+	if not flag_key.is_empty():
+		if Ch02State.has(flag_key):
+			return
+		Ch02State.set_flag(flag_key, true)
 	RunState.cooking_inventory.add_ingredient(ingredient_id)
-	if who is CavePlayer:
-		who.basic_damage += 1.0
+	RunState.save_progress()
 	picked_up.emit(ingredient_id)
+	if respawn_seconds > 0.0:
+		_begin_cool()
+		return
 	queue_free()
+
+
+## 会长回来的点：先藏起来，冷却结束再露出，期间不给交互提示
+func _begin_cool() -> void:
+	_cooling = true
+	visible = false
+	monitoring = false
+	var tree := get_tree()
+	if tree == null:
+		return
+	# 用信号回调而不是 await：节点在冷却中被释放也不会炸出「resume after free」
+	tree.create_timer(respawn_seconds).timeout.connect(_end_cool)
+
+
+func _end_cool() -> void:
+	if is_queued_for_deletion() or not is_inside_tree():
+		return
+	_cooling = false
+	visible = true
+	monitoring = true
 
 
 func _build_visual() -> void:

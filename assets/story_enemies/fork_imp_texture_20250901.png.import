@@ -3,10 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rdbuwg5r8wgc"
-path.s3tc="res://.godot/imported/fork_imp_texture_20250901.png-a1a393e8b0a4f3d37497742195c61a3c.s3tc.ctex"
+path="res://.godot/imported/fork_imp_texture_20250901.png-a1a393e8b0a4f3d37497742195c61a3c.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "b8f79df82f2aac30334ea8a446dc15d6"
@@ -15,11 +14,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/story_enemies/fork_imp_texture_20250901.png"
-dest_files=["res://.godot/imported/fork_imp_texture_20250901.png-a1a393e8b0a4f3d37497742195c61a3c.s3tc.ctex"]
+dest_files=["res://.godot/imported/fork_imp_texture_20250901.png-a1a393e8b0a4f3d37497742195c61a3c.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -41,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

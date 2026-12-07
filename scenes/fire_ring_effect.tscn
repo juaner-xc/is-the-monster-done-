@@ -84,19 +84,19 @@ color_ramp = SubResource("GradientTexture1D_7is0f")
 radius = 0.055
 height = 0.11
 
-[node name="FireRingEffect" type="Node3D" unique_id=849678879]
+[node name="FireRingEffect" type="Node3D" unique_id=1204375594]
 script = ExtResource("1_8ca01")
 
-[node name="Ring" type="MeshInstance3D" parent="." unique_id=2130840537]
+[node name="Ring" type="MeshInstance3D" parent="." unique_id=2113873400]
 material_override = SubResource("StandardMaterial3D_51put")
 mesh = ExtResource("2_c6pw6")
 
-[node name="GlowRing" type="MeshInstance3D" parent="." unique_id=1573537330]
+[node name="GlowRing" type="MeshInstance3D" parent="." unique_id=44624922]
 transform = Transform3D(1.07, 0, 0, 0, 1, 0, 0, 0, 1.07, 0, 0, 0)
 material_override = SubResource("StandardMaterial3D_lap3s")
 mesh = ExtResource("2_c6pw6")
 
-[node name="Sparks" type="GPUParticles3D" parent="." unique_id=70103557]
+[node name="Sparks" type="GPUParticles3D" parent="." unique_id=1426636068]
 material_override = SubResource("StandardMaterial3D_vj1l8")
 amount = 120
 lifetime = 0.75
@@ -105,7 +105,7 @@ randomness = 0.8
 process_material = SubResource("ParticleProcessMaterial_cu1xm")
 draw_pass_1 = SubResource("SphereMesh_unu20")
 
-[node name="BlueSparks" type="GPUParticles3D" parent="." unique_id=534870498]
+[node name="BlueSparks" type="GPUParticles3D" parent="." unique_id=1135103417]
 material_override = SubResource("StandardMaterial3D_oesuq")
 amount = 42
 lifetime = 0.5
@@ -114,7 +114,7 @@ randomness = 0.7
 process_material = SubResource("ParticleProcessMaterial_j737j")
 draw_pass_1 = SubResource("SphereMesh_is7u7")
 
-[node name="CoreLight" type="OmniLight3D" parent="." unique_id=215513459]
+[node name="CoreLight" type="OmniLight3D" parent="." unique_id=1253396043]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
 light_color = Color(1, 0.45, 0.15, 1)
 light_energy = 4.0

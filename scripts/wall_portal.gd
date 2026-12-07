@@ -135,17 +135,21 @@ func _open_menu() -> void:
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(380, 300)
+	panel.custom_minimum_size = Vector2(420, 0)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("16243a")
-	style.border_color = Color("7fd4ff")
+	style.bg_color = Color("142033")
+	style.border_color = Color("6fc8ff")
 	style.set_border_width_all(2)
-	style.set_corner_radius_all(12)
+	style.set_corner_radius_all(14)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	style.content_margin_top = 16
+	style.content_margin_bottom = 16
 	panel.add_theme_stylebox_override("panel", style)
 	layer.add_child(panel)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
 
 	var title := Label.new()
@@ -158,16 +162,13 @@ func _open_menu() -> void:
 	var hint := Label.new()
 	hint.text = "选择后会被送到目的地附近"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color("9fc4d8"))
 	box.add_child(hint)
 
 	var first := _add_choice(box, "圣诞小镇", _teleport_to_town)
 	_add_choice(box, "冰堡", _teleport_to_castle)
-	var cancel := Button.new()
-	cancel.text = "取消"
-	cancel.pressed.connect(_close_menu)
-	box.add_child(cancel)
+	_add_choice(box, "取消", _close_menu, true)
 	if first != null:
 		first.grab_focus()
 
@@ -175,14 +176,49 @@ func _open_menu() -> void:
 	get_tree().paused = true
 
 
-func _add_choice(box: VBoxContainer, text: String, callback: Callable) -> Button:
+func _add_choice(box: VBoxContainer, text: String, callback: Callable, muted := false) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(300, 48)
+	button.custom_minimum_size = Vector2(384, 52)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.size_flags_vertical = Control.SIZE_FILL
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", 20)
+	button.add_theme_color_override("font_color", Color("a9b7c6") if muted else Color("d9f2ff"))
+	button.add_theme_stylebox_override(
+		"normal",
+		_portal_button_style(Color("1a2638") if muted else Color("173a5c"), Color("3b4a5e") if muted else Color("4f9ed8"))
+	)
+	button.add_theme_stylebox_override(
+		"hover",
+		_portal_button_style(Color("29384f") if muted else Color("1f5684"), Color("7890aa") if muted else Color("8fd8ff"), 2)
+	)
+	button.add_theme_stylebox_override(
+		"pressed",
+		_portal_button_style(Color("34465f") if muted else Color("2a6fa8"), Color("a8bfd8") if muted else Color("c8efff"), 2)
+	)
+	button.add_theme_stylebox_override(
+		"focus",
+		_portal_button_style(Color("29384f") if muted else Color("1f5684"), Color("7890aa") if muted else Color("8fd8ff"), 2)
+	)
 	button.pressed.connect(callback)
 	box.add_child(button)
 	return button
+
+
+func _portal_button_style(bg: Color, border: Color, border_width := 1) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = border
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 10
+	style.content_margin_bottom = 10
+	return style
 
 
 func _close_menu() -> void:

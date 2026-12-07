@@ -3,10 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://se8t5qybhmpn"
-path.s3tc="res://.godot/imported/burnt_toast_texture_20250901.png-2dae070515985ea6529abd46293df671.s3tc.ctex"
+path="res://.godot/imported/burnt_toast_texture_20250901.png-2dae070515985ea6529abd46293df671.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "724319b505b504f5a4933356212a7635"
@@ -15,11 +14,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/story_enemies/burnt_toast_texture_20250901.png"
-dest_files=["res://.godot/imported/burnt_toast_texture_20250901.png-2dae070515985ea6529abd46293df671.s3tc.ctex"]
+dest_files=["res://.godot/imported/burnt_toast_texture_20250901.png-2dae070515985ea6529abd46293df671.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -41,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

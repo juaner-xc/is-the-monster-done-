@@ -55,6 +55,20 @@ func _run() -> void:
 	scene.call("_on_npc_talk", taotao)
 	_check(bool(dialogue.call("is_playing")), "初遇对白已开始")
 	var first: Array = Ch02Lines.taotao_first()
+	# 影片末她已经推着车走远，场景开场必须先把她接回坡口，否则和影片对不上
+	_check(first.size() > 0 and String(first[0].get("text", "")).contains("推回来"),
+			"初遇开场交代陶陶把车推回坡口")
+	# 山道上那辆车要「先听见、后看见」：带车轮的铃声必须排在岩壁卸货铃之前
+	var idx_cart := -1
+	var idx_bell := -1
+	for i in first.size():
+		var f := String((first[i] as Dictionary).get("fx", ""))
+		if f == "bell_cart" and idx_cart < 0:
+			idx_cart = i
+		if f == "bell" and idx_bell < 0:
+			idx_bell = i
+	_check(idx_cart >= 0 and idx_bell >= 0 and idx_cart < idx_bell,
+			"带车轮的铃声排在近处卸货铃之前")
 	var lines = dialogue.get("_lines")
 	_check(lines is Array and (lines as Array).size() == first.size(), "初遇对白句数与数据一致")
 	for i in first.size():
@@ -182,6 +196,37 @@ func _run() -> void:
 	_check(prop_dialogue != null and bool(prop_dialogue.call("is_playing")),
 			"查看车盖会播一段对白")
 	_check(player != null and bool(player.get("movement_locked")), "查看时锁住玩家")
+
+	# ---- 生活区方案 A：分区 / 痕迹 / 管线 / 供热阀 / 可穿越布景 ----
+	var zone_names := ["QueueMat", "DockMat", "StoveMat", "PathMat"]
+	var zones_found := 0
+	for zn in zone_names:
+		if scene.get_node_or_null(zn) != null:
+			zones_found += 1
+	_check(zones_found >= 3, "地面分区色块至少铺了三块")
+	_check(scene.get_node_or_null("OldTentRing") != null, "生活区留着魔法师的旧帐篷痕迹")
+	_check(scene.get_node_or_null("TentPeg") != null, "旧帐篷的断桩还在")
+	_check(scene.get_node_or_null("Prop_tent_rings") != null, "焦印可以查看，且有对应文本")
+	_check(scene.get_node_or_null("Prop_heat_valve") != null, "生活区供热阀可以查看")
+	_check(scene.get_node_or_null("LivingHeatWheel") != null, "供热阀的黄铜手轮在")
+	_check(scene.find_child("CanopyStripe_0", true, false) != null, "餐车有帆布棚")
+
+	# 菜园和翻倒的货车只是布景：碰撞要全部关掉，玩家能直接穿过去
+	for pair in [["Garden", "菜园"], ["DockWreck", "翻倒的货车"]]:
+		var node: Node = scene.find_child(String(pair[0]), true, false)
+		if node == null:
+			_fail("%s 不在场景里" % String(pair[1]))
+			continue
+		var solid := 0
+		for body in node.find_children("*", "StaticBody3D", true, false):
+			if (body as StaticBody3D).collision_layer != 0:
+				solid += 1
+		var active := 0
+		for shape in node.find_children("*", "CollisionShape3D", true, false):
+			if not (shape as CollisionShape3D).disabled:
+				active += 1
+		_check(solid == 0 and active == 0, "%s 不可阻挡（碰撞已关）" % String(pair[1]))
+
 
 
 func _check(ok: bool, label: String) -> void:

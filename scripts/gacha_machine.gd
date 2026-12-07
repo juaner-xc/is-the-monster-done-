@@ -186,6 +186,7 @@ func _finish_shake() -> void:
 		var reward_item := String(_pending_note.get("reward_item", ""))
 		if reward_item != "":
 			RunState.give_item(reward_item)
+		RunState.save_progress()
 		_show_resident_note(_pending_note)
 		_pending_note = {}
 	_busy = false

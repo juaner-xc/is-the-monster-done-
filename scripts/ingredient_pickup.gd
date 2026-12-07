@@ -5,6 +5,7 @@ class_name IngredientPickup
 signal collected(id: String)
 
 const MODEL_PATHS := {
+	"frost_spore": "res://assets/models/mushroom.glb",
 	"chili": "res://assets/models/chili_pepper_character.glb",
 	"oil": "res://assets/models/hot_oil.glb",
 	"fruit": "res://assets/models/watermelon_slices.glb",
@@ -18,6 +19,7 @@ const MODEL_PATHS := {
 }
 
 const RING_COLORS := {
+	"frost_spore": Color(0.64,0.86,1.0),
 	"chili": Color(0.9, 0.25, 0.2),
 	"oil": Color(0.95, 0.6, 0.2),
 	"fruit": Color(0.95, 0.45, 0.55),
@@ -52,6 +54,15 @@ func _build_visual() -> void:
 			_strip_collisions(model)
 			_visual.add_child(model)
 			_fit_model(model)
+			if ingredient_id == "frost_spore":
+				var frost := StandardMaterial3D.new()
+				frost.albedo_color = Color("b7dbfa")
+				frost.roughness = 0.38
+				frost.emission_enabled = true
+				frost.emission = Color("8ad5fc")
+				frost.emission_energy_multiplier = 0.4
+				for mesh in model.find_children("*","MeshInstance3D",true,false):
+					mesh.material_override = frost
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.42

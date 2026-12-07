@@ -13,6 +13,10 @@ const FurnaceEncounter = preload("res://scripts/furnace_encounter.gd")
 const SnowMapView = preload("res://scripts/snow_map_view.gd")
 const SNOW_WORLD: PackedScene = preload("res://scenes/snow_map.tscn")
 const LAMP_POST: PackedScene = preload("res://scenes/lamp_post.tscn")
+const FirefliesScript := preload("res://addons/atmolux_fx/nodes_3d/atmolux_fireflies_3d.gd")
+const AtmoluxPaletteScript := preload("res://addons/atmolux_fx/core/atmolux_palette.gd")
+## lamp_post.tscn 里 Lantern 节点相对灯柱根节点的局部坐标。
+const LANTERN_OFFSET: Vector3 = Vector3(-1.45, 3.95, 0.0)
 const FERRIS_WHEEL: PackedScene = preload("res://scenes/ferris_wheel.tscn")
 const SleighRideScript = preload("res://scripts/sleigh_ride.gd")
 const LakeBalloonRideScript = preload("res://scripts/lake_balloon_ride.gd")
@@ -83,6 +87,10 @@ var map_mini: Control
 var map_large: Control
 var holiday_presents: Node3D
 var sleigh_ride: Node3D
+var day_night: Node
+var fireflies_all: Array[AtmoluxFireflies3D] = []
+# Fixed story encounters supplement, rather than replace, wilderness spawns.
+var _chapter_encounters: Dictionary = {}
 
 
 func _ready() -> void:
@@ -94,7 +102,8 @@ func _ready() -> void:
 	_configure_terrain_noise()
 	_ensure_input_actions()
 	_build_world()
-	if RunState.chapter_mode:
+	# main.tscn 本身就是第一章雪原；直接运行该场景时也要有昼夜、路灯和夜雨。
+	if RunState.chapter_mode or RunState.chapter_id == "snow":
 		_setup_lamps()
 		_setup_day_night()
 	_start_run()
@@ -111,6 +120,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_fireflies(delta)
 	# 摩天轮乘坐按钮显隐（每帧，不受下方早退影响）
 	if _ride_button != null and is_instance_valid(_ride_button):
 		if _riding and ferris_wheel != null and is_instance_valid(ferris_wheel):
@@ -148,6 +158,7 @@ func _process(delta: float) -> void:
 		return
 	if debug_report_position and (Engine.get_process_frames() < 10 or Engine.get_process_frames() % 30 == 0) and player != null:
 		print("DEBUG_PLAYER_POSITION=", player.global_position, " TERRAIN=", _terrain_height(player.global_position.x, player.global_position.z))
+	_update_story_encounters()
 	# Preparation still advances enemy waves; the pass encounter has no expiry.
 	time_left = maxf(0.0, time_left - delta)
 	elite_cooldown -= delta
@@ -247,6 +258,10 @@ func _toggle_map() -> void:
 	map_mini.visible = RunState.snow_route_unlocked and not map_open
 	get_tree().paused = map_open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if map_open else Input.MOUSE_MODE_CAPTURED
+	if not map_open:
+		var master := get_node_or_null("SnowWorld/IceCastleMaster")
+		if master != null:
+			master.continue_after_map.call_deferred()
 
 
 func _close_recipe_book() -> void:
@@ -506,6 +521,78 @@ func _update_wave() -> void:
 	current_wave = clampi(int(elapsed / wave_length) + 1, 1, 4)
 
 
+# Deterministic combat on the paths players actually follow.
+func _update_story_encounters() -> void:
+	if not RunState.chapter_mode or not _can_spawn_wilderness_enemies():
+		return
+	var p := Vector2(player.global_position.x, player.global_position.z)
+	if RunState.has_item("snow_transport_manifest") and not RunState.has_item("_snow_puzzle_supply_done") and not RunState.ice_castle_keys_returned and not RunState.has_item("ice_castle_keys"):
+		if p.distance_to(Vector2(SnowRoute.KEY.x, SnowRoute.KEY.z)) < 20.0:
+			start_supply_ambush(SnowRoute.KEY + Vector3(3.2, 0, 4.8))
+	if RunState.snow_route_unlocked:
+		if p.distance_to(Vector2(64, -119)) < 17.0:
+			_start_story_encounter("pass", Vector3(64, 0, -119), ["toast", "cargo_loader", "swelling_dough"], ["chili", "oil", "flour"], "旧运输道 · 清除失控货物，收集食材再去山口备餐")
+		if RunState.snow_town_lights_stage < 4 and p.distance_to(Vector2(SnowRoute.TOWN_JUNCTION.x, SnowRoute.TOWN_JUNCTION.z)) < 15.0:
+			_start_story_encounter("town", Vector3(21, 0, 27), ["cargo_loader", "toast"], ["mushroom", "cream"], "小镇外的旧运输道 · 清除失控的搬运机")
+
+func start_supply_ambush(center: Vector3) -> void:
+	if RunState.has_item("_snow_puzzle_supply_done") or RunState.ice_castle_keys_returned or RunState.has_item("ice_castle_keys"):
+		return
+	_start_story_encounter("key", center + Vector3(4.5, 0, 1.0), ["mushroom"], ["frost_spore"], "第07线货单 · 目的地████。魔法水果×3、冰块×3已入包。开箱声引来了喷孢蘑菇！")
+
+
+func _start_story_encounter(id: String, center: Vector3, kinds: Array, rewards: Array, message: String) -> void:
+	if _chapter_encounters.has(id): return
+	_chapter_encounters[id] = kinds.size()
+	for i in kinds.size():
+		var at := center + Vector3((i - (kinds.size() - 1) * 0.5) * 5.0, 0, 4.0 if i % 2 == 0 else -3.0)
+		at.y = _terrain_height(at.x, at.z) + 0.2
+		var foe := ENEMY_SCENE.instantiate()
+		foe.position = at
+		add_child(foe)
+		foe.setup(player, 52.0 if id == "key" else 68.0, 2.5, kinds[i])
+		foe.set_home()
+		foe.killed.connect(_on_enemy_killed)
+		foe.killed.connect(_on_story_enemy_killed.bind(id, String(rewards[i])))
+	hud.show_notice(message)
+
+func reset_interrupted_story_encounters() -> void:
+	for id in _chapter_encounters.keys():
+		if int(_chapter_encounters[id]) > 0:
+			_chapter_encounters.erase(id)
+
+func snow_curio_allowed(id: String) -> bool:
+	if not RunState.chapter_mode or cinematic_entry or finished or aftermath_active or shelter_active:
+		return false
+	if not is_instance_valid(player) or player.has_meta("opening_combat") or player.has_meta("snow_shelter"):
+		return false
+	if is_instance_valid(furnace_encounter) and (furnace_encounter.observed or furnace_encounter.started):
+		return false
+	# Flight remains inside the town; ground curios can travel throughout the snowfield.
+	return id != "flying_pan" or snow_town.is_town_position(player.global_position)
+
+func chapter_key_guard_active() -> bool:
+	return int(_chapter_encounters.get("key", 0)) > 0
+
+func _on_story_enemy_killed(_xp: int, at: Vector3, _boss: bool, id: String, ingredient: String) -> void:
+	if aftermath_active or finished: return
+	var pickup: Area3D = IngredientPickupScript.new()
+	pickup.ingredient_id = ingredient
+	pickup.position = Vector3(at.x, _terrain_height(at.x, at.z) + 0.85, at.z)
+	pickup.collected.connect(_on_pickup_collected)
+	add_child(pickup)
+	_chapter_encounters[id] = maxi(0, int(_chapter_encounters.get(id, 1)) - 1)
+	if int(_chapter_encounters[id]) == 0:
+		match id:
+			"key":
+				if not RunState.has_item("_snow_puzzle_supply_done"):
+					RunState.give_item("_snow_puzzle_supply_done")
+					RunState.give_item("ice_castle_keys")
+					RunState.save_progress()
+				hud.show_notice("运输车安全了 · 获得冰堡钥匙 · 拾取霜晶孢菇，再前往冰堡")
+			"pass": hud.show_notice("运输道清理完毕 · 记得拾取食材，可在山口灶台备餐")
+			"town": hud.show_notice("小镇外的路畅通了 · 广场与居民都很安全")
+
 func _on_spawn_timer() -> void:
 	if not _can_spawn_wilderness_enemies():
 		return
@@ -615,8 +702,8 @@ func _spawn_gacha_coin(death_position: Vector3) -> void:
 	var pickup := GachaCoinPickupScript.new()
 	pickup.name = "GachaCoinPickup"
 	var ground_y := _terrain_height(death_position.x, death_position.z) + 0.7
-	pickup.global_position = Vector3(death_position.x, ground_y, death_position.z)
 	add_child(pickup)
+	pickup.global_position = Vector3(death_position.x, ground_y, death_position.z)
 
 
 func _on_enemy_killed(experience_value: int, death_position: Vector3, was_boss: bool) -> void:
@@ -703,10 +790,17 @@ func _update_quest_hint() -> void:
 		var castle_master := get_node_or_null("SnowWorld/IceCastleMaster")
 		if castle_master != null and castle_master.awaiting_portrait_dialogue():
 			text = "豆奶好像还有话说（按 F）"
+		elif RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
+			text = "主线 · 把冰堡钥匙还给主人"
 		elif RunState.snow_portrait_seen and not RunState.snow_route_unlocked:
-			text = "主线 · 在礼堂查看旧运输路线图"
+			text = "主线 · 调查礼堂里的旧照片与运输记录"
+		elif RunState.has_item("snow_transport_manifest") and not RunState.has_item("_snow_puzzle_supply_done") and not RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
+			text = "主线 · 击败被开箱声吸引的喷孢蘑菇"
+		elif RunState.snow_route_unlocked and not RunState.magic_recipe_received:
+			text = "主线 · 与豆奶交谈，领取料理手札"
 		elif RunState.snow_route_unlocked:
-			text = "主线 · 沿旧运输路线前往山口（M 查看地图）"
+			text = "主线 · 追查旧运输线，前往山口（M 查看地图）"
+			if int(_chapter_encounters.get("pass", 0)) > 0: text += "  |  清理运输道"
 			match RunState.match_girl_stage:
 				1: text += "    |    支线 · 去圣诞小镇买火柴"
 				2: text += "    |    支线 · 把火柴带回礼堂门房"
@@ -970,7 +1064,7 @@ func _setup_lamps() -> void:
 		snow_world.add_child(lamp)
 
 
-## 第一章：挂载昼夜过渡控制器（前 60s 保持白天，之后天色渐暗、路灯渐亮，入夜后维持）
+## 第一章：挂载循环昼夜控制器（白天/变黑/变白各 2 分钟，夜晚下雨，雨最大时落雷）
 func _setup_day_night() -> void:
 	var dn_script := load("res://scripts/day_night_cycle.gd")
 	if dn_script == null:
@@ -979,6 +1073,58 @@ func _setup_day_night() -> void:
 	controller.name = "DayNight"
 	controller.set_script(dn_script)
 	add_child(controller)
+	day_night = controller
+	_spawn_fireflies()
+	print("[FIREFLIES] clusters=%d" % fireflies_all.size())
+
+
+## 第一章：每盏路灯的灯笼旁挂一簇萤火虫，入夜随雨量淡入，白天消失。
+func _spawn_fireflies() -> void:
+	var palette := AtmoluxPaletteScript.new() as AtmoluxPalette
+	palette.light = Color(1.0, 0.92, 0.45)
+	palette.glow = Color(1.0, 0.96, 0.62)
+	palette.mote = Color(1.0, 1.0, 0.78)
+	palette.haze = Color(0.35, 0.45, 0.30, 0.30)
+	palette.particle = Color(1.0, 0.95, 0.35)
+	palette.shade = Color(0.08, 0.14, 0.08)
+	palette.brightness = 2.0
+
+	for lamp in get_tree().get_nodes_in_group("snow_street_lamp"):
+		if not (lamp is Node3D):
+			continue
+		var ff := FirefliesScript.new() as AtmoluxFireflies3D
+		ff.name = "NightFireflies_%s" % lamp.name
+		# 作为灯柱子节点，局部坐标即灯笼位置，灯的朝向自动生效。
+		ff.position = LANTERN_OFFSET
+		ff.box = Vector3(2.2, 2.0, 2.2)
+		ff.quality = 3
+		ff.count = 80
+		ff.blink_period = 2.2
+		ff.duty = 0.55
+		ff.glow_size = 0.32
+		ff.brightness = 2.8
+		ff.speed = 0.5
+		ff.wander = 0.20
+		ff.palette = palette
+		ff.use_floor_y = true
+		ff.floor_y = 0.0
+		ff.floor_soft = 0.7
+		ff.amount = 0.0
+		lamp.add_child(ff)
+		fireflies_all.append(ff)
+
+
+func _update_fireflies(delta: float) -> void:
+	if fireflies_all.is_empty() or day_night == null:
+		return
+	var rain = day_night.get("_rain")
+	if rain == null:
+		return
+	var darkness := clampf(float(rain.amount), 0.0, 1.0)
+	var target := clampf((darkness - 0.2) / 0.8, 0.0, 1.0)
+	for ff in fireflies_all:
+		if is_instance_valid(ff):
+			ff.amount = lerpf(float(ff.amount), target, clampf(delta * 0.8, 0.0, 1.0))
 
 
 func _configure_terrain_noise() -> void:

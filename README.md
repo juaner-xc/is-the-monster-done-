@@ -6,12 +6,26 @@
 - **料理食谱**：`scripts/recipe_system.gd` 的 `RECIPE_DETAILS` 现在是 6 条——爆炒火圈（辣椒 + 热油）、冰沙弹（魔法水果 + 冰块）、奶油菌卫（蘑菇 + 奶油）、酥皮护盾（面粉 + 奶油）、黑暗料理（黑盐 + 任意其他食材）、烤红薯（红薯 + 焦糖）。`scripts/travel_kitchen.gd::recipes()` 把战斗配方、`FoodData.RECIPES` 和焦糊配方合到同一张试做表；`recipe_book.gd` / `recipe_cook_ui.gd` / `recipe_arrival.gd` 共用这套说明，图鉴、本局配方窗口和厨房试做看到的材料与效果一致。背包任务物品显示也补上了扭蛋币与四种解锁道具。
 - **扭蛋奖励**：敌人击败有 50% 概率掉 `gacha_coin`，按 F 拾取并存档；扭蛋机每次消耗 1 枚，转动后按权重发放——驯鹿缰绳 / 热气球燃油 / 摩天轮门票 / 滑雪护具各 10%，其余 60% 为居民手册纸条。图标放在 `assets/ui/gacha/`，奖励进入背包后解锁对应载具：缰绳 → 雪橇、燃油 → 热气球、门票 → 摩天轮、护具 → 初始木屋旁的滑板；未拥有时对应交互会提示需要道具。
 - **传送阵**（与扭蛋奖励同批补进开场）：木屋西侧墙前开局就有蓝色传送阵，不用按 F；走进触发盒即弹「圣诞小镇 / 冰堡 / 取消」，出生点不会误触。实现见 `scripts/wall_portal.gd`、`scripts/portal_fx.gd`、`scenes/portal_fx.tscn` 与 `shaders/portal_*.gdshader`。
+- **火圈加强版**：`scripts/fire_ring_effect.gd` 每三次真实施放会强化火圈波前，并在扫到敌人时从玩家位置抛出 `scripts/fire_ring_spark.gd` 的斜上抛物线火花；视觉配方取自 `vfx_Projectile01.tscn`（亮/暗双层弹体、悬浮火星、拖尾与命中爆点），命中后用 `scripts/burning_effect.gd` 附加 2 秒火焰包围。开场汤锅与洞窟预览不计入次数。
+- **冰沙弹加强版**：`scripts/player.gd` 每三发冰沙弹会用 `scripts/ice_shot_boost.gd` 的强化冰弹**替换**当发普通冰矛；发射瞬间锁定目标方向，按目标判定点高度水平直飞，飞行途中不再追踪。视觉配方取自 `vfx_Projectile02.tscn`（蓝白双层弹体、亮/暗霜粒与双色拖尾），命中生成碎冰并施加更强减速。前两发普通 Glacilux 冰矛链路保持不变。
+- **第一章昼夜循环与夜雨**：`scripts/day_night_cycle.gd` 按「白天保持 2 分钟 → 慢慢变黑 2 分钟 → 慢慢变白 2 分钟」循环；入夜用 `addons/nimblux_fx` 的 `NimbluxRain3D` 逐渐加大雨量，雨量接近最大时用 `addons/arcflux_fx` 的 `ArcfluxBolt3D` 随机落雷并伴随短促闪光。路灯随变黑渐亮。时长由 `duration` 控制，两个 VFX addon 来自 `godot-4-free-vfx-main.zip`（MIT）。
+- **特效试炼场**：`scenes/vfx_trial.tscn` 是可直接运行的小平台场景，放真实玩家与跟随相机；复用同一个 `scripts/day_night_cycle.gd`，因此也有落雪、昼夜循环、夜雨、闪电与夜晚萤火虫；WASD 移动、Shift 闪避、空格跳跃、左键火圈、右键冰沙弹、F 模拟受击、ESC 退出。场内两个静止靶无敌，锅气常驻，方便测试每三次强化效果。实现见 `scripts/vfx_trial.gd` 与 `scripts/vfx_trial_player.gd`。
+- **夜晚萤火虫（试炼场 + 第一章）**：`scripts/vfx_trial.gd` 与 `scripts/game.gd` 都用 `addons/atmolux_fx` 的 `AtmoluxFireflies3D` 在路灯灯笼本体上散布暖黄萤火虫（簇心 = 灯柱位置 + `LANTERN_OFFSET=(-1.45, 3.95, 0)`，来自 `lamp_post.tscn` 的 `Lantern` 局部坐标；作为灯柱子节点，灯的朝向自动生效），白天 `amount=0`，随夜色（复用 `NimbluxRain3D.amount` 作暗度）淡入、日出淡出；每簇 `count=80`、`quality=3`、`glow_size=0.32`、`brightness=2.8`、`box=2.2×2.0×2.2`。试炼场 2 盏灯各一簇，第一章主场景 5 盏路灯各一簇（`_setup_day_night()` 调用 `_spawn_fireflies()`）；VFX addon 取自 `godot-4-free-vfx-main.zip`（MIT）。
 
-验证：音频文件已随工程导入（含 `.import`）；本轮扭蛋奖励抽样 1000 次分布为护具 118 / 燃油 101 / 门票 106 / 缰绳 82 / 纸条 593；传送阵无头检查为 `SPAWN portal_visible=true`、`SPAWN menu_open=false`、`WALK menu_open=true`；相关脚本 lint 0 错误、主场景冒烟无报错。
+验证：音频文件已随工程导入（含 `.import`）；本轮扭蛋奖励抽样 1000 次分布为护具 118 / 燃油 101 / 门票 106 / 缰绳 82 / 纸条 593；传送阵无头检查为 `SPAWN portal_visible=true`、`SPAWN menu_open=false`、`WALK menu_open=true`；相关脚本 lint 0 错误、主场景冒烟无报错。萤火虫复验：`--headless --editor --quit` 与 `res://scenes/_verify_vfx_trial.tscn` 退出码均为 0，白天 / 黄昏 / 夜晚 / 回到白天 `fireflies=0.000 / 0.455 / 0.918 / 0.000`，`[FIREFLIES] amount≈0.96 effective≈0.96 visible=true`，隔离截图与完整夜景均可见暖黄光点。第一章：`--headless --quit-after 150 res://scenes/main.tscn` 输出 `[FIREFLIES] clusters=5`；夜景探针 `tools/_verify_ch1_fireflies.gd` 输出 5 簇夜晚 `amount≈0.886`，簇坐标与 `lantern0=(5,4,8)` 对齐（含旋转 90° 的路灯），截图 `ch1_fireflies_night.png` 可见灯笼周围光点。
+
 
 ---
 
 ## 2026-11-23 · 生活区排队区与公用道具
+
+## 2026-11-25 · 生活区分区、魔法师痕迹与帐篷收尾
+
+- **生活区分区（方案 A 第一批）**：`_build_living_zones()` 四块地面色块 + 排队矮栏（在队伍东侧）+ 卸货台石沿 + 灶区铜挡板 + 三盏分区灯。
+- **魔法师痕迹**：`_build_mage_traces()` 焦印、烧黑地面、断桩与绳、紫布角，配 `prop("tent_rings")` 三句；`resident_tent` 台词同步改成「我小时候这儿扎过一顶紫帐篷」。
+- **餐车棚**：`_build_cart_canopy()` 四柱红白条纹帆布 + 红布帘 + 金边，自动隐藏原伞面；餐车整体放大到 1.55 倍，红毯半径 4.6，排队三人与矮栏、地面色块一起外移；菜园 `garden.position = (3.2, 0, 4.2)`。
+- **管线**：`_build_pipes()` 改为调用 `_build_center_pipe()`（之前没人调用），新增 `_build_pipe_branches()` 灶台/餐车两条支管 + 黄铜供热手轮（`prop("heat_valve")`）。
+- **帐篷收尾**：`volcano_cave.gd::_tent_heat_pipe()` 把帐篷细管接到控制台立管；「试菜」木牌字面朝外；门布改 `CLOTH_DARK`、顶灯 1.0。
 
 按清单第 4 步，把「几个人站在空地上」改成「一处在发饭的现场」：
 
@@ -463,7 +477,7 @@ Q、E 和 F 已预留输入映射，后续分别用于副料理和交互。
 - `assets/models/nailong.glb`：从提供的 Blender 文件中导出的优化版主角模型。
 - `enemy.gd`：4 种普通敌人、精英单位与 Boss 的差异化行为、攻击预警、受伤、击退和减速。
 - `enemy_projectile.gd`：面包怪与 Boss 使用的敌方弹幕。
-- `recipe_system.gd`：8 种首批食材、升级三选一、属性计算和 6 种配方判定。
+- `recipe_system.gd`：8 种首批食材、升级三选一、属性计算和 5 种配方判定。
 - `hud.gd`：生命、经验、计时、食材配方、升级选择、暂停和结算界面。
 - `projectile.gd`：调味弹、伤害和冰冻减速接口。
 
@@ -485,7 +499,6 @@ Q、E 和 F 已预留输入映射，后续分别用于副料理和交互。
 - 蘑菇 + 奶油：奶油菌卫，现阶段表现为持续恢复，后续可替换为召唤物。
 - 面粉 + 奶油：酥皮护盾，降低受到的伤害。
 - 黑盐 + 任意其他食材：黑暗料理，提高伤害并降低最大生命。
-- 红薯 + 焦糖：烤红薯，减伤与持续恢复，集齐两者额外提高生命上限。
 
 ## 推荐开发顺序
 

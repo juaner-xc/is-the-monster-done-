@@ -14,6 +14,12 @@ const RIGHT_SHOULDER := Vector3(0.65, 2.42, 0.0)
 const CouncilArena = preload("res://scripts/final_hall_arena.gd")
 
 
+var magic_body: Node3D
+var story_hood: Node3D
+var magic_core_material: StandardMaterial3D
+var magic_core: MeshInstance3D
+var magic_sparks: Array[MeshInstance3D] = []
+var magic_material: StandardMaterial3D
 var defense_target: CharacterBody3D
 var defense_move := DefenseMove.CHASE
 var move_time := 0.0
@@ -114,6 +120,7 @@ func _ready():
 	left_shoulder_rest = left_arm.transform * LEFT_SHOULDER
 	right_shoulder_rest = right_arm.transform * RIGHT_SHOULDER
 	head_rotation=$FinalBossModel/Head.rotation
+	_build_magic_body()
 	add_to_group("final_boss_model")
 	for r in [2.5,2.9,3.35]:
 		var circle=MeshInstance3D.new()
@@ -139,6 +146,12 @@ func _process(delta):
 	$FinalBossModel/Head.rotation=head_rotation+Vector3(0,sin(elapsed*0.7)*0.024,0)
 	$FinalBossModel/OrbitPlates.rotation.y=elapsed*0.12
 	$FinalBossModel/Sauce.scale.y=1.5+sin(elapsed*1.4)*0.012
+	if is_instance_valid(magic_body) and magic_body.visible:
+		for i in magic_sparks.size():
+			var a: float = elapsed * (0.65 + i * 0.025) + i * 2.4
+			magic_sparks[i].position = Vector3(cos(a) * (0.25 + i * 0.007),sin(a*1.3)*0.35,sin(a)*0.30)
+		if is_instance_valid(magic_core):
+			magic_core.scale = Vector3(1.0+sin(elapsed*2.1)*0.12,1.12+sin(elapsed*1.6)*0.15,1.0+cos(elapsed*2.2)*0.10)
 	_animate_defense(delta)
 
 func reach_for_place_card() -> void:
@@ -448,3 +461,161 @@ func _animate_defense(delta: float) -> void:
 	right_arm.rotation.x = lerpf(right_arm.rotation.x, right_arm_rest.x + arm, blend)
 	left_arm.position = left_shoulder_rest - left_arm.basis * LEFT_SHOULDER
 	right_arm.position = right_shoulder_rest - right_arm.basis * RIGHT_SHOULDER
+
+func _build_magic_body() -> void:
+	var head := model.get_node("Head") as Node3D
+	# Imported head meshes have an offset from their group origin.
+	# Match the actual mesh center instead of spawning the new head at the feet.
+	var head_center := (head.get_node("Head_brown_liquid") as MeshInstance3D).position
+	magic_body = Node3D.new()
+	magic_body.name = "AmorphousMagic"
+	head.add_child(magic_body)
+	magic_body.position = head_center
+	magic_material = StandardMaterial3D.new()
+	magic_material.albedo_color = Color("ffe4a6")
+	magic_material.emission_enabled = true
+	magic_material.emission = Color("ffc25c")
+	magic_material.emission_energy_multiplier = 3.2
+	for i in 24:
+		var spark := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.026 + (i % 4) * 0.018
+		mesh.height = mesh.radius * 2
+		mesh.radial_segments = 10
+		mesh.rings = 5
+		spark.mesh = mesh
+		spark.material_override = magic_material
+		magic_body.add_child(spark)
+		magic_sparks.append(spark)
+	# A softly luminous cloud remains visible between the orbiting sparks.
+	magic_core = MeshInstance3D.new()
+	var core_mesh := SphereMesh.new()
+	core_mesh.radius = 0.33
+	core_mesh.height = 0.66
+	core_mesh.radial_segments = 24
+	core_mesh.rings = 12
+	magic_core.mesh = core_mesh
+	magic_core_material = StandardMaterial3D.new()
+	magic_core_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	magic_core_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	magic_core_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	magic_core_material.albedo_color = Color(1.0,0.60,0.20,0.28)
+	magic_core_material.emission_enabled = true
+	magic_core_material.emission = Color("ffb958")
+	magic_core_material.emission_energy_multiplier = 0.85
+	magic_core.material_override = magic_core_material
+	magic_body.add_child(magic_core)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color("ffc05a")
+	glow.light_energy = 1.6
+	glow.omni_range = 2.6
+	magic_body.add_child(glow)
+	magic_body.hide()
+	# User-approved original character appearance. Do not substitute the face or cloche.
+	head.show()
+	for part in head.find_children("*", "MeshInstance3D", true, false):
+		if not magic_body.is_ancestor_of(part):
+			part.show()
+	model.get_node("Cloche").show()
+
+func _make_story_hood(center: Vector3) -> Node3D:
+	var hood := Node3D.new()
+	hood.name = "FittedEmbroideredHood"
+	hood.position = center
+	# Prefer the sculpted Blender hood; keep the original runtime mesh as the fallback.
+	var asset_path := "res://assets/chapter3/artisan_blender/moxi_hood.glb"
+	if ResourceLoader.exists(asset_path, "PackedScene"):
+		var hood_scene := ResourceLoader.load(asset_path) as PackedScene
+		if hood_scene != null:
+			var visual := hood_scene.instantiate() as Node3D
+			if visual != null:
+				visual.name = "BlenderSculptedHood"
+				hood.add_child(visual)
+				return hood
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color("684052")
+	cloth.roughness = 0.88
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color("c5a16a")
+	gold.metallic = 0.45
+	gold.roughness = 0.43
+	gold.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var rings := [Vector4(.43,.39,.50,.13),Vector4(.28,.50,.58,.19),Vector4(.04,.55,.61,.20),Vector4(-.25,.46,.55,.13),Vector4(-.47,.30,.43,.08),Vector4(-.59,.04,.11,.0),Vector4(-.63,.001,.001,.0)]
+	var shell := SurfaceTool.new()
+	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in range(rings.size()-1):
+		for i in 64:
+			var a := TAU*i/64.0
+			var b := TAU*(i+1)/64.0
+			var v0 := _hood_point(a,rings[j])
+			var v1 := _hood_point(b,rings[j])
+			var v2 := _hood_point(a,rings[j+1])
+			var v3 := _hood_point(b,rings[j+1])
+			for v in [v0,v2,v1,v1,v2,v3]: shell.add_vertex(v)
+	shell.generate_normals()
+	shell.index()
+	var cover := MeshInstance3D.new()
+	cover.mesh = shell.commit()
+	cover.material_override = cloth
+	hood.add_child(cover)
+	# Recessed, dark interior. There is no new physical face or pudding shape.
+	var recess := MeshInstance3D.new()
+	var recess_mesh := SphereMesh.new()
+	recess_mesh.radius = .38
+	recess_mesh.height = .76
+	recess.mesh = recess_mesh
+	recess.position = Vector3(0,-.01,.05)
+	recess.scale = Vector3(.91,1.15,.36)
+	var interior := StandardMaterial3D.new()
+	interior.albedo_color = Color("1e121b")
+	interior.roughness = 1.0
+	recess.material_override = interior
+	hood.add_child(recess)
+	var trim := SurfaceTool.new()
+	trim.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 64:
+		var a := TAU*i/64.0
+		var b := TAU*(i+1)/64.0
+		var outer := Vector4(.435,.395,.505,.13)
+		var inner := Vector4(.438,.366,.478,.125)
+		for v in [_hood_point(a,outer),_hood_point(a,inner),_hood_point(b,outer),_hood_point(b,outer),_hood_point(a,inner),_hood_point(b,inner)]: trim.add_vertex(v)
+	trim.generate_normals()
+	var embroidered := MeshInstance3D.new()
+	embroidered.mesh = trim.commit()
+	embroidered.material_override = gold
+	hood.add_child(embroidered)
+	return hood
+
+
+func _hood_point(a: float, r: Vector4) -> Vector3:
+	return Vector3(cos(a)*r.y,sin(a)*r.z+pow(maxf(sin(a),0.0),5.0)*r.w,r.x)
+
+
+func reveal_magic_body() -> void:
+	if is_instance_valid(story_hood):
+		story_hood.hide()
+	for parent in ["Head","Sauce","LeftArm","RightArm"]:
+		for mesh in model.get_node(parent).find_children("*","MeshInstance3D",true,false):
+			if magic_body.is_ancestor_of(mesh):
+				continue
+			if parent == "Head" or parent == "Sauce" or "liquid" in mesh.name or "sauce" in mesh.name:
+				mesh.hide()
+	model.get_node("Cloche").hide()
+	magic_body.show()
+
+func release_magic_body(seat: Vector3) -> void:
+	var costume: Node3D = model.get_node("Costume")
+	costume.reparent(get_parent(),true)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(costume,"global_position",seat,1.6)
+	tween.tween_property(costume,"scale",Vector3(0.46,0.32,0.46),1.6)
+	tween.tween_property(costume,"rotation_degrees",Vector3(12,18,-10),1.6)
+	tween.tween_property(magic_material,"emission_energy_multiplier",0.0,1.6)
+	tween.tween_property(magic_core_material,"albedo_color:a",0.0,1.6)
+	tween.tween_property(magic_core_material,"emission_energy_multiplier",0.0,1.6)
+	tween.chain().tween_callback(func():
+		magic_body.hide()
+		hide()
+		collision_layer = 0)

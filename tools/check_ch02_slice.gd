@@ -153,6 +153,11 @@ func _run() -> void:
 			(records[0] as Node).call("interact", null)
 			_check(bool(Ch02State.get_flag("player_has_transport_record", false)),
 					"拿走运输记录写入存档")
+			# 副本还留在货架上：提示要变成「看过了」，不能再写「收起」
+			if records.size() > 1:
+				var copy_prompt := String((records[1] as Node).call("get_prompt"))
+				_check(copy_prompt.contains("看过了") and not copy_prompt.contains("收起"),
+						"拿过之后副本提示改成「看过了」（%s）" % copy_prompt)
 
 		# 拿走稀缺能源
 		var energy: Node = warehouse.get("_energy_pickup")
@@ -241,11 +246,15 @@ func _run() -> void:
 		player.global_position = hall_spot + Vector3(0.0, 1.2, 0.0)
 		probe.global_position = hall_spot + forward * 1.0
 		probe.set("_melee_timer", 0.0)
+		probe.set("_windup_left", 0.0)
 		player.set("invulnerable_time", 0.0)
 		var before_health := float(player.get("health"))
-		await get_tree().physics_frame
-		await get_tree().physics_frame
-		await get_tree().physics_frame
+		# 带 food_kind 的怪有 0.34–1.5 秒前摇，而且要落地才开始；
+		# 原来只等 3 帧，测的是「三帧内有没有打完」，不是「会不会贴身打」。
+		var deadline := 180
+		while float(player.get("health")) >= before_health and deadline > 0:
+			await get_tree().physics_frame
+			deadline -= 1
 		_check(float(player.get("health")) < before_health, "史莱姆会贴身攻击玩家")
 		_check(get_tree().get_nodes_in_group("ch02_enemy_projectiles").is_empty(),
 				"史莱姆不发射弹幕")
@@ -336,6 +345,17 @@ func _run() -> void:
 
 	var boss_gate := blocks.get("_boss_gate") as StaticBody3D
 	var gate_closed_y := boss_gate.position.y if boss_gate != null else 0.0
+
+	# 帐篷线是硬门槛：三个台地做完、但食谱/汤没完成时，控制台仍要锁着。
+	blocks.call("_on_console_used")
+	await get_tree().process_frame
+	_check(not bool(Ch02State.has("ch02.console")), "没走完帐篷线时控制台锁着")
+	_check(boss_gate != null and boss_gate.position.y < gate_closed_y + 0.5,
+			"没走完帐篷线时 Boss 闸门不升起")
+	Ch02State.set_flag("ch02.tent_seen", true)
+	Ch02State.set_flag("ch02.recipe_found", true)
+	Ch02State.set_flag("ch02.soup_done", true)
+
 	blocks.call("_on_console_used")
 	await get_tree().create_timer(1.8).timeout
 	var boss_probe := space2.intersect_ray(PhysicsRayQueryParameters3D.create(
@@ -373,6 +393,21 @@ func _run() -> void:
 			"战后能源沿用战前小厨房的选择（注入奶蛙的锅）")
 	_check(not get_tree().paused, "战后不弹窗，场景不会停住")
 	_check(bool(hub.get("_ending")), "Boss 倒下直接进入战后收尾")
+	# 黑屏里得先有过渡旁白，否则「传回生活区」在观感上就是瞬移
+	var caption: Label = null
+	for i in 120:
+		await get_tree().process_frame
+		caption = hub.get("_ending_caption") as Label
+		if caption != null:
+			break
+	_check(caption != null, "战后黑屏出现过渡旁白")
+	if caption != null:
+		var caption_text := String(caption.text)
+		_check(caption_text.contains("缆绳"), "过渡旁白交代了回程")
+		_check(caption_text.contains("锅"), "过渡旁白复盘了能源接在锅上还是灶上")
+	var ending_player = hub.get("player")
+	_check(ending_player != null and bool(ending_player.get("movement_locked")),
+			"黑屏期间玩家不会乱走")
 	hub.call("_on_after_boss_choice", "stay")
 	_check(bool(Ch02State.get_flag("ch02.helped_after", false)),
 			"选择留下安顿会写入 helped_after")
@@ -385,8 +420,8 @@ func _run() -> void:
 			_check(bool(Ch02State.get_flag("ch02.fuel_delivered", false)),
 					"接上应急燃料写入存档")
 
-	# 淡出 → 传回生活区 → 淡入 → 播残页对白，整段大约 2 秒
-	await get_tree().create_timer(2.8).timeout
+	# 淡出 → 黑屏旁白 → 传回生活区 → 淡入 → 播残页对白，整段大约 4.5 秒
+	await get_tree().create_timer(4.2).timeout
 	var ending_dialogue = hub.get("dialogue")
 	_check(ending_dialogue != null and bool(ending_dialogue.call("is_playing")),
 			"战后会自动播放残页对白")

@@ -11,6 +11,7 @@ signal died
 enum FoodKind { DEFAULT, PUDDING, POPCORN, FLATBREAD }
 
 const GROUP := "enemies"
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 const PUDDING_MODEL := preload("res://assets/story_enemies/lava_pudding.glb")
 const POPCORN_MODEL := preload("res://assets/story_enemies/caramel_popcorn.glb")
 const FLATBREAD_MODEL := preload("res://assets/story_enemies/volcanic_flatbread.glb")
@@ -68,12 +69,22 @@ func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 	if hp <= 0.0:
 		return
 	hp -= amount
+	_sfx("slime_hit")
 	if hp <= 0.0:
 		var cave := get_tree().current_scene
 		if is_instance_valid(cave) and cave.get_node_or_null("MagicJourneyHud") != null:
 			RunState.magic_progress.gain(12)
+		_sfx("slime_die")
 		died.emit()
 		queue_free()
+
+
+## 声音挂到父节点：自己随 queue_free 消失时，播放器不能跟着被砍掉
+func _sfx(id: String) -> void:
+	var host := get_parent()
+	if host == null or not is_instance_valid(host):
+		return
+	AUDIO.play_3d(host, id, global_position, -9.0, 26.0)
 
 
 func apply_slow(strength: float, duration: float) -> void:

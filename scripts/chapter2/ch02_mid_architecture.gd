@@ -89,12 +89,9 @@ func _build_door_signs() -> void:
 
 func _door_sign(pos: Vector3, yaw: float, text: String) -> void:
 	_box(Vector3(0.18, 1.15, 3.1), pos, _warm_stone(Color(0.16, 0.12, 0.08)), false)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimHei", "SimSun"])
 	var label := Label3D.new()
 	label.name = "DoorSign_%s" % text
 	label.text = text
-	label.font = font
 	label.font_size = 96
 	label.pixel_size = 0.006
 	label.modulate = Color(1.0, 0.86, 0.56)
@@ -983,11 +980,8 @@ func _build_boss_console(base: Vector3, stone: Material, dark: Material) -> void
 		bolt.position = base + Vector3(sx, 1.62, 0.99)
 		bolt.material_override = iron
 		add_child(bolt)
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["KaiTi", "STKaiti", "SimHei", "SimSun"])
 	var plate := Label3D.new()
 	plate.text = "主炉控制台"
-	plate.font = font
 	plate.font_size = 56
 	plate.pixel_size = 0.006
 	plate.modulate = Color(0.92, 0.72, 0.32)

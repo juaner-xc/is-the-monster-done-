@@ -17,6 +17,7 @@ const DIALOGUE_SCRIPT := preload("res://scripts/chapter2/ch02_dialogue.gd")
 ## 只看一次：看完把提示改成「看过了」，不再重复播
 @export var once := true
 
+var lunch_delivery := false
 var _seen := false
 var _dialogue: CanvasLayer
 
@@ -26,12 +27,18 @@ func _ready() -> void:
 
 
 func get_prompt() -> String:
+	if lunch_delivery and Ch02State.has("ch02.lunch_warmed") and not Ch02State.has("ch02.lunch_delivered"):
+		return "按 [F] 给陶陶留下热饭"
 	if once and _seen:
 		return "%s（看过了）" % prompt_text
 	return prompt_text
 
 
 func interact(_who: Node = null) -> void:
+	if lunch_delivery and Ch02State.has("ch02.lunch_warmed") and not Ch02State.has("ch02.lunch_delivered"):
+		Ch02State.set_flag("ch02.lunch_delivered", true)
+		_say([{"who": "陶陶", "text": "还有一份。给今晚没赶上开饭的人。"}])
+		return
 	if once and _seen:
 		return
 	var lines: Array = LINES.prop(prop_key)

@@ -18,6 +18,8 @@ var window_open := false
 var closed := false
 ## 窗口外按下时把提示交给场景（Boss 场用它说「它还没开始抽热」）
 var hint_target: Node
+var block_reason: Callable
+var rim_tint := Color.TRANSPARENT
 var _wheel: Node3D
 var _spin_tween: Tween
 var _light: OmniLight3D
@@ -40,21 +42,33 @@ func _ready() -> void:
 
 func get_prompt() -> String:
 	if gated and not window_open:
-		if hint_target != null and is_instance_valid(hint_target) and hint_target.has_method("_announce"):
-			hint_target.call("_announce", "它还没开始抽热。等管子往回响，再关侧阀。")
 		return "%s：现在还扳不动" % label
 	if closed:
 		return "%s：已关闭" % label
+	if block_reason.is_valid():
+		var reason := String(block_reason.call(get_tree().get_first_node_in_group("player")))
+		if not reason.is_empty():
+			return reason
 	return "按 [F] 关闭 %s" % label
 
 
-func interact(_who: Node) -> void:
+func interact(who: Node) -> void:
 	if closed:
 		return
 	if gated and not window_open:
+		if is_instance_valid(hint_target) and hint_target.has_method("_announce"):
+			hint_target.call("_announce", "它还没开始抽热。等管子往回响，再关侧阀。")
 		return
-	closed = true
+	if block_reason.is_valid() and not String(block_reason.call(who)).is_empty():
+		return
+	restore_closed()
 	_spin()
+	AUDIO.play_3d(self, "valve_turn", global_position, -9.0, 18.0)
+	turned.emit()
+
+
+func restore_closed() -> void:
+	closed = true
 	if _light != null:
 		_light.light_color = Color(0.35, 1.0, 0.5)
 		_light.light_energy = 0.9
@@ -65,9 +79,6 @@ func interact(_who: Node) -> void:
 		ok.emission = Color(0.25, 0.85, 0.4)
 		ok.emission_energy_multiplier = 1.8
 		_indicator.material_override = ok
-	AUDIO.play_3d(self, "valve_turn", global_position, -9.0, 18.0)
-	turned.emit()
-
 
 ## 新一轮开始前把视觉状态也复位：灯回到橙色、转轮回到初始角度。
 ## `closed` 由调用方清；这里只管「看起来是不是还关着」。
@@ -202,7 +213,8 @@ func _build() -> void:
 	var rim_node := MeshInstance3D.new()
 	rim_node.mesh = rim
 	rim_node.rotation.x = PI * 0.5
-	rim_node.material_override = MAT.brass()
+	var rim_material := MAT.brass() if rim_tint.a == 0.0 else MAT.iron(rim_tint)
+	rim_node.material_override = rim_material
 	_wheel.add_child(rim_node)
 	for i in 5:
 		var angle := TAU * float(i) / 5.0
@@ -212,7 +224,7 @@ func _build() -> void:
 		spoke_node.mesh = spoke
 		spoke_node.position = Vector3(cos(angle) * 0.33, sin(angle) * 0.33, 0)
 		spoke_node.rotation.z = angle
-		spoke_node.material_override = MAT.brass()
+		spoke_node.material_override = rim_material
 		_wheel.add_child(spoke_node)
 	var handle := CylinderMesh.new()
 	handle.top_radius = 0.065

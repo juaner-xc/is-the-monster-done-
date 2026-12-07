@@ -9,6 +9,7 @@ signal closed
 const Book := preload("res://scripts/book_ui.gd")
 const Recipes := preload("res://scripts/recipe_system.gd")
 
+var choose_dish_directly := false
 var _shell: ColorRect
 var _body: VBoxContainer
 var _scroll: ScrollContainer
@@ -16,6 +17,7 @@ var _first := ""
 var _paused_before := false
 var _mouse_before := Input.MOUSE_MODE_CAPTURED
 var _opened := false
+var _result := ""
 
 
 func _ready() -> void:
@@ -80,6 +82,9 @@ func _refresh() -> void:
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.queue_free()
+	if choose_dish_directly:
+		_show_stove_recipes()
+		return
 	_body.add_child(Book.label("食谱合成料理", 32, Book.GOLD))
 	_body.add_child(Book.paragraph("在公共灶台挑两种食材试做。", 18, Book.MUTED))
 	if _first == "":
@@ -99,10 +104,38 @@ func _refresh() -> void:
 	_cook_button("返回游戏", close)
 
 
-func _cook_button(title: String, action: Callable) -> void:
+func _cook_button(title: String, action: Callable, enabled := true) -> void:
 	var b := Book.button(title, false)
+	b.disabled = not enabled
 	b.pressed.connect(action)
 	_body.add_child(b)
+
+
+func _show_stove_recipes() -> void:
+	_body.add_child(Book.label("湖边旧灶台", 32, Book.GOLD))
+	var status := "选一道料理即可做好，成品直接放入背包。" if _result.is_empty() else _result
+	_body.add_child(Book.paragraph(status, 18, Book.MUTED if _result.is_empty() else Book.GOLD))
+	_cook_button("返回湖边", close)
+	var inventory := RunState.cooking_inventory
+	for recipe in _recipes():
+		var first: String = recipe[2]
+		var second: String = recipe[3]
+		var ready := inventory.has_ingredient(first) and inventory.has_ingredient(second)
+		var label := "%s  ·  %s %d/1 + %s %d/1" % [
+			FoodData.dish_name(recipe[1]), FoodData.ingredient_name(first), inventory.ingredient_count(first),
+			FoodData.ingredient_name(second), inventory.ingredient_count(second),
+		]
+		_cook_button(label, _cook_at_stove.bind(recipe), ready)
+
+
+func _cook_at_stove(recipe: Array) -> void:
+	if not _opened:
+		return
+	if RunState.cooking_inventory.take_pair(recipe[2], recipe[3]):
+		_result = _add_finished_dish(recipe[0], recipe[1])
+	else:
+		_result = "食材不足。"
+	_refresh()
 
 
 func _select(id: String) -> void:
@@ -123,20 +156,34 @@ func _select(id: String) -> void:
 			recipe_id = data[0]
 			dish_id = data[1]
 			break
-	inv.take_pair(pair[0], pair[1])
+	if not inv.take_pair(pair[0], pair[1]):
+		return
 	if not dish_id.is_empty():
-		inv.add_dish(dish_id, 1)
-		RunState.record_cooked_recipe(recipe_id)
-		_hint("食谱合成料理 · " + FoodData.dish_name(dish_id) + " ×1 已放入背包")
+		_hint(_add_finished_dish(recipe_id, dish_id))
 	else:
 		inv.add_ingredient(FoodData.BURNT)
 		_hint("食谱合成料理 · 糊掉的东西")
-	RunState.save_progress()
+		RunState.save_progress()
 	_first = ""
 	_refresh()
 
 
+func _add_finished_dish(recipe_id: String, dish_id: String) -> String:
+	var lucky := RunState.consume_lucky_cooking_bonus()
+	var total := 2 if lucky else 1
+	RunState.cooking_inventory.add_dish(dish_id, total)
+	RunState.record_cooked_recipe(recipe_id)
+	RunState.save_progress()
+	return ("幸运鳞片 · 额外一份！ " if lucky else "") + FoodData.dish_name(dish_id) + " ×%d 已放入背包" % total
+
+
 func _recipes() -> Array:
+	if RunState.chapter_mode and not RunState.snow_route_unlocked:
+		var ice_pair: Array = Recipes.RECIPE_DETAILS["ice_shot"].ingredients
+		var early := [["ice_shot", "ice_shot", ice_pair[0], ice_pair[1]]]
+		if RunState.has_item(preload("res://scripts/cooking_syrup.gd").SNOW_CACHE_FLAG):
+			early.append(["caramel_oil", "dish_caramel_oil", "butter", "sugar"])
+		return early
 	var result := []
 	for id in Recipes.RECIPE_DETAILS:
 		var p: Array = Recipes.RECIPE_DETAILS[id].ingredients

@@ -43,9 +43,13 @@ static func stage() -> Dictionary:
 		# 选了「留下」就是一条真任务，接完燃料才收
 		if _f("ch02.helped_after") and not _f("ch02.fuel_delivered"):
 			return _stage("fuel", "把应急燃料接上", ["回备用小厨房", "接上应急燃料"], "主路西侧 · 备用小厨房")
+		if not _f("player_has_golden_fragment"):
+			return _stage("return_cart", "返程空车", ["检查升降台旁的空车"], "千席宴炉场边 · 升降台")
+		if not _f("ch02.return_line_verified") and not _f("ch02.rift_checked"):
+			return _stage("return_switch", "验证旧线", ["扳动道岔，观察车轮走向"], "升降台旁 · 返程轨")
 		if _f("ch02.rift_checked"):
 			return _stage("rift", "缝里有光", ["穿过那道岩缝"], "升降台后方 · 岩壁")
-		return _stage("rift", "岩壁后面有东西", ["调查升降台后方"], "升降台后方 · 岩壁")
+		return _stage("rift", "旧线的尽头", ["调查升降台后方留下的手稿"], "升降台后方 · 岩壁")
 	# 食谱与那锅汤都是主线：控制台按这两件事上锁，任务卡也要把缺项写全。
 	if _f("ch02.soup_done") and _f("ch02.recipe_found"):
 		return _stage("boss", "去主炉控制区", ["关掉千席宴炉"], "主路最北端 · 北口控制台")
@@ -57,7 +61,7 @@ static func stage() -> Dictionary:
 				lines.append("拉开魔法台下的浅抽屉，带上那本食谱")
 			if not _f("ch02.soup_done"):
 				lines.append("用魔法台把汤做出来")
-			return _stage("soup", "帐篷里那口汤", lines, "帐篷里 · 魔法台")
+			return _stage("soup", "试菜帐篷里的那锅汤", lines, "帐篷里 · 魔法台")
 		return _stage("tent", "千席宴炉外的紫帐篷", ["开打之前，先去炉子外面看看那顶帐篷"],
 			"主炉控制区北口外 · 紫帐篷")
 	if _f("ch02.tent_seen") or _f("ch02.has_energy"):
@@ -68,8 +72,10 @@ static func stage() -> Dictionary:
 			return _stage("warehouse", "仓库里有稀缺能源", ["去原料仓库取能源"],
 				"主路东侧 · 原料仓库")
 		return _stage("warehouse", "仓库里有稀缺能源",
-			["去原料仓库取能源", "货架上压着一叠运输记录"], "主路东侧 · 原料仓库")
+			["去原料仓库取能源", "翻看货架上的运输记录，可在桌边核对礼堂旧线索"], "主路东侧 · 原料仓库")
 	if _f("ch02.crash"):
+		if not _f("ch02.wrench_taken"):
+			return _stage("meet", "运输线漏压", ["去餐车取检修扳手"], "营地中央 · 餐车")
 		return _stage("clear", "把运输线清出来", [
 			"关闭喷气阀  %d/%d" % [valves_closed(), TOTAL_VALVES],
 			"清掉运输线敌人  %d/%d" % [kills(), TOTAL_KILLS],
@@ -88,6 +94,11 @@ static func side() -> Dictionary:
 	# 主炉停炉之后不再提示——那时玩家已经在往升降台走了。
 	if _f("ch02.valve_seen") and not _f("ch02.valve_shift") and not _f("ch02.boss_down"):
 		return _stage("valve_shift", "支阀还在漏压", ["去台地 D，关掉她身边那个支阀"])
+	if _f("ch02.lunch_warmed") and not _f("ch02.lunch_delivered"):
+		return _stage("lunch", "给陶陶留一份", ["把热好的饭盒送回餐车"], "营地中央 · 餐车")
+	if Ch02State.get_flag("ch02.energy_branch", "") == "stove" \
+			and not _f("ch02.lunch_delivered") and not _f("ch02.boss_down"):
+		return _stage("lunch", "小灶上的饭盒", ["带上旧炉门盖和饭盒，在备用小厨房热饭"], "二楼西侧 · 备用小厨房")
 	if cooking_side_open():
 		return _stage("cook", "灶上还空着", ["在小厨房备一份热食", "按 F 打开料理台"])
 	return {}

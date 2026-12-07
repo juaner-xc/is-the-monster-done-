@@ -12,6 +12,11 @@ const FurnaceAftermath = preload("res://scripts/furnace_aftermath.gd")
 const FurnaceEncounter = preload("res://scripts/furnace_encounter.gd")
 const SnowMapView = preload("res://scripts/snow_map_view.gd")
 const SNOW_WORLD: PackedScene = preload("res://scenes/snow_map.tscn")
+const DayNightCycle = preload("res://scripts/day_night_cycle.gd")
+const FirefliesScript := preload("res://addons/atmolux_fx/nodes_3d/atmolux_fireflies_3d.gd")
+const AtmoluxPaletteScript := preload("res://addons/atmolux_fx/core/atmolux_palette.gd")
+## lamp_post.tscn 里 Lantern 节点相对灯柱根节点的局部坐标。
+const LANTERN_OFFSET: Vector3 = Vector3(-1.45, 3.95, 0.0)
 const LAMP_POST: PackedScene = preload("res://scenes/lamp_post.tscn")
 const FERRIS_WHEEL: PackedScene = preload("res://scenes/ferris_wheel.tscn")
 const SleighRideScript = preload("res://scripts/sleigh_ride.gd")
@@ -40,8 +45,6 @@ var recipe_arrival_active := false
 ## 卖火柴小姑娘的「食谱合成料理」入口打开期间，屏蔽食堂页面对 Tab/F1 的抢占
 var recipe_compose_active := false
 var recipe_cook_ui: CanvasLayer = null
-var _quest_hint_layer: CanvasLayer
-var _quest_hint_label: Label
 var recipe_book: CanvasLayer
 var recipe_book_was_paused := false
 var recipe_book_mouse_mode := Input.MOUSE_MODE_CAPTURED
@@ -82,9 +85,13 @@ var map_open := false
 var map_mini: Control
 var map_large: Control
 var holiday_presents: Node3D
+var snow_coin_activities: Node3D
+var snow_exploration_chests: Node3D
 var sleigh_ride: Node3D
 # Fixed story encounters supplement, rather than replace, wilderness spawns.
 var _chapter_encounters: Dictionary = {}
+var day_night: Node3D
+var fireflies_all: Array[AtmoluxFireflies3D] = []
 
 
 func _ready() -> void:
@@ -105,6 +112,14 @@ func _ready() -> void:
 	furnace_encounter.configure(self)
 	add_child(furnace_encounter)
 	add_child(snow_town)
+	snow_coin_activities = preload("res://scripts/snow_coin_activities.gd").new()
+	snow_coin_activities.name = "SnowCoinActivities"
+	snow_coin_activities.host = self
+	add_child(snow_coin_activities)
+	snow_exploration_chests = preload("res://scripts/snow_exploration_chests.gd").new()
+	snow_exploration_chests.name = "SnowExplorationChests"
+	snow_exploration_chests.host = self
+	add_child(snow_exploration_chests)
 	snow_guide.setup(self)
 	add_child(snow_guide)
 	_apply_debug_arguments()
@@ -113,6 +128,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_fireflies(delta)
 	# 摩天轮乘坐按钮显隐（每帧，不受下方早退影响）
 	if _ride_button != null and is_instance_valid(_ride_button):
 		if _riding and ferris_wheel != null and is_instance_valid(ferris_wheel):
@@ -169,7 +185,7 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if shelter_dialogue_active:
+	if shelter_dialogue_active or recipe_compose_active:
 		return
 	if is_instance_valid(aftermath_ui) and aftermath_ui.is_open():
 		return
@@ -237,23 +253,24 @@ func _build_map_ui() -> void:
 	add_child(layer)
 
 
+func refresh_snow_minimap() -> void:
+	map_mini.visible = RunState.snow_route_unlocked and not map_open
+
+
 func open_snow_route_map() -> void:
 	if not map_open:
 		_toggle_map()
 
 func _toggle_map() -> void:
-	if not RunState.snow_route_unlocked and not map_open:
-		hud.show_notice("在雪原礼堂抄下路线后，可按 M 查看地图")
+	if not (RunState.has_snow_hall_route_clue() or is_hall_investigation_active()) and not map_open:
+		hud.show_notice("先到冰堡找豆奶问路，再按 M 查看地图。")
 		return
 	map_open = not map_open
+	map_large.hall_search = is_hall_investigation_active()
 	map_large.visible = map_open
-	map_mini.visible = RunState.snow_route_unlocked and not map_open
+	refresh_snow_minimap()
 	get_tree().paused = map_open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if map_open else Input.MOUSE_MODE_CAPTURED
-	if not map_open:
-		var master := get_node_or_null("SnowWorld/IceCastleMaster")
-		if master != null:
-			master.continue_after_map.call_deferred()
 
 
 func _close_recipe_book() -> void:
@@ -262,7 +279,7 @@ func _close_recipe_book() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if shelter_dialogue_active:
+	if shelter_dialogue_active or recipe_compose_active:
 		return
 	if is_instance_valid(aftermath_ui) and aftermath_ui.is_open():
 		return
@@ -271,8 +288,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("show_snow_guide") and snow_guide.reveal():
 		get_viewport().set_input_as_handled()
 		return
-	if is_holiday_interaction_available() and event.is_action_pressed("interact"):
-		if holiday_presents.open_nearest(player.global_position, hud):
+	if event.is_action_pressed("snow_journal") and not event.is_echo() and RunState.magic_recipe_received and not is_snow_objective_obscured() and not recipe_book.is_open():
+		snow_town.open_snow_journal()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("interact") and not event.is_echo():
+		if snow_exploration_chests.interact() \
+				or (is_instance_valid(snow_coin_activities) and snow_coin_activities.interact()) \
+				or (is_holiday_interaction_available() and holiday_presents.open_nearest(player.global_position, hud)):
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("pause") and not finished and not hud.is_upgrade_open():
@@ -285,10 +308,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func is_holiday_interaction_available() -> bool:
-	return is_instance_valid(holiday_presents) and is_instance_valid(player) and is_instance_valid(hud) \
+	return is_instance_valid(holiday_presents) and not snow_town.in_town and can_use_snow_side_activity()
+
+
+func can_use_snow_side_activity() -> bool:
+	return is_instance_valid(player) and is_instance_valid(hud) \
 		and not get_tree().paused and not finished and not _riding and not cinematic_entry \
-		and not recipe_arrival_active and not shelter_dialogue_active and not map_open \
-		and not snow_town.in_town and kitchen.page == "" \
+		and not recipe_arrival_active and not recipe_compose_active and not shelter_dialogue_active and not map_open \
+		and kitchen.page == "" \
 		and not hud.is_upgrade_open() and not recipe_book.is_open() \
 		and not (is_instance_valid(aftermath_ui) and aftermath_ui.is_open())
 
@@ -340,6 +367,19 @@ func _start_run() -> void:
 	hud.resume_requested.connect(func() -> void: _set_game_paused(false))
 	hud.title_requested.connect(_return_to_title)
 	hud.recipes_requested.connect(_open_recipe_book)
+	var lake := get_tree().get_first_node_in_group("water_zone")
+	if snow_world_active and lake != null:
+		var direction := Vector3(-0.88, 0.0, -0.47).normalized()
+		var shore: float = lake.shore_radius(atan2(direction.z, direction.x))
+		var location: Vector3 = lake.center + direction * (shore + 1.9)
+		var sample := preload("res://scripts/syrup_sample.gd").new()
+		sample.name = "LakesideSyrupJar"
+		add_child(sample)
+		sample.global_position = Vector3(location.x, _terrain_height(location.x, location.z) + 0.08, location.z)
+		sample.setup(player, preload("res://scripts/cooking_syrup.gd").SNOW_CACHE_FLAG,
+			"捡到焦香糖油和配方。罐底刻着一片雪花，旁边画着两只脚印。",
+			hud.show_notice, func() -> bool:
+				return not is_snow_objective_obscured() and not player.has_meta("opening_combat"))
 	_build_map_ui()
 	recipe_book = RecipeBook.new()
 	add_child(recipe_book)
@@ -518,7 +558,7 @@ func _update_story_encounters() -> void:
 	if not RunState.chapter_mode or not _can_spawn_wilderness_enemies():
 		return
 	var p := Vector2(player.global_position.x, player.global_position.z)
-	if RunState.has_item("snow_transport_manifest") and not RunState.has_item("_snow_puzzle_supply_done") and not RunState.ice_castle_keys_returned and not RunState.has_item("ice_castle_keys"):
+	if RunState.has_snow_hall_route_clue() and RunState.has_item("snow_transport_manifest") and not RunState.has_item("_snow_puzzle_supply_done"):
 		if p.distance_to(Vector2(SnowRoute.KEY.x, SnowRoute.KEY.z)) < 20.0:
 			start_supply_ambush(SnowRoute.KEY + Vector3(3.2, 0, 4.8))
 	if RunState.snow_route_unlocked:
@@ -528,9 +568,9 @@ func _update_story_encounters() -> void:
 			_start_story_encounter("town", Vector3(21, 0, 27), ["cargo_loader", "toast"], ["mushroom", "cream"], "小镇外的旧运输道 · 清除失控的搬运机")
 
 func start_supply_ambush(center: Vector3) -> void:
-	if RunState.has_item("_snow_puzzle_supply_done") or RunState.ice_castle_keys_returned or RunState.has_item("ice_castle_keys"):
+	if not RunState.has_snow_hall_route_clue() or RunState.has_item("_snow_puzzle_supply_done"):
 		return
-	_start_story_encounter("key", center + Vector3(4.5, 0, 1.0), ["mushroom"], ["frost_spore"], "第07线货单 · 目的地████。魔法水果×3、冰块×3已入包。开箱声引来了喷孢蘑菇！")
+	_start_story_encounter("key", center + Vector3(4.5, 0, 1.0), ["mushroom"], ["frost_spore"], "开箱声引来了喷孢蘑菇！蓄孢时用冰沙弹打断，趁它失衡再近身挥锅。")
 
 
 func _start_story_encounter(id: String, center: Vector3, kinds: Array, rewards: Array, message: String) -> void:
@@ -579,9 +619,8 @@ func _on_story_enemy_killed(_xp: int, at: Vector3, _boss: bool, id: String, ingr
 			"key":
 				if not RunState.has_item("_snow_puzzle_supply_done"):
 					RunState.give_item("_snow_puzzle_supply_done")
-					RunState.give_item("ice_castle_keys")
 					RunState.save_progress()
-				hud.show_notice("运输车安全了 · 获得冰堡钥匙 · 拾取霜晶孢菇，再前往冰堡")
+				hud.show_notice("运输车安全了 · 回货箱取出随车运输记录")
 			"pass": hud.show_notice("运输道清理完毕 · 记得拾取食材，可在山口灶台备餐")
 			"town": hud.show_notice("小镇外的路畅通了 · 广场与居民都很安全")
 
@@ -772,61 +811,89 @@ func _on_upgrade_chosen(id: String) -> void:
 	if player.magic_progress.pending > 0:
 		_on_level_up_requested()
 		return
-	map_mini.visible = RunState.snow_route_unlocked and not map_open
+	refresh_snow_minimap()
 	Input.mouse_mode = upgrade_mouse_mode
 	get_tree().paused = false
 
+func is_hall_investigation_active() -> bool:
+	return RunState.magic_recipe_received and not RunState.has_snow_hall_route_clue()
+
+
+func is_snow_objective_obscured() -> bool:
+	return (
+		finished or aftermath_active or cinematic_entry or shelter_dialogue_active or recipe_arrival_active
+		or recipe_compose_active or get_tree().paused or _riding or not kitchen.page.is_empty()
+		or (is_instance_valid(furnace_encounter) and furnace_encounter.intro_running)
+	)
+
+
 func _update_quest_hint() -> void:
-	var text := ""
-	if not finished and not aftermath_active and not cinematic_entry:
-		var castle_master := get_node_or_null("SnowWorld/IceCastleMaster")
-		if castle_master != null and castle_master.awaiting_portrait_dialogue():
-			text = "豆奶好像还有话说（按 F）"
-		elif RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
-			text = "主线 · 把冰堡钥匙还给主人"
-		elif RunState.snow_portrait_seen and not RunState.snow_route_unlocked:
-			text = "主线 · 调查礼堂里的旧照片与运输记录"
-		elif RunState.has_item("snow_transport_manifest") and not RunState.has_item("_snow_puzzle_supply_done") and not RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
-			text = "主线 · 击败被开箱声吸引的喷孢蘑菇"
-		elif RunState.snow_route_unlocked and not RunState.magic_recipe_received:
-			text = "主线 · 与豆奶交谈，领取料理手札"
-		elif RunState.snow_route_unlocked:
-			text = "主线 · 追查旧运输线，前往山口（M 查看地图）"
-			if int(_chapter_encounters.get("pass", 0)) > 0: text += "  |  清理运输道"
-			match RunState.match_girl_stage:
-				1: text += "    |    支线 · 去圣诞小镇买火柴"
-				2: text += "    |    支线 · 把火柴带回礼堂门房"
-			if is_instance_valid(snow_town):
-				var lights_task: String = snow_town.lights_task_text()
-				if not lights_task.is_empty():
-					text += "\n支线 · 今年还能亮灯吗 · " + lights_task
-	if text.is_empty():
-		if is_instance_valid(_quest_hint_layer):
-			_quest_hint_layer.queue_free()
-			_quest_hint_layer = null
+	if not RunState.chapter_mode or RunState.chapter_id != "snow":
 		return
-	if not is_instance_valid(_quest_hint_layer):
-		_quest_hint_layer = CanvasLayer.new()
-		_quest_hint_layer.layer = 30
-		add_child(_quest_hint_layer)
-		_quest_hint_label = Label.new()
-		_quest_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_quest_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_quest_hint_layer.add_child(_quest_hint_label)
-		_quest_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-		_quest_hint_label.position = Vector2(-400, -114)
-		_quest_hint_label.size = Vector2(800, 35)
-		_quest_hint_label.add_theme_font_size_override("font_size", 16)
-		_quest_hint_label.add_theme_constant_override("outline_size", 6)
-	_quest_hint_layer.visible = not get_tree().paused
-	_quest_hint_label.text = text
+	if is_snow_objective_obscured():
+		hud.show_snow_objective("", "")
+		hud.show_snow_action([])
+		return
+
+	var opening: Node = get_node("SnowWorld/House").opening
+	hud.show_snow_action(opening.action_hint() if opening != null else [])
+	var castle_master := get_node_or_null("SnowWorld/IceCastleMaster")
+	if RunState.ice_castle_keys_returned and not RunState.magic_recipe_received:
+		var goal := "跟豆奶进冰堡，问问回家的路"
+		if castle_master != null and castle_master.awaiting_portrait_dialogue():
+			goal = "和画像旁的豆奶聊聊"
+		hud.show_snow_objective("冰堡旧藏", goal)
+	elif is_hall_investigation_active():
+		hud.show_snow_objective("冰堡旧藏", "在礼堂里找能辨认旧运输线的线索")
+	elif RunState.snow_route_unlocked:
+		_show_snow_route_objective()
+	elif RunState.has_snow_hall_route_clue():
+		var goal := "按第 07 线找到雪埋货车"
+		if RunState.has_item("_snow_puzzle_supply_done"):
+			goal = "回到货箱，取出随车运输记录"
+		elif RunState.has_item("snow_transport_manifest"):
+			goal = "用冰沙弹打断蓄孢，趁机近身挥锅"
+			if chapter_key_guard_active():
+				hud.show_snow_action(["右键 + 左键", "瞄准蓄孢的蘑菇，发射冰沙弹"] if player.staff_mode
+					else ["滚轮 ↑", "切换法杖，打断蘑菇蓄孢"])
+		elif RunState.has_item("snow_old_crate_key"):
+			goal = "用旧钥匙打开货箱"
+		elif RunState.has_item("_snow_puzzle_cart_seen"):
+			goal = "检查歪倒的路标，寻找货箱钥匙"
+		hud.show_snow_objective("雪里埋着一辆车", goal)
+	else:
+		var goal: String = opening.objective_hint() if opening != null else ""
+		if not goal.is_empty():
+			hud.show_snow_objective(opening.objective_title(), goal)
+		elif RunState.snow_opening_seen:
+			hud.show_snow_objective("回家的路", "去冰堡找豆奶问路")
+		else:
+			hud.show_snow_objective("", "")
 
 
-func open_recipe_cook() -> void:
+func _show_snow_route_objective() -> void:
+	if furnace_encounter.started:
+		hud.show_snow_objective("山口的炉铃", "击败堵住山口的暴食烤炉")
+	elif int(_chapter_encounters.get("pass", 0)) > 0:
+		hud.show_snow_objective("山口的炉铃", "清理山口旧运输道上的失控货物")
+	elif RunState.match_girl_stage == 1:
+		hud.show_snow_objective("给门房捎盒火柴", "到圣诞小镇找卖火柴的小姑娘")
+	elif RunState.match_girl_stage == 2:
+		hud.show_snow_objective("给门房捎盒火柴", "把火柴带回礼堂门房")
+	else:
+		var lights_task: String = snow_town.lights_task_text() if snow_town.in_town else ""
+		if not lights_task.is_empty():
+			hud.show_snow_objective("今年还能亮灯吗", lights_task)
+		else:
+			hud.show_snow_objective("山口的炉铃", "沿旧运输线前往山口（M 查看地图）")
+
+
+func open_recipe_cook(at_lakeside_stove := false) -> void:
 	if not (RunState.magic_recipe_received or RunState.snow_pass_recipe_taught) or recipe_compose_active:
 		return
 	recipe_compose_active = true
 	recipe_cook_ui = preload("res://scripts/recipe_cook_ui.gd").new()
+	recipe_cook_ui.choose_dish_directly = at_lakeside_stove
 	add_child(recipe_cook_ui)
 	recipe_cook_ui.closed.connect(func():
 		recipe_compose_active = false
@@ -964,6 +1031,16 @@ func _build_world() -> void:
 		wall_portal.global_position = Vector3(1.45, 1.03, 0.0)
 		wall_portal.rotation.y = -PI * 0.5
 	_place_lake_balloon(snow_world)
+	var lake := snow_world.get_node_or_null("WaterZone")
+	if lake != null:
+		var goddess := preload("res://scripts/lucky_milkfish.gd").new()
+		goddess.name = "LuckyMilkfish"
+		snow_world.add_child(goddess)
+		goddess.setup(self,lake)
+		var lakeside_stove := preload("res://scripts/lakeside_stove.gd").new()
+		lakeside_stove.name = "LakesideStove"
+		snow_world.add_child(lakeside_stove)
+		lakeside_stove.setup(self, lake, goddess.global_position)
 	var embedded_camera := snow_world.get_node_or_null("Camera3D") as Camera3D
 	if embedded_camera != null:
 		embedded_camera.current = false
@@ -1056,15 +1133,61 @@ func _setup_lamps() -> void:
 		snow_world.add_child(lamp)
 
 
-## 第一章：挂载昼夜过渡控制器（前 60s 保持白天，之后天色渐暗、路灯渐亮，入夜后维持）
+## 第一章：挂载循环昼夜控制器（白天/变黑/变白各 2 分钟，夜晚下雨，雨最大时落雷）
 func _setup_day_night() -> void:
-	var dn_script := load("res://scripts/day_night_cycle.gd")
-	if dn_script == null:
+	day_night = DayNightCycle.new()
+	day_night.name = "DayNight"
+	add_child(day_night)
+	_spawn_fireflies()
+
+
+## 第一章：每盏路灯的灯笼旁挂一簇萤火虫，入夜随雨量淡入，白天消失。
+func _spawn_fireflies() -> void:
+	var palette := AtmoluxPaletteScript.new() as AtmoluxPalette
+	palette.light = Color(1.0, 0.92, 0.45)
+	palette.glow = Color(1.0, 0.96, 0.62)
+	palette.mote = Color(1.0, 1.0, 0.78)
+	palette.haze = Color(0.35, 0.45, 0.30, 0.30)
+	palette.particle = Color(1.0, 0.95, 0.35)
+	palette.shade = Color(0.08, 0.14, 0.08)
+	palette.brightness = 2.0
+
+	for lamp in get_tree().get_nodes_in_group("snow_street_lamp"):
+		if not (lamp is Node3D):
+			continue
+		var ff := FirefliesScript.new() as AtmoluxFireflies3D
+		ff.name = "NightFireflies_%s" % lamp.name
+		# 作为灯柱子节点，局部坐标即灯笼位置，灯的朝向自动生效。
+		ff.position = LANTERN_OFFSET
+		ff.box = Vector3(2.2, 2.0, 2.2)
+		ff.quality = 3
+		ff.count = 80
+		ff.blink_period = 2.2
+		ff.duty = 0.55
+		ff.glow_size = 0.32
+		ff.brightness = 2.8
+		ff.speed = 0.5
+		ff.wander = 0.20
+		ff.palette = palette
+		ff.use_floor_y = true
+		ff.floor_y = 0.0
+		ff.floor_soft = 0.7
+		ff.amount = 0.0
+		lamp.add_child(ff)
+		fireflies_all.append(ff)
+
+
+func _update_fireflies(delta: float) -> void:
+	if fireflies_all.is_empty() or day_night == null:
 		return
-	var controller := Node3D.new()
-	controller.name = "DayNight"
-	controller.set_script(dn_script)
-	add_child(controller)
+	var rain = day_night.get("_rain")
+	if rain == null:
+		return
+	var darkness := clampf(float(rain.amount), 0.0, 1.0)
+	var target := clampf((darkness - 0.2) / 0.8, 0.0, 1.0)
+	for ff in fireflies_all:
+		if is_instance_valid(ff):
+			ff.amount = lerpf(float(ff.amount), target, clampf(delta * 0.8, 0.0, 1.0))
 
 
 func _configure_terrain_noise() -> void:
@@ -1391,6 +1514,7 @@ func _ensure_input_actions() -> void:
 	_add_key_action("jump", KEY_SPACE)
 	_add_key_action("interact", KEY_F)
 	_add_key_action("show_snow_guide", KEY_G)
+	_add_key_action("snow_journal", KEY_J)
 	_add_key_action("side_skill_1", KEY_Q)
 	_add_key_action("side_skill_2", KEY_E)
 	_add_key_action("pause", KEY_ESCAPE)

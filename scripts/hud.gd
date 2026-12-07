@@ -9,6 +9,7 @@ signal recipes_requested
 signal title_requested
 
 const Book := preload("res://scripts/book_ui.gd")
+const Condensation := preload("res://scripts/ingredient_condensation.gd")
 
 const INK := Color("3a2418")
 const CREAM := Color("fff2cf")
@@ -34,6 +35,11 @@ var health_label: Label
 var health_bar: ProgressBar
 var magic_meter: Control
 var _snow_status: VBoxContainer
+var _snow_quest_tracker: Control
+var _snow_action_panel: PanelContainer
+var _snow_action_keycap: PanelContainer
+var _snow_action_key: Label
+var _snow_action_text: Label
 var _notice_tween: Tween
 var _notice_heading: Label
 var upgrade_only := false
@@ -43,10 +49,7 @@ var timer_label: Label
 var wave_label: Label
 var notice_label: Label
 var notice_panel: PanelContainer
-var upgrade_overlay: ColorRect
-var upgrade_button_box: HBoxContainer
-var upgrade_title: Label
-var upgrade_subtitle: Label
+var upgrade_overlay := Condensation.new()
 var end_overlay: ColorRect
 var end_title: Label
 var pause_overlay: ColorRect
@@ -122,29 +125,9 @@ func update_condensation(current: int, needed: int, level: int = -1) -> void:
 
 
 func show_upgrade(options: Array[Dictionary], discovery := false, reward_level := 0) -> void:
-	upgrade_title.text = "发现魔力凝材" if discovery else "魔力凝材"
-	upgrade_subtitle.text = "魔力 Lv.%d  ·  选择 1 种食材" % reward_level if reward_level > 0 else "选择 1 种食材"
-	for child in upgrade_button_box.get_children():
-		upgrade_button_box.remove_child(child)
-		child.queue_free()
-	for option in options:
-		var button := Button.new()
-		var option_id: String = option["id"]
-		var accent := Color(INGREDIENT_COLORS.get(option_id, "f28b2f"))
-		button.text = option["name"]
-		button.custom_minimum_size = Vector2(275.0, 235.0)
-		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.add_theme_font_size_override("font_size", 19)
-		button.add_theme_color_override("font_color", INK)
-		button.add_theme_color_override("font_hover_color", INK)
-		button.add_theme_color_override("font_pressed_color", INK)
-		_style_ingredient_button(button, accent)
-		button.pressed.connect(func() -> void: _choose_upgrade(option_id))
-		upgrade_button_box.add_child(button)
-	upgrade_overlay.visible = true
-	if upgrade_button_box.get_child_count() > 0:
-		upgrade_button_box.get_child(0).grab_focus()
+	if notice_panel != null:
+		notice_panel.hide()
+	upgrade_overlay.present(options, discovery, reward_level)
 
 
 func is_upgrade_open() -> bool:
@@ -257,11 +240,6 @@ func _build_pause_overlay(root: Control) -> void:
 	_update_pause_menu()
 
 
-func _choose_upgrade(id: String) -> void:
-	upgrade_overlay.visible = false
-	upgrade_chosen.emit(id)
-
-
 func _build_interface() -> void:
 	var root := Control.new()
 	root.name = "KitchenHUD"
@@ -270,14 +248,24 @@ func _build_interface() -> void:
 	add_child(root)
 
 	if upgrade_only:
-		_build_upgrade_overlay(root)
+		_build_upgrade_overlay()
 		return
 	_build_snow_status(root)
+	if RunState.chapter_mode and RunState.chapter_id == "snow":
+		_snow_quest_tracker = preload("res://scripts/snow_quest_tracker.gd").new()
+		_snow_quest_tracker.name = "SnowQuestTracker"
+		root.add_child(_snow_quest_tracker)
+		var frame := _snow_status.get_parent() as Control
+		var position_tracker := func() -> void:
+			_snow_quest_tracker.position = Vector2(frame.position.x, frame.position.y + frame.size.y + 13.0)
+		frame.resized.connect(position_tracker)
+		position_tracker.call()
+		_build_snow_action(root)
 	_build_recipe_card(root)
 	_build_notice(root)
 	for child in root.get_children():
 		_make_mouse_transparent(child)
-	_build_upgrade_overlay(root)
+	_build_upgrade_overlay()
 	_build_end_overlay(root)
 	_build_pause_overlay(root)
 
@@ -287,6 +275,61 @@ func _make_mouse_transparent(node: Node) -> void:
 		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in node.get_children():
 		_make_mouse_transparent(child)
+
+
+func show_snow_objective(title: String, objective: String) -> void:
+	if is_instance_valid(_snow_quest_tracker):
+		_snow_quest_tracker.show_objective(title, objective)
+
+
+func show_snow_action(hint: PackedStringArray) -> void:
+	if _snow_action_panel == null:
+		return
+	_snow_action_panel.visible = not hint.is_empty()
+	if hint.is_empty():
+		return
+	_snow_action_keycap.visible = not hint[0].is_empty()
+	_snow_action_key.text = hint[0]
+	_snow_action_text.text = hint[1]
+
+
+func _build_snow_action(root: Control) -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	center.anchor_top = 0.79
+	center.anchor_bottom = 0.79
+	root.add_child(center)
+	_snow_action_panel = PanelContainer.new()
+	_snow_action_panel.name = "SnowActionPrompt"
+	var frame := _snow_frame(Color("172931e8"), Color("a7c8d68c"))
+	frame.border_width_left = 1
+	frame.border_width_right = 1
+	frame.set_corner_radius_all(7)
+	frame.content_margin_top = 7
+	frame.content_margin_bottom = 7
+	_snow_action_panel.add_theme_stylebox_override("panel", frame)
+	center.add_child(_snow_action_panel)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_snow_action_panel.add_child(row)
+	_snow_action_keycap = PanelContainer.new()
+	var key_style := Book.style(Color("374e58"), Color("e4ca93"), 4)
+	key_style.set_corner_radius_all(4)
+	key_style.content_margin_left = 9
+	key_style.content_margin_right = 9
+	key_style.content_margin_top = 1
+	key_style.content_margin_bottom = 2
+	key_style.shadow_size = 0
+	_snow_action_keycap.add_theme_stylebox_override("panel", key_style)
+	row.add_child(_snow_action_keycap)
+	_snow_action_key = Book.label("", 16, Color("ffe5af"))
+	_snow_action_key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_snow_action_keycap.add_child(_snow_action_key)
+	_snow_action_text = Book.label("", 20, Color("f5f4ef"))
+	_snow_action_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_snow_action_text)
+	_snow_action_panel.hide()
 
 
 func _build_snow_status(root: Control) -> void:
@@ -396,43 +439,15 @@ func _build_notice(root: Control) -> void:
 	notice_panel.modulate.a = 0.0
 
 
-func _build_upgrade_overlay(root: Control) -> void:
-	upgrade_overlay = ColorRect.new()
-	upgrade_overlay.color = Color(0.04, 0.025, 0.018, 0.88)
-	upgrade_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	upgrade_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	upgrade_overlay.visible = false
-	root.add_child(upgrade_overlay)
-
-	var panel := PanelContainer.new()
-	panel.anchor_left = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -500.0
-	panel.offset_top = -260.0
-	panel.offset_right = 500.0
-	panel.offset_bottom = 260.0
-	panel.add_theme_stylebox_override("panel", _panel_style(Color("f6ddb0"), ORANGE, 26, 4))
-	upgrade_overlay.add_child(panel)
-
-	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 14)
-	panel.add_child(layout)
-	upgrade_title = Label.new()
-	upgrade_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	upgrade_title.add_theme_font_size_override("font_size", 34)
-	upgrade_title.add_theme_color_override("font_color", INK)
-	layout.add_child(upgrade_title)
-	upgrade_subtitle = Label.new()
-	upgrade_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	upgrade_subtitle.add_theme_font_size_override("font_size", 16)
-	upgrade_subtitle.add_theme_color_override("font_color", Color("76523d"))
-	layout.add_child(upgrade_subtitle)
-	upgrade_button_box = HBoxContainer.new()
-	upgrade_button_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	upgrade_button_box.add_theme_constant_override("separation", 20)
-	layout.add_child(upgrade_button_box)
+func _build_upgrade_overlay() -> void:
+	var modal_layer := CanvasLayer.new()
+	modal_layer.layer = 95
+	add_child(modal_layer)
+	modal_layer.add_child(upgrade_overlay)
+	upgrade_overlay.chosen.connect(func(id: String) -> void:
+		if notice_panel != null:
+			notice_panel.show()
+		upgrade_chosen.emit(id))
 
 
 func _build_end_overlay(root: Control) -> void:

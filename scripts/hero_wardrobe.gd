@@ -86,7 +86,7 @@ func update(clip: StringName, moving: bool) -> void:
 	collar.visible = has_leaf
 	sprout.visible = has_leaf
 	helmet.visible = has_leaf
-	staff_hand.visible = has_leaf and in_hand and not at_table
+	staff_hand.visible = (has_leaf or combat_mode == "staff") and in_hand and not at_table
 	staff_back.visible = has_leaf and (not in_hand or at_table)
 	lantern.visible = not hide_adventure_gear and RunState.has_gear(LANTERN)
 	medal.visible = not hide_adventure_gear and RunState.has_gear(MEDAL)

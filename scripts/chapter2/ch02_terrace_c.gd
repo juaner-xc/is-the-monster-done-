@@ -8,6 +8,7 @@ extends "res://scripts/chapter2/ch02_terrace_base.gd"
 ##     · 接入备用小灶  → 灶台亮起、居民搬锅过来（建立火山供餐）
 ## 结果必须**在场景里看得见**，不能只弹个窗。
 
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 const CHOICE_UI := "res://scripts/chapter2/ch02_choice_ui.gd"
 const HEARTH_OFFSETS := [-8.0, 0.0, 8.0]
 
@@ -29,6 +30,9 @@ var _time := 0.0
 var _residents: Array[Node3D] = []
 var _choice: Node
 var _split_point: Node3D
+var _flow_lamps: Array[MeshInstance3D] = []
+var _door_cover: Node3D
+var _warming_lunch := false
 var _boots: Node
 var _fuel_point: Node3D
 var _fuel_enabled := false
@@ -71,6 +75,7 @@ func _build() -> void:
 	_build_decor()
 	_build_arcade_pass()
 	_build_split_device()
+	_build_lunch_point()
 	_build_clean_point()
 	_build_fuel_point()
 	_build_lighting()
@@ -1495,6 +1500,101 @@ func _build_split_device() -> void:
 	point.terrace = self
 	add_child(point)
 	_split_point = point
+	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
+	var brass := Ch02Materials.brass(Color("9c714c"))
+	var steel := Ch02Materials.iron(Color("363a38"))
+	for side in [-1.0, 1.0]:
+		var start := Vector3(0, 0.49, -0.21)
+		var end := Vector3(side * 0.58, 1.02, -0.28)
+		gear.rod(point, start, end, 0.073, steel)
+		for i in 4:
+			var collar := start.lerp(end, (i + 1) / 4.0)
+			gear.cylinder(point, 0.108, 0.07, collar, brass)
+			_flow_lamps.append(gear.cylinder(point, 0.075, 0.048, collar + Vector3(0, 0.062, 0.035), steel))
+	if Ch02State.has("ch02.energy_branch_set"):
+		_show_energy_flow(String(Ch02State.get_flag("ch02.energy_branch")), true)
+
+
+func _show_energy_flow(branch: String, immediate := false) -> void:
+	var offset := 4 if branch == "stove" else 0
+	var tint := Color("e3a45e") if branch == "stove" else Color("8bd7d8")
+	var tween: Tween
+	if not immediate:
+		tween = create_tween()
+	for i in 4:
+		var lamp := _flow_lamps[offset + i]
+		var material := _emit(tint, 1.5 if immediate else 0.0, tint)
+		lamp.material_override = material
+		if not immediate:
+			tween.tween_property(material, "emission_energy_multiplier", 2.4, 0.12)
+
+
+func _build_lunch_point() -> void:
+	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
+	var socket := gear.point(self, "StoveServiceCover", center + Vector3(1.28, 0.82, 6.10),
+		_lunch_prompt, _use_lunch_stove)
+	var steel := Ch02Materials.iron(Color("514037"))
+	var rim := TorusMesh.new()
+	rim.inner_radius = 0.18
+	rim.outer_radius = 0.26
+	gear.part(socket, rim, Vector3.ZERO, steel).rotation.x = PI * 0.5
+	gear.cylinder(socket, 0.17, 0.052, Vector3(0, 0, 0.018), Ch02Materials.iron(Color("1e1d1c"))).rotation.x = PI * 0.5
+	_door_cover = Node3D.new()
+	_door_cover.rotation.x = -PI * 0.5
+	_door_cover.scale = Vector3.ONE * 0.86
+	_door_cover.position.z = -0.05
+	socket.add_child(_door_cover)
+	gear.furnace_door(_door_cover)
+	_door_cover.visible = Ch02State.has("ch02.furnace_door_fitted")
+	for side in [-1.0, 1.0]:
+		gear.cylinder(socket, 0.034, 0.038,
+			Vector3(side * 0.21, 0.105, -0.037), Ch02Materials.brass(), 6).rotation.x = PI * 0.5
+
+
+func _lunch_prompt() -> String:
+	if Ch02State.has("ch02.lunch_warmed"):
+		return "小灶 · 炉门已经装好"
+	if _warming_lunch:
+		return "饭盒正在加热"
+	if not Ch02State.has("ch02.furnace_door_fitted"):
+		return "按 [F] 检查小灶的炉门"
+	return "按 [F] 在灶边加热饭盒"
+
+
+func _use_lunch_stove() -> void:
+	if _warming_lunch or Ch02State.has("ch02.lunch_warmed"):
+		return
+	if not Ch02State.has("ch02.furnace_door_fitted"):
+		if not Ch02State.has("ch02.furnace_door_taken"):
+			announce("灶口少了一块盖。陶陶餐车上有备用炉门。")
+			return
+		Ch02State.set_flag("ch02.furnace_door_fitted", true)
+		_door_cover.show()
+		var fit := create_tween()
+		_door_cover.rotation.y = 0.72
+		fit.tween_property(_door_cover, "rotation:y", 0.0, 0.35)
+		AUDIO.play_3d(self, "clank", _door_cover.global_position, -12.0, 9.0)
+		announce("炉门合上了，灶里留得住热了。")
+		return
+	if not Ch02State.has("volc_workshop_supply_ready") and not Ch02State.has("ch02.fuel_delivered"):
+		announce("这里还没有热源。小灶需要锅炉的热量。")
+		return
+	if not Ch02State.has("ch02.lunch_taken"):
+		announce("饭盒还在陶陶的餐车上。")
+		return
+	_warming_lunch = true
+	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
+	var box := gear.box(_door_cover.get_parent(), Vector3(0.32, 0.13, 0.23),
+		Vector3(-0.56, -0.22, -0.07), Ch02Materials.iron(Color("aa9580")))
+	gear.box(box, Vector3(0.35, 0.024, 0.25), Vector3(0, 0.074, 0), Ch02Materials.brass())
+	AUDIO.play_3d(self, "clank", box.global_position, -14.0, 8.0)
+	await get_tree().create_timer(1.65).timeout
+	Ch02State.set_flag("ch02.lunch_warmed", true)
+	_warming_lunch = false
+	box.queue_free()
+	announce("饭盒热了。带回餐车，给陶陶留一份。")
+
+
 # ------------------------------------------------------------------ 炉口清理
 func _build_clean_point() -> void:
 	var hx: float = center.x + HEARTH_OFFSETS[1]
@@ -1582,12 +1682,13 @@ func _on_branch_chosen(id: String) -> void:
 			Ch02State.set_flag("ch02.frost_upgrade", true)
 			announce("能源接进了奶蛙的锅。灶台冷了下去。")
 	_apply_state()
+	_show_energy_flow(id)
 	_play_reaction(id)
 
 
 ## 状态必须落在场景里：火焰开关、居民搬锅
 func _apply_state() -> void:
-	var supply := bool(Ch02State.get_flag("volc_workshop_supply_ready", false))
+	var supply := Ch02State.has("volc_workshop_supply_ready") or Ch02State.has("ch02.fuel_delivered")
 	for flame in _flames:
 			flame.visible = supply
 	if _cooking_station != null:
@@ -1806,9 +1907,7 @@ func deliver_fuel() -> void:
 			_fuel_point.visible = false
 			_fuel_point.queue_free()
 			_fuel_point = null
-	# 灶台真的被点亮：又一个「看得见的变化」
-	for flame in _flames:
-			flame.visible = true
+	_apply_state()
 	announce("应急燃料接上了。灶台重新烧起来——这个冬天他们熬得过去。")
 
 

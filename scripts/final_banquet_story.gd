@@ -3,6 +3,7 @@ extends RefCounted
 var hall
 var stage := 0
 var read_seats: Dictionary = {}
+var restored_memories: Dictionary = {}
 var order: Array[int] = []
 var bread_test := 0
 var heat_test := 0
@@ -15,6 +16,14 @@ var lab_cold: MeshInstance3D
 var lab_potato: MeshInstance3D
 var rift: MeshInstance3D
 var projection: Sprite3D
+const MEMORY_SEATS := [2, 4, 9, 13]
+const MEMORY_CHOICES := [
+	["替师傅搬动那一袋面粉", "做出成色均匀的面包", "从此搬得动所有重物"],
+	["让两个人都吃到同一种口感", "让同一块饼各有脆面与软面", "把整块饼烤到同样酥脆"],
+	["为下一场考核练习盛汤", "把裂口的碗送去销毁", "循裂隙送出一碗仍能喝的豆汤"],
+	["让这道料理一直温暖，保有自己的价值", "让它通过所有后来的考核", "让它能做出世上最完美的料理"],
+]
+const MEMORY_ANSWERS := [0, 1, 2, 0]
 const ARCHIVES := ["旧时代的用火及厨师资格条例", "初代关于愿望魔法的研究手稿", "王都新增的愿望魔法评判规则", "革命后通过的新公约"]
 const OBJECTIVES := ["揭开十四席料理", "历史档案推理", "实验一 · 愿望的作用", "实验二 · 不同的愿望", "实验三 · 永远温热的紫薯", "调查异界起源", "揭开革命历史", "黄金食谱的真相"]
 
@@ -34,7 +43,7 @@ func build_station(id: String, pos: Vector3) -> void:
 	var mat := lens.material_override as StandardMaterial3D
 	mat.emission_enabled = true
 	mat.emission = Color("eeb765")
-	mat.emission_energy_multiplier = 0.75
+	mat.emission_energy_multiplier = 0.12
 	station_orbs[id] = lens
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0,1.7,0)
@@ -89,7 +98,11 @@ func guide() -> String:
 	return available()[0] if not available().is_empty() else "guest_seat"
 
 func objective() -> String:
-	return "十四席 · %d/14" % read_seats.size() if stage == 0 else OBJECTIVES[mini(stage,7)]
+	if stage == 0:
+		return "十四席 · %d/14" % read_seats.size()
+	if stage == 1 and restored_memories.size() < MEMORY_SEATS.size():
+		return "历史档案室 · 复原四组料理记忆 %d/4" % restored_memories.size()
+	return OBJECTIVES[mini(stage, 7)]
 
 func read_course(i: int) -> void:
 	if stage != 0:
@@ -99,6 +112,10 @@ func read_course(i: int) -> void:
 		stage = 1
 		hall._set_phase(hall.Phase.INVESTIGATE)
 	hall._update_status()
+
+func resolved_experiments() -> int:
+	return clampi(stage - 2, 0, 3)
+
 
 func inspect(id: String) -> void:
 	match id:
@@ -114,6 +131,14 @@ func advance() -> void:
 	hall.close_panel()
 
 func history(feedback := "") -> void:
+	if restored_memories.size() < MEMORY_SEATS.size():
+		hall.show_panel("复原料理记忆", "对照王都退货签与初代手记，找出四道料理当时回应的愿望。已复原 %d/4" % restored_memories.size())
+		for index in MEMORY_SEATS.size():
+			var dish: Array = hall.COURSES[MEMORY_SEATS[index]]
+			var mark := "✓  " if restored_memories.has(index) else ""
+			hall.button(mark + dish[0], show_memory_puzzle.bind(index, ""))
+		hall.button("返回大厅", hall.close_panel)
+		return
 	var chosen := PackedStringArray()
 	for item in order:
 		chosen.append(ARCHIVES[item])
@@ -125,6 +150,27 @@ func history(feedback := "") -> void:
 		hall.button("核对历史", verify_history, true)
 	hall.button("重新排列", func(): order.clear(); history())
 	hall.button("返回大厅",hall.close_panel)
+
+func show_memory_puzzle(index: int, feedback: String) -> void:
+	var dish: Array = hall.COURSES[MEMORY_SEATS[index]]
+	var notes := "退货签：%s\n\n%s" % [dish[1], dish[4]]
+	if restored_memories.has(index):
+		notes = "复原记录 · " + MEMORY_CHOICES[index][MEMORY_ANSWERS[index]] + "\n\n" + notes
+	hall.show_panel(dish[0], notes + feedback)
+	if not restored_memories.has(index):
+		for choice in MEMORY_CHOICES[index].size():
+			hall.button(MEMORY_CHOICES[index][choice], restore_memory.bind(index, choice))
+	hall.button("返回历史档案室", history, true)
+
+
+func restore_memory(index: int, choice: int) -> void:
+	if choice != MEMORY_ANSWERS[index]:
+		show_memory_puzzle(index, "\n\n再读一遍手记，看看料理当时帮到了谁。")
+		return
+	restored_memories[index] = true
+	hall._update_status()
+	show_memory_puzzle(index, "")
+
 
 func pick_archive(i: int) -> void:
 	order.append(i)
@@ -193,7 +239,7 @@ func origin_insert() -> void:
 	origin()
 
 func result(line: String) -> void:
-	hall.show_panel("魔法规律",line)
+	hall.show_panel("魔法规律", line + "\n\n魔力容量 +1")
 	hall.button("F  继续",advance,true)
 
 func origin() -> void:
@@ -201,9 +247,17 @@ func origin() -> void:
 	if origin_test < 3:
 		hall.button(["放入普通废弃物","放入具有残余魔力的料理","放入承载未完成愿望的器具"][origin_test],origin_insert,true)
 	else:
-		hall.button("查看初代的手稿",func():
-			hall.show_panel("初代的手稿","我本想将这里的一切带回王都，让他们知道，自己丢弃的东西究竟去了哪里。\n\n可我后来想起，他们曾经怎样使用我的魔法。\n\n倘若知道这里有取之不尽的残余魔力，他们还会允许这里的人自由生活吗？\n\n地图不再带回去了。就留在这里吧。")
-			hall.button("F  继续",advance,true),true)
+		hall.button("核对雪原与火山的运输记录", _compare_freight, true)
+	hall.button("返回大厅", hall.close_panel)
+
+
+func _compare_freight() -> void:
+	var snow := "雪原货单的第07线被涂去了终点。" if RunState.has_item("snow_transport_manifest") else "卸货台保留了一张雪原货单的副本。第07线的终点被涂去了。"
+	var volcano := "奶蛙找出火山仓库里那份退货记录。" if Ch02State.has("ch02.side_warehouse_record") else "运输站的火山转运联仍夹在旧档里。"
+	hall.show_panel("废弃物运输站", snow + "\n" + volcano + "\n\n两份记录指向同一条退货运输线。被丢弃的料理与未完成的愿望沿着它聚集，形成了饥饿异界。")
+	hall.button("查看初代的手稿",func():
+		hall.show_panel("初代的手稿","我本想将这里的一切带回王都，让他们知道，自己丢弃的东西究竟去了哪里。\n\n可我后来想起，他们曾经怎样使用我的魔法。\n\n倘若知道这里有取之不尽的残余魔力，他们还会允许这里的人自由生活吗？\n\n地图不再带回去了。就留在这里吧。")
+		hall.button("F  继续",advance,true),true)
 	hall.button("返回大厅",hall.close_panel)
 
 func revolution() -> void:

@@ -3,6 +3,7 @@ extends Node3D
 signal performance_started
 signal performance_ended
 signal performance_completed(amount: int)
+signal audience_beat
 
 const NOTES := [60, 62, 64, 65, 67, 69, 71, 72]
 const TUNE := [1, 3, 5, 3, 2, 4, 6, 4, 3, 5, 8, 7, 6, 5, 2, 1]
@@ -11,6 +12,9 @@ const PIANO_SAMPLE := preload("res://assets/Audio/town_piano_g4.wav")
 const GOLD := Color("f7d894")
 const INK := Color("4e3427")
 const NEXT_NOTE := Color("8e2539")
+const BEAT_MSEC := 850
+const BEAT_WINDOW_MSEC := 185
+const RHYTHM_STREAK := 4
 
 @onready var _bench: Node3D = $PianoCorner/PianoBench
 @onready var _bench_collision: CollisionShape3D = $PianoCorner/PianoBench/BenchCollision
@@ -29,6 +33,12 @@ var _score_labels: Array[Label3D] = []
 var _keys_row: Array[Label3D] = []
 var _next_mark: Label3D
 var _feedback: Label3D
+var _rhythm_cue: Label3D
+var _rhythm_at := 0
+var _last_hit_beat := -2
+var _last_cue_beat := -1
+var _rhythm_streak := 0
+var _rhythm_earned := false
 var _score_alpha := 0.0
 var _step := 0
 var _seated := false
@@ -72,6 +82,7 @@ func _process(delta: float) -> void:
 		_leave_piano()
 		return
 	var now := Time.get_ticks_msec()
+	_update_rhythm_cue(now)
 	if _pose_until > 0 and now >= _pose_until:
 		_pose_until = 0
 		_player.play_hero_action(&"PianoRest")
@@ -112,6 +123,11 @@ func _sit_at_piano() -> void:
 	_seated = true
 	_completed = false
 	_step = 0
+	_rhythm_at = Time.get_ticks_msec()
+	_last_hit_beat = -2
+	_last_cue_beat = -1
+	_rhythm_streak = 0
+	_rhythm_earned = false
 	_pressed_until.clear()
 	_pose_until = 0
 	_bench_collision.set_deferred("disabled", true)
@@ -190,8 +206,12 @@ func _play_key(index: int) -> void:
 	_player.play_hero_action(&"PianoLeft" if index < 4 else &"PianoRight")
 	if _voices != null:
 		_voices.play_stream(PIANO_SAMPLE, 0.0, 0.0, pow(2.0, (midi - 67) / 12.0))
-	if _completed or index + 1 != TUNE[_step]:
+	if _completed:
 		return
+	if index + 1 != TUNE[_step]:
+		_rhythm_streak = 0
+		return
+	_record_rhythm_hit(now)
 	_step += 1
 	if _step < TUNE.size():
 		_show_step()
@@ -199,14 +219,49 @@ func _play_key(index: int) -> void:
 	_completed = true
 	var first_show := RunState.record_town_performance()
 	var tips := RunState.TOWN_PERFORMANCE_TIP if first_show else 0
+	var rhythm_bonus := _rhythm_earned and RunState.record_town_rhythm_bonus()
+	if rhythm_bonus:
+		tips += RunState.TOWN_RHYTHM_TIP
 	if first_show:
 		_feedback.text = "台前可拾 %d 枚金币 · 篝火广场有人想见你" % tips
+	elif rhythm_bonus:
+		_feedback.text = "节拍打赏 · 台前多了 %d 枚金币" % RunState.TOWN_RHYTHM_TIP
 	elif RunState.town_first_performance_done:
 		_feedback.text = "谢谢返场！" if RunState.town_tips_remaining() == 0 else "谢谢返场！首演打赏还在台前"
 	else:
 		_feedback.text = "演奏完成 · 首演记录未能保存，请稍后再试"
 	_color_keys(0)
 	performance_completed.emit(tips)
+
+
+func _record_rhythm_hit(now: int) -> void:
+	if _rhythm_earned:
+		return
+	var elapsed := now - _rhythm_at
+	var beat := roundi(float(elapsed) / BEAT_MSEC)
+	if absi(elapsed - beat * BEAT_MSEC) > BEAT_WINDOW_MSEC or beat == _last_hit_beat:
+		_rhythm_streak = 0
+		return
+	_rhythm_streak = _rhythm_streak + 1 if beat == _last_hit_beat + 1 else 1
+	_last_hit_beat = beat
+	_rhythm_earned = _rhythm_streak >= RHYTHM_STREAK
+
+
+func _update_rhythm_cue(now: int) -> void:
+	if _completed or RunState.snow_side_rewards.has("piano_rhythm"):
+		_rhythm_cue.text = ""
+	elif _rhythm_earned:
+		_rhythm_cue.text = "节拍加赏已达成"
+	else:
+		var elapsed := now - _rhythm_at
+		var beat := roundi(float(elapsed) / BEAT_MSEC)
+		var offset := absi(elapsed - beat * BEAT_MSEC)
+		if offset <= BEAT_WINDOW_MSEC and beat != _last_cue_beat:
+			_last_cue_beat = beat
+			audience_beat.emit()
+		_rhythm_cue.text = "拍手！  %d/%d" % [_rhythm_streak, RHYTHM_STREAK] if offset <= BEAT_WINDOW_MSEC else "等拍手时按亮起的键"
+		_rhythm_cue.modulate = NEXT_NOTE if offset <= BEAT_WINDOW_MSEC else INK
+		_rhythm_cue.modulate.a = _score_alpha
 
 
 func show_audience_view(overview: Marker3D, duration: float) -> void:
@@ -249,6 +304,7 @@ func _build_score() -> void:
 		page.rotation.y = side * 0.025
 	_score_surface(Vector3(0, -0.305, 0.041), Vector3(2.07, 0.046, 0.13), Color("805137"))
 	_score_label("雪夜小曲", Vector3(0, 0.182, 0.035), 0.0044, INK)
+	_rhythm_cue = _score_label("", Vector3(0, -0.235, 0.035), 0.0031, INK)
 	for i in NOTES.size():
 		var x := (i - 3.5) * 0.22
 		_keys_row.append(_score_label(str(i + 1), Vector3(x, -0.003, 0.036), 0.0052, INK))

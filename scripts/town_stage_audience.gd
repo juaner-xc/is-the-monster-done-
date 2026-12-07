@@ -93,8 +93,11 @@ const WALK_SPEED := 4.2
 const DISTANT_ARRIVAL_SPEED := 13.0
 const CHEER_HOLD := 1.55
 const APPLAUSE := preload("res://assets/Audio/town_applause.wav")
+const CLAP_START := 0.052
+const CLAP_END := 0.285
 
 var overview := Marker3D.new()
+var _beat_clap := AudioStreamPlayer3D.new()
 var _spectators: Array[Node3D] = []
 var _routes: Array[Curve3D] = []
 var _route_offsets: Array[float] = []
@@ -135,6 +138,17 @@ func _ready() -> void:
 	_coin_material.emission = Color("eeb03f")
 	_coin_material.emission_energy_multiplier = 0.28
 	_applause.stream = APPLAUSE
+	# Take the opening clap from the stage's 16-bit applause sample.
+	var clap := AudioStreamWAV.new()
+	clap.format = APPLAUSE.format
+	clap.mix_rate = APPLAUSE.mix_rate
+	clap.data = APPLAUSE.data.slice(
+		roundi(APPLAUSE.mix_rate * CLAP_START) * 2, roundi(APPLAUSE.mix_rate * CLAP_END) * 2)
+	_beat_clap.stream = clap
+	_beat_clap.position = Vector3(0, 1, 4)
+	_beat_clap.unit_size = 6.0
+	_beat_clap.volume_db = -15.0
+	add_child(_beat_clap)
 	_applause.position = Vector3(0, 1, 6)
 	_applause.unit_size = 6.0
 	_applause.max_distance = 23.0
@@ -284,6 +298,11 @@ func _finish_walk(index: int, target: float, gathering: bool) -> void:
 
 func celebrate(amount: int) -> float:
 	if _last_toss != null and _last_toss.is_running():
+		for index in SPECTATORS.size():
+			var count := _portion(amount, index)
+			for coin_index in count:
+				var at := _drop_position(index, coin_index, count)
+				_land_coin(_make_coin(at + Vector3.UP * 0.045))
 		disperse()
 		return maxf(2.7, _departure_at - _last_toss.get_total_elapsed_time() + 0.75)
 	var count := _spectators.size()
@@ -307,6 +326,12 @@ func celebrate(amount: int) -> float:
 
 func _portion(amount: int, spectator: int) -> int:
 	return ceili(float(amount - spectator) / SPECTATORS.size())
+
+
+func mark_piano_beat() -> void:
+	if not _spectators.is_empty() and (_last_toss == null or not _last_toss.is_running()):
+		_cheer(0)
+		_beat_clap.play()
 
 
 func _cheer(index: int) -> void:

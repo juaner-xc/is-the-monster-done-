@@ -157,7 +157,7 @@ func _ride() -> void:
 	_riding = true
 	_announce("升降台往上升，升到旧闸门底下就停了。")
 	await get_tree().create_timer(1.8).timeout
-	_announce("闸门从里面焊死了。这条路从来就不是回去的路。")
+	_announce("闸门从里面焊死了。升降台旁有辆空车，轨道一直伸向后面的岩壁。")
 	_riding = false
 
 

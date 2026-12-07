@@ -14,6 +14,8 @@ const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
 const FACE_PLAYER_SCRIPT := preload("res://scripts/chapter2/ch02_face_player.gd")
 const LINES := preload("res://scripts/chapter2/ch02_lines.gd")
 const DIALOGUE_SCRIPT := preload("res://scripts/chapter2/ch02_dialogue.gd")
+const GEAR := preload("res://scripts/chapter2/ch02_return_line.gd")
+const COMPARE_UI := preload("res://scripts/chapter2/ch02_choice_ui.gd")
 
 var _energy_pickup: Node3D
 var _record_pickups: Array[Node3D] = []
@@ -69,6 +71,7 @@ func _build() -> void:
 	_build_ceiling_and_wall_decor()
 	_build_shelves()
 	_build_console()
+	_build_freight_ledger()
 	_build_ingredient_spots()
 	if not RunState.has_gear("ember_lantern"):
 		var cache := LanternPickup.new()
@@ -508,6 +511,48 @@ func _build_console() -> void:
 		add_child(pickup)
 		_record_pickups.append(pickup)
 		index += 1
+
+
+func _build_freight_ledger() -> void:
+	var desk := GEAR.point(self, "FreightLedger", center + Vector3(3.7, 0.80, -4.25),
+		func() -> String: return "按 [F] 翻开运输手记",
+		_compare_freight)
+	GEAR.box(desk, Vector3(0.72, 0.10, 0.56), Vector3(0, -0.07, 0), MAT.wood())
+	for side in [-1.0, 1.0]:
+		GEAR.box(desk, Vector3(0.07, 0.75, 0.48), Vector3(side * 0.30, -0.43, 0), MAT.dark_wood())
+	GEAR.paper(desk, Vector3(-0.17, 0, 0), false).rotation.y = 0.11
+	GEAR.paper(desk, Vector3(0.15, 0.012, -0.03), false).rotation.y = -0.13
+
+
+func _compare_freight() -> void:
+	if Ch02State.has("ch02.freight_matched"):
+		_show_freight_result()
+		return
+	if not Ch02State.has("player_has_transport_record"):
+		_say([{"who": "", "text": "手记留了两处空白。先翻看旁边货架的运输单据。"}])
+		return
+	var panel := COMPARE_UI.new()
+	add_child(panel)
+	panel.chosen.connect(func(id: String) -> void:
+		panel.queue_free()
+		if id == "old_line":
+			Ch02State.set_flag("ch02.freight_matched", true)
+			_show_freight_result()
+		else:
+			announce("这张单上缺少早年的签名和箱角记号。再翻一下签收栏。"))
+	var copy := "礼堂半张货签：第07线、交弧印。照片背面：冬末第七批。"
+	if not RunState.has_item("snow_hall_half_tag") and not RunState.has_item("snow_transport_manifest"):
+		copy = "手记夹着雪原货签拓印和留影副本：第07线、交弧印、冬末第七批。"
+	panel.present("对照运输手记", [
+		{"id": "old_line", "name": "早年签收单", "battle": copy,
+			"left_title": "雪原线索", "world": "肯德齐签收。冬末第七批，第07线，交弧印，卸到封闭闸门外。"},
+		{"id": "new_return", "name": "近年退货单", "battle": copy,
+			"left_title": "雪原线索", "world": "盖有终宴供货印。批次栏未填写。"},
+	])
+
+
+func _show_freight_result() -> void:
+	_say([{"who": "", "text": "手记 · 旧运输线\n\n半张货签对上第07线，礼堂照片对上冬末第七批，箱角的交弧印也吻合。肯德齐签了收，货卸在封闭闸门外。\n\n最后一栏的「销毁」被一张返程票盖住了。原令另存。进闸的车按例空着回来，升降台旁应该还有那条返程轨。"}])
 
 
 func _build_robots() -> void:

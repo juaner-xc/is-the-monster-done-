@@ -2,7 +2,11 @@ extends Node
 
 const SAVE_PATH := "user://adventure.cfg"
 const PERSIST_PROGRESS := false
+const LAKESIDE_FIREWOOD := "lakeside_firewood"
+const LAKESIDE_STOVE_LIT := "_lakeside_stove_lit"
+const MILKFISH_STOVE_HINT := "_milkfish_stove_hint"
 const TOWN_PERFORMANCE_TIP := 6
+const TOWN_RHYTHM_TIP := 5
 const CHAPTERS := [
 	{"id": "snow", "title": "第一章 · 雪原边境", "status": "available", "scene": "res://scenes/main.tscn", "debug_hint": "战斗 / 烤炉二阶段 / 炉芯剧情"},
 	{"id": "second", "title": "第二章 · 火山洞窟", "status": "available", "scene": "res://scenes/chapter2/volcano_cave.tscn", "debug_hint": "工坊剧情 / 战斗 / 三层平台"},
@@ -64,6 +68,10 @@ var snow_tunnel_seen := false
 var snow_opening_seen := false
 var snowleaf_rack_claimed := false
 var holiday_coins_claimed := false
+var snowman_nose_returned := false
+var snow_side_rewards: Dictionary = {}
+var snow_chest_lock_steps: Dictionary = {}
+var snow_lost_items: Dictionary = {}
 var coins := 0
 var curio_owned: Dictionary = {}
 var town_first_performance_done := false
@@ -78,6 +86,69 @@ func claim_holiday_coins() -> bool:
 	if award_coins(100):
 		return true
 	holiday_coins_claimed = false
+	return false
+
+
+func claim_snow_side_reward(id: String, amount: int, ingredient := "", ingredient_amount := 0) -> bool:
+	if snow_side_rewards.has(id):
+		return false
+	snow_side_rewards[id] = true
+	if not ingredient.is_empty() and ingredient_amount > 0:
+		cooking_inventory.add_ingredient(ingredient, ingredient_amount)
+	if award_coins(amount):
+		return true
+	snow_side_rewards.erase(id)
+	if not ingredient.is_empty() and ingredient_amount > 0:
+		cooking_inventory.take_ingredient(ingredient, ingredient_amount)
+	return false
+
+
+func advance_snow_chest_lock(id: String, step: int) -> bool:
+	var previous := int(snow_chest_lock_steps.get(id, 0))
+	if step != previous + 1 or snow_side_rewards.has(id):
+		return false
+	snow_chest_lock_steps[id] = step
+	if save_progress() == OK:
+		return true
+	if previous > 0:
+		snow_chest_lock_steps[id] = previous
+	else:
+		snow_chest_lock_steps.erase(id)
+	return false
+
+
+func find_snow_lost_item(id: String) -> bool:
+	if snow_lost_items.has(id) or snow_side_rewards.has(id):
+		return false
+	snow_lost_items[id] = true
+	if save_progress() == OK:
+		return true
+	snow_lost_items.erase(id)
+	return false
+
+
+func return_snow_lost_items() -> int:
+	var carried := snow_lost_items.duplicate()
+	if carried.is_empty():
+		return 0
+	for id in carried:
+		snow_side_rewards[id] = true
+	snow_lost_items.clear()
+	if award_coins(carried.size() * 6):
+		return carried.size()
+	for id in carried:
+		snow_side_rewards.erase(id)
+	snow_lost_items = carried
+	return 0
+
+
+func return_snowman_nose() -> bool:
+	if not holiday_coins_claimed or snowman_nose_returned:
+		return false
+	snowman_nose_returned = true
+	if save_progress() == OK:
+		return true
+	snowman_nose_returned = false
 	return false
 
 
@@ -129,8 +200,23 @@ func record_town_performance() -> bool:
 	return false
 
 
+func record_town_rhythm_bonus() -> bool:
+	if not town_first_performance_done or snow_side_rewards.has("piano_rhythm"):
+		return false
+	snow_side_rewards["piano_rhythm"] = true
+	if save_progress() == OK:
+		return true
+	snow_side_rewards.erase("piano_rhythm")
+	return false
+
+
 func town_tips_remaining() -> int:
-	return TOWN_PERFORMANCE_TIP - town_tips_collected if town_first_performance_done else 0
+	if not town_first_performance_done:
+		return 0
+	var available := TOWN_PERFORMANCE_TIP
+	if snow_side_rewards.has("piano_rhythm"):
+		available += TOWN_RHYTHM_TIP
+	return available - town_tips_collected
 
 
 func collect_town_tips(amount: int) -> bool:
@@ -229,6 +315,20 @@ func _ready() -> void:
 	load_progress()
 
 
+func claim_lucky_milkfish() -> bool:
+	if has_item("_luck_milkfish_met"): return false
+	give_item("_luck_milkfish_met")
+	give_item("lucky_scale")
+	if award_coins(50): return true
+	take_item("lucky_scale")
+	take_item("_luck_milkfish_met")
+	return false
+
+## 一次性祝福只在成功合成、已经扣除食材之后才调用。
+func consume_lucky_cooking_bonus() -> bool:
+	return take_item("lucky_scale")
+
+
 func record_cooked_recipe(id: String) -> Error:
 	if cooking_journal.has(id):
 		return OK
@@ -300,6 +400,10 @@ func save_progress() -> Error:
 	config.set_value("snow_story", "table_soup_opening_seen", snow_opening_seen)
 	config.set_value("snow_story", "snowleaf_rack_claimed", snowleaf_rack_claimed)
 	config.set_value("snow_story", "holiday_coins_claimed", holiday_coins_claimed)
+	config.set_value("snow_story", "snowman_nose_returned", snowman_nose_returned)
+	config.set_value("snow_story", "side_rewards", snow_side_rewards)
+	config.set_value("snow_story", "chest_lock_steps", snow_chest_lock_steps)
+	config.set_value("snow_story", "lost_items", snow_lost_items)
 	config.set_value("hero", "name", player_name)
 	config.set_value("hero", "magic_progress", magic_progress.to_data())
 	config.set_value("hero", "coins", coins)
@@ -361,6 +465,11 @@ func load_progress() -> void:
 	snow_opening_seen = bool(config.get_value("snow_story", "table_soup_opening_seen", false))
 	snowleaf_rack_claimed = bool(config.get_value("snow_story", "snowleaf_rack_claimed", false))
 	holiday_coins_claimed = bool(config.get_value("snow_story", "holiday_coins_claimed", false))
+	snowman_nose_returned = bool(config.get_value("snow_story", "snowman_nose_returned", false))
+	snow_side_rewards = config.get_value("snow_story", "side_rewards", {})
+	var chest_lock_steps: Variant = config.get_value("snow_story", "chest_lock_steps", {})
+	snow_chest_lock_steps = chest_lock_steps if chest_lock_steps is Dictionary else {}
+	snow_lost_items = config.get_value("snow_story", "lost_items", {})
 	coins = maxi(0, int(config.get_value("hero", "coins", 0)))
 	var owned_curio: Variant = config.get_value("snow_town", "curio_owned", {})
 	curio_owned = owned_curio if owned_curio is Dictionary else {}
@@ -440,6 +549,10 @@ func reset_run() -> void:
 	snow_opening_seen = false
 	snowleaf_rack_claimed = false
 	holiday_coins_claimed = false
+	snowman_nose_returned = false
+	snow_side_rewards.clear()
+	snow_chest_lock_steps.clear()
+	snow_lost_items.clear()
 	coins = 0
 	curio_owned.clear()
 	town_first_performance_done = false
@@ -540,10 +653,19 @@ func resolve_non_combat() -> String:
 	save_progress()
 	return message
 
-# These are earned capacities. Taking a particular side in an earlier conversation
-# or spending combat ammo does not change the restart requirement.
-func final_banquet_magic() -> int:
-	var chapter_two := get_node_or_null("/root/Ch02State")
-	var furnace_won: bool = chapter_two != null and chapter_two.has("ch02.boss_down")
-	var frost_mastered: bool = chapter_two != null and chapter_two.has("ch02.frost_upgrade")
-	return 1 + int(snow_core_found) + int(furnace_won) + int(frost_mastered)
+func has_snow_hall_route_clue() -> bool:
+	return snow_route_unlocked or has_item("_snow_hall_route_matched")
+
+
+# Derive capacity from completed events so returning to a chapter cannot award them twice.
+func final_banquet_magic(resolved_experiments: int = 0) -> int:
+	var snow_wishes := int(ice_castle_keys_returned) + int(match_girl_stage == 3)
+	snow_wishes += int(snow_town_lights_stage == 4) + int(town_leave_light_gift)
+	snow_wishes += int(snow_core_use == "hearth")
+	snow_wishes += int(has_item("_snow_traveler_helped") or snow_opening_seen)
+	snow_wishes += int(town_first_performance_done) + int(has_item("_luck_milkfish_met"))
+
+	var workshop_wishes := int(Ch02State.has("ch02.valve_shift"))
+	workshop_wishes += int(Ch02State.has("ch02.fuel_delivered"))
+	workshop_wishes += int(Ch02State.get_flag("ch02.energy_branch", "") == "stove")
+	return snow_wishes + workshop_wishes + clampi(resolved_experiments, 0, 3)

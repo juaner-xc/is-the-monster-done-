@@ -45,6 +45,7 @@ func _ready() -> void:
 	piano.performance_started.connect(band.set_piano_performing.bind(true))
 	piano.performance_ended.connect(band.set_piano_performing.bind(false))
 	piano.performance_started.connect(audience.gather)
+	piano.audience_beat.connect(audience.mark_piano_beat)
 	piano.performance_ended.connect(audience.disperse)
 	piano.performance_completed.connect(func(amount: int) -> void:
 		var view_duration := audience.celebrate(amount)

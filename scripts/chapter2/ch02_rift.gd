@@ -3,7 +3,7 @@ extends Node3D
 ## 升降台后方那道岩缝（第二章真正的出口）。
 ##
 ## 流程（新流程文档「七、你打开裂隙」）：
-##   1. 按 F 检查岩壁 → 检修灯照过去，细缝里有光 → 听见自家锅盖磕了两下
+##   1. 按 F 检查岩壁 → 在旧线尽头读到路线图与最后的手稿
 ##   2. 再按 F 穿过岩缝 → 淡出 → 进入第三章
 ## 旗标：ch02.rift_checked / ch02.rift_crossed
 
@@ -26,9 +26,8 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	var rock := StandardMaterial3D.new()
-	rock.albedo_color = Color(0.17, 0.14, 0.13)
-	rock.roughness = 0.95
+	var rock := Ch02Materials.stone(Color("5c4a44"))
+	rock.roughness = 0.98
 
 	# 岩壁本体：一块宽 7 高 6 的板，裂隙就在它中间
 	var wall := MeshInstance3D.new()
@@ -49,15 +48,31 @@ func _build() -> void:
 	wall_body.add_child(wall_shape)
 	add_child(wall_body)
 
-	# 细缝：一条窄长的发光面片，贴在岩壁正面
+	# 沿断面张开的魔力细缝。上下收尖，中段沿岩层错开。
 	_crack = MeshInstance3D.new()
 	_crack.name = "RiftCrack"
-	var crack_mesh := BoxMesh.new()
-	crack_mesh.size = Vector3(0.16, 2.6, 0.06)
-	_crack.mesh = crack_mesh
-	_crack.position = Vector3(0, 1.6, 0.48)
-	_crack.rotation = Vector3(0, 0, 0.08)
+	var crack_mesh := SurfaceTool.new()
+	crack_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fracture := [
+		Vector3(0.035, 0.17, 0.005), Vector3(0.07, 0.45, 0.037),
+		Vector3(-0.09, 0.74, 0.063), Vector3(-0.02, 1.08, 0.038),
+		Vector3(0.11, 1.36, 0.053), Vector3(0.02, 1.61, 0.08),
+		Vector3(-0.13, 1.98, 0.056), Vector3(-0.08, 2.21, 0.04),
+		Vector3(0.03, 2.47, 0.024), Vector3(-0.03, 2.83, 0.005),
+	]
+	for i in fracture.size() - 1:
+		var a: Vector3 = fracture[i]
+		var b: Vector3 = fracture[i + 1]
+		var left_a := Vector3(a.x - a.z, a.y, 0.467)
+		var right_a := Vector3(a.x + a.z, a.y, 0.467)
+		var left_b := Vector3(b.x - b.z, b.y, 0.467)
+		var right_b := Vector3(b.x + b.z, b.y, 0.467)
+		for vertex in [left_a, left_b, right_a, right_a, left_b, right_b]:
+			crack_mesh.add_vertex(vertex)
+	crack_mesh.generate_normals()
+	_crack.mesh = crack_mesh.commit()
 	var crack_mat := StandardMaterial3D.new()
+	crack_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	crack_mat.albedo_color = Color(1.0, 0.86, 0.68)
 	crack_mat.emission_enabled = true
 	crack_mat.emission = Color(1.0, 0.82, 0.6)
@@ -74,24 +89,25 @@ func _build() -> void:
 	_glow.omni_range = 5.0
 	add_child(_glow)
 
-	# 缝脚下有一道白色车辙（成品车轮从这儿压过去）
-	var rut := MeshInstance3D.new()
-	rut.name = "RiftRut"
-	var rut_mesh := BoxMesh.new()
-	rut_mesh.size = Vector3(1.2, 0.04, 3.2)
-	rut.mesh = rut_mesh
-	rut.position = Vector3(0, 0.03, 2.1)
-	var rut_mat := StandardMaterial3D.new()
-	rut_mat.albedo_color = Color(0.78, 0.76, 0.7)
-	rut_mat.roughness = 1.0
-	rut.material_override = rut_mat
-	add_child(rut)
+	# 两道错落的擦痕沿轮距分布，旧线正对断面。
+	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
+	var rut_mat := Ch02Materials.floor_stone(Color("a19b8a"))
+	var marks := Node3D.new()
+	marks.name = "RiftRut"
+	add_child(marks)
+	for side in [-1.0, 1.0]:
+		for i in 4:
+			var mark := gear.box(marks, Vector3(0.055 + (i % 2) * 0.025, 0.008, 0.45),
+				Vector3(side * 0.57 + i * 0.012, 0.099, 0.68 + i * 0.53), rut_mat)
+			mark.rotation.y = side * (0.06 - i * 0.017)
 
 
 func get_prompt() -> String:
 	if bool(Ch02State.get_flag("ch02.rift_checked", false)):
 		return "按 [F] 穿过岩缝"
-	return "按 [F] 检查升降台后方的岩壁"
+	if Ch02State.has("ch02.boss_down") and not Ch02State.has("ch02.return_line_verified"):
+		return "先验证升降台旁的旧返程线"
+	return "按 [F] 调查旧线尽头的岩壁"
 
 
 func interact(_who: Node) -> void:
@@ -108,6 +124,9 @@ func interact(_who: Node) -> void:
 func _check() -> void:
 	if not bool(Ch02State.get_flag("ch02.boss_down", false)):
 		_announce("千席宴炉还在这儿抽热。等它停下来，岩壁上的光才稳得住。")
+		return
+	if not Ch02State.has("ch02.return_line_verified"):
+		_announce("车辙到了这里。先去升降台旁验证旧返程线。")
 		return
 	var dialogue := _ensure_dialogue()
 	if dialogue == null:

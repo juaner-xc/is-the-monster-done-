@@ -1,11 +1,19 @@
 extends Node3D
 
-## 第一章雪地昼夜过渡：前 60s 保持雪地原有白天；之后天色渐暗、路灯渐亮；
-## 约 90s 入夜（满亮），之后一直维持到关卡结束。
+## 第一章雪地昼夜循环：白天保持 duration → 用 duration 慢慢变黑 → 用 duration 慢慢变白 → 重复。
+## 夜晚同步下雨，雨量最大时触发 ARCFLUX 闪电。
 ## 自动寻找场景里的 "SnowWorld"(或 "World")，及其太阳/环境/路灯灯光。
-## 仅在第一章（RunState.chapter_mode）由 game.gd 挂载。
+## 仅在第一章（RunState.chapter_mode）由 game.gd 挂载；试炼场也直接实例化本脚本。
 
-@export var duration := 120.0
+const RainScript := preload("res://addons/nimblux_fx/nodes_3d/nimblux_rain_3d.gd")
+const BoltScript := preload("res://addons/arcflux_fx/nodes_3d/arcflux_bolt_3d.gd")
+const BluePalette := preload("res://addons/arcflux_fx/palettes/blue.tres")
+
+@export var duration := 120.0  ## 每段时长（秒）：白天、变黑、变白各这么久
+@export var rain_max_drops := 4500
+@export var lightning_amount_threshold := 0.92
+@export var lightning_interval := 3.0
+@export var lightning_interval_jitter := 1.5
 
 var _t := 0.0
 var _found := false
@@ -15,6 +23,11 @@ var _sky: ProceduralSkyMaterial
 var _lamp_omni: Array = []
 var _lamp_spot: Array = []
 var _glow_mats: Array = []
+var _rain: NimbluxRain3D
+var _bolt: ArcfluxBolt3D
+var _flash: DirectionalLight3D
+var _flash_rect: ColorRect
+var _lightning_timer := 0.0
 
 # 启动时抓取的“当前白天”基准，保证前 60s 与现在雪地完全一致
 var _day_top: Color
@@ -46,8 +59,19 @@ func _process(delta: float) -> void:
 	if not _found:
 		_try_find()
 		return
-	_t += delta
-	_apply(clampf(_t / duration, 0.0, 1.0))
+	var phase := maxf(duration, 0.01)
+	var whole := phase * 3.0
+	_t = fmod(_t + delta, whole)
+	var darkness := 0.0
+	if _t > phase:
+		var into := _t - phase
+		if into < phase:
+			darkness = into / phase
+		else:
+			darkness = 1.0 - (into - phase) / phase
+	# _apply 用 0.5 表示白天、1.0 表示全黑，沿用原来的过渡配色。
+	_apply(0.5 + 0.5 * clampf(darkness, 0.0, 1.0))
+	_update_storm(clampf(darkness, 0.0, 1.0), delta)
 
 
 func _try_find() -> void:
@@ -72,7 +96,8 @@ func _try_find() -> void:
 	if _sun != null or _env != null or _sky != null:
 		_found = true
 		_snapshot_day()
-		_apply(0.0)
+		_apply(0.5)
+		_setup_storm()
 
 
 func _snapshot_day() -> void:
@@ -97,8 +122,98 @@ func _collect(root: Node) -> void:
 		_collect(c)
 
 
+func _setup_storm() -> void:
+	if _rain == null:
+		_rain = RainScript.new() as NimbluxRain3D
+		_rain.name = "NightRain"
+		_rain.amount = 0.0
+		_rain.max_drops = rain_max_drops
+		_rain.max_ripples = 350
+		_rain.max_splashes = 250
+		_rain.splash_radius = 12.0
+		_rain.ground_height = 0.0
+		_rain.emission = 0.35
+		add_child(_rain)
+
+	if _bolt == null:
+		_bolt = BoltScript.new() as ArcfluxBolt3D
+		_bolt.name = "NightLightning"
+		_bolt.autoplay = false
+		_bolt.one_shot = true
+		_bolt.free_on_finish = false
+		_bolt.palette = BluePalette
+		_bolt.width = 0.55
+		_bolt.halo_width = 10.0
+		_bolt.intensity = 2.0
+		_bolt.flicker_time = 0.45
+		_bolt.afterglow = 1.0
+		_bolt.light_enabled = true
+		_bolt.light_energy = 12.0
+		_bolt.light_range = 30.0
+		add_child(_bolt)
+
+	if _flash == null:
+		_flash = DirectionalLight3D.new()
+		_flash.name = "LightningFlash"
+		_flash.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		_flash.light_color = Color(0.78, 0.86, 1.0)
+		_flash.light_energy = 0.0
+		add_child(_flash)
+
+	if _flash_rect == null:
+		var layer := CanvasLayer.new()
+		layer.name = "LightningFlashLayer"
+		_flash_rect = ColorRect.new()
+		_flash_rect.name = "LightningFlashRect"
+		_flash_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_flash_rect.color = Color(1.0, 1.0, 1.0, 0.0)
+		layer.add_child(_flash_rect)
+		add_child(layer)
+
+
+func _update_storm(darkness: float, delta: float) -> void:
+	if _rain == null:
+		return
+	_rain.amount = darkness
+	if darkness < lightning_amount_threshold:
+		_lightning_timer = 0.0
+		return
+	_lightning_timer -= delta
+	if _lightning_timer > 0.0:
+		return
+	_strike_lightning()
+	_lightning_timer = lightning_interval + randf() * lightning_interval_jitter
+
+
+func _strike_lightning() -> void:
+	if _bolt == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var forward := -cam.global_transform.basis.z
+	var right := cam.global_transform.basis.x
+	var ahead := forward * 8.0
+	var side := right * randf_range(-6.0, 6.0)
+	var from := cam.global_position + Vector3.UP * 20.0 + ahead + side
+	var to := cam.global_position + ahead + side
+	_bolt.strike(from, to)
+
+	if _flash != null:
+		var tw := create_tween()
+		_flash.light_energy = 0.0
+		tw.tween_property(_flash, "light_energy", 3.5, 0.02)
+		tw.tween_property(_flash, "light_energy", 0.0, 0.28)
+	if _flash_rect != null:
+		var rect_tw := create_tween()
+		_flash_rect.color.a = 0.0
+		rect_tw.tween_property(_flash_rect, "color:a", 0.32, 0.02)
+		rect_tw.tween_property(_flash_rect, "color:a", 0.0, 0.28)
+
+
 func _apply(k: float) -> void:
-	# 路灯：前 60s 全灭；60s 起渐亮，~85s 全亮（与天色变暗同步）
+	# k=0.5 白天、k=1 全黑；路灯随变黑渐亮，随变白渐灭。
 	var lamp_k := clampf((k - 0.5) / 0.25, 0.0, 1.0)
 	for l in _lamp_omni:
 		l.visible = lamp_k > 0.001
@@ -109,11 +224,11 @@ func _apply(k: float) -> void:
 	for m in _glow_mats:
 		m.emission_energy_multiplier = lerpf(0.3, 3.0, lamp_k)
 
-	# 前 60s 完全保留雪地原有白天，不做任何改动
+	# 白天段完全保留雪地原有色彩，不做任何改动
 	if k < 0.5:
 		return
 
-	# 0.5(60s)–0.75(90s) 转傍晚；0.75(90s)–1(120s) 入夜
+	# 0.5–0.75 转傍晚；0.75–1 入夜；反向时原路变白
 	var day := clampf((k - 0.5) / 0.25, 0.0, 1.0)
 	var night := clampf((k - 0.75) / 0.25, 0.0, 1.0)
 

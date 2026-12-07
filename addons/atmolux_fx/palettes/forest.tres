@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="AtmoluxPalette" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/atmolux_fx/core/atmolux_palette.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+light = Color(0.95, 0.9, 0.62, 1)
+glow = Color(0.98, 0.96, 0.78, 1)
+mote = Color(0.95, 0.95, 0.8, 1)
+haze = Color(0.5, 0.6, 0.45, 0.35)
+particle = Color(0.85, 0.95, 0.55, 1)
+shade = Color(0.12, 0.2, 0.12, 1)
+brightness = 1

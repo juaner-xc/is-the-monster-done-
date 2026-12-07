@@ -1,5 +1,6 @@
 extends Node
 ## One-time chapter-one opening. Normal survival waves begin after the route is handed over.
+const SnowGuide := preload("res://scripts/ground_arrows.gd")
 const WAKE := 1
 const WINDOW := 2
 const ROUTE := 3
@@ -32,6 +33,7 @@ var house: Node3D
 var game: Node
 var player: CharacterBody3D
 var marker: Label3D
+var _window_flake: MeshInstance3D
 var foes: Array[Node3D] = []
 const HAND_OVER := 8
 var traveler: Node3D
@@ -82,11 +84,25 @@ func setup(room: Node3D, host: Node) -> void:
 	stage = WAKE
 	marker = Label3D.new()
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	marker.font_size = 42
-	marker.pixel_size = 0.008
+	marker.font_size = 32
+	marker.pixel_size = 0.0055
+	marker.outline_size = 3
 	marker.modulate = Color("ffe4ab")
 	house.add_child(marker)
 	marker.hide()
+	_window_flake = MeshInstance3D.new()
+	_window_flake.name = "WindowSnowflake"
+	_window_flake.mesh = SnowGuide.build_snowflake_mesh()
+	var ice := StandardMaterial3D.new()
+	ice.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ice.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	ice.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ice.albedo_color = SnowGuide.FLAKE_COLOR
+	_window_flake.material_override = ice
+	_window_flake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_window_flake.hide()
+	house.add_child(_window_flake)
+	_window_flake.global_position = _bedroom_point("WindowLook") + Vector3.UP * 1.0
 	_build_lamp()
 	_build_traveler()
 	if not game.cinematic_entry:
@@ -137,10 +153,6 @@ func set_wok_lesson_preview(enabled: bool) -> void:
 	player.pan_heat.set_wok_preview(enabled)
 
 func next_after_dialogue() -> void:
-	# 只有冰堡指路这段对话结束后才开启“去路标取钥匙”，
-	# 教学期的其它对话不能覆盖原有阶段提示
-	if ice_hint_pending:
-		key_hint_pending = true
 	ice_hint_pending = false
 	match stage:
 		WAKE:
@@ -217,7 +229,7 @@ func _pick_up_pan() -> void:
 		await get_tree().create_timer(0.92, false).timeout
 	stage = WINDOW
 	player.set_physics_process(true)
-	_mark(_bedroom_point("WindowLook"), "窗边 · 肯德齐")
+	_window_flake.visible = not _near_window()
 
 
 func _receive_soup() -> void:
@@ -342,55 +354,88 @@ func _near_traveler() -> bool:
 	return player.global_position.distance_to(traveler.global_position) < 3.0
 
 
+func objective_title() -> String:
+	if ice_hint_pending:
+		return "回家的路"
+	if stage in [ARM_SOUP, LOADER_ROUTE, LOADER_FIGHT, DISCOVER_CONDENSATE, CONDENSATE_TALK,
+			RETURN_ELDER, GIFT_TALK, RACK, WEAPON_GUIDE, WEAPON_GUIDE_TALK, SUPPLY_CHEST]:
+		return "搬运机的旧货签"
+	return "路灯下的热汤"
+
+
 func objective_hint() -> String:
 	if ice_hint_pending:
-		return "回去找肯德齐，听听他要说什么"
-	if key_hint_pending and not RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
-		if RunState.has_item("snow_transport_manifest"):
-			return "开箱声引来了喷孢蘑菇 · 清理货车附近"
-		if RunState.has_item("snow_old_crate_key"):
-			return "旧钥匙到手 · 返回货箱"
-		if RunState.has_item("_snow_puzzle_cart_seen"):
-			return "观察运输车周围，寻找开箱的线索"
-		return "沿雪地小路调查旧运输车"
+		return "问肯德齐哪里能打听回家的路"
 	match stage:
 		TAKE_PAN:
-			return "[F] 从桌上拿锅" if _near_pan() else "走到桌边，拿上自己的锅"
+			return "拿上桌边的锅"
 		WINDOW:
-			if not _near_window():
-				return "走到二楼窗边，找肯德齐"
-			return "等肯德齐走过来…" if waiting_at_window else "[F] 与肯德齐交谈"
+			return "走到二楼窗边，找肯德齐"
 		DELIVERY:
 			return "端着热汤 · 去最近的路灯下" if downstairs_hint else "端着热汤 · 从木梯下楼"
 		FIGHT:
-			if not _has_live_foes():
-				return "散逸魔力正飘向锅沿…"
-			if stirs < 2:
-				return "[左键] 翻炒热汤（%d / 2）" % stirs
-			return "[右键] 朝雪地泼汤" if _has_live_foes(SOUP_REACH) else "锅已经热了 · 等目标靠近"
+			return "赶走路灯旁的面包怪"
 		HAND_OVER:
-			return "[F] 递上热汤" if _near_traveler() else "靠近路灯下的旅人"
+			return "把热汤交给路灯下的旅人"
 		ARM_SOUP:
-			return "[Tab] 打开背包，把热汤装进锅"
+			return "把剩下的热汤装进锅"
 		LOADER_ROUTE:
-			return "热汤已装锅 · 按 G 查看前进方向"
+			return "带着热汤去找失控搬运机"
 		LOADER_FIGHT:
-			if not _has_live_foes():
-				return "搬运机停下了…"
-			if stirs < 2:
-				return "[左键] 加热锅里的汤（%d / 2）" % stirs
-			return "[右键] 泼汤" if _has_live_foes(SOUP_REACH) else "等目标靠近，闪开后泼汤"
+			return "让失控搬运机停下来"
 		DISCOVER_CONDENSATE:
-			return "[F] 查看魔力凝材与旧货签" if _near_condensate() else "靠近搬运机旁发光的魔力凝材"
+			return "调查搬运机旁的魔力凝材"
 		RETURN_ELDER:
-			return "[F] 告诉肯德齐搬运机停了" if house.can_talk() else "回食堂门口找肯德齐"
+			return "回食堂门口找肯德齐"
 		RACK:
-			return "[F] 从架上取装备" if _near_rack() else "上二楼，到窗边装备架自取"
+			return "上二楼，到窗边领取装备"
 		WEAPON_GUIDE:
-			return "[F] 请肯德齐教你用法杖" if house.can_talk() else "下楼找肯德齐，学用红果木杖"
+			return "下楼找肯德齐，学用红果木杖"
 		SUPPLY_CHEST:
-			return "[F] 打开补给箱" if _near_supply_chest() else "去一楼门边，领取肯德齐的补给"
+			return "去一楼门边，领取肯德齐的补给"
 	return ""
+
+
+func action_hint() -> PackedStringArray:
+	if ice_hint_pending and house.can_talk():
+		return ["F", "与肯德齐交谈"]
+	match stage:
+		TAKE_PAN:
+			if _near_pan():
+				return ["F", "从桌上拿锅"]
+		WINDOW:
+			if _near_window():
+				return ["", "等肯德齐走过来…"] if waiting_at_window else ["F", "与肯德齐交谈"]
+		FIGHT, LOADER_FIGHT:
+			if not _has_live_foes():
+				return ["", "散逸的魔力正飘向锅沿…"] if stage == FIGHT else []
+			if stirs < 2:
+				return ["左键", "翻炒热汤  %d / 2" % stirs]
+			if _has_live_foes(SOUP_REACH):
+				return ["右键", "泼出热汤"]
+			return ["", "汤已热好，等目标靠近"]
+		HAND_OVER:
+			return ["F", "递上热汤"] if _near_traveler() else ["", "走近路灯下的旅人"]
+		ARM_SOUP:
+			return ["Tab", "打开背包，把热汤装进锅"]
+		LOADER_ROUTE:
+			return ["G", "查看前进方向"]
+		DISCOVER_CONDENSATE:
+			if _near_condensate():
+				return ["F", "查看魔力凝材与旧货签"]
+		RETURN_ELDER:
+			if house.can_talk():
+				return ["F", "告诉肯德齐搬运机停了"]
+		RACK:
+			if _near_rack():
+				return ["F", "从架上取装备"]
+		WEAPON_GUIDE:
+			if house.can_talk():
+				return ["F", "请肯德齐教你用法杖"]
+		SUPPLY_CHEST:
+			if _near_supply_chest():
+				return ["F", "打开补给箱"]
+	return []
 
 
 ## 当前教学阶段的世界坐标任务点；Vector3.INF 表示该步无需位置指引（对话/背包/纯按键）。
@@ -398,10 +443,6 @@ func objective_hint() -> String:
 func task_target() -> Vector3:
 	if ice_hint_pending and house != null:
 		return house.elder.global_position
-	if key_hint_pending and not RunState.has_item("ice_castle_keys") and not RunState.ice_castle_keys_returned:
-		var key := game.get_node_or_null("SnowWorld/KeyPickup") if game != null else null
-		if key != null:
-			return key.task_target()
 	match stage:
 		TAKE_PAN:
 			return resting_pot.global_position if is_instance_valid(resting_pot) else _bedroom_point("PotStand")
@@ -421,14 +462,12 @@ func task_target() -> Vector3:
 
 
 var ice_hint_pending := false
-var key_hint_pending := false
 
 func interact() -> bool:
 	if ice_hint_pending and house.can_talk():
 		_say([
-			["肯德齐", "要找那张货签的来处，就去雪原礼堂看看。你回家的路，说不定也在那里。"],
-			["肯德齐", "（指了指窗外）那儿以前是个运输站，里头还挂着一张路线图。"],
-			["肯德齐", "沿路牌走，看见摩天轮，旁边那座冰堡就是。"],
+			["肯德齐", "想找回家的路，就去冰堡问豆奶吧。那一带的旧运输线，他比我熟。"],
+			["肯德齐", "顺着雪路走，看到摩天轮就离冰堡不远了。"],
 		])
 		return true
 	if stage == TAKE_PAN and _near_pan():
@@ -487,6 +526,9 @@ func interact() -> bool:
 		_shape(traveler,Vector3(0,0.68,0.45),Vector3(0.38,0.15,0.29),Color("cc9152"))
 		house.elder.walk_route(PackedVector3Array())
 		house.elder.global_position = house.to_global(Vector3(0.66,0.02,4.53))
+		if not RunState.has_item("_snow_traveler_helped"):
+			RunState.give_item("_snow_traveler_helped")
+			RunState.save_progress()
 		_coda()
 		return true
 	if stage != WINDOW or not _near_window():
@@ -506,7 +548,7 @@ func _near_rack() -> bool:
 func _route_dialogue() -> void:
 	waiting_at_window = false
 	stage = ROUTE
-	marker.hide()
+	_window_flake.hide()
 	_say([
 		["奶蛙","谢谢你了，老人家。"],
 		["肯德齐","叫我肯德齐就行。你是怎么来到这里的？这里已经很久没有人来过了。","arrival_choice"],
@@ -516,6 +558,7 @@ func _route_dialogue() -> void:
 	])
 
 func tick() -> void:
+	_window_flake.visible = stage == WINDOW and not _near_window()
 	if stage == DELIVERY and not downstairs_hint and house.to_local(player.global_position).y < 0.7:
 		downstairs_hint = true
 		_mark(lamp_position, "最近的路灯 · 送汤")
@@ -664,9 +707,8 @@ func _coda() -> void:
 		["肯德齐","你能收集他们吗？"],
 		["奶蛙","是的，我可以。"],
 		["旁白","肯德齐扶着门框走下一级台阶"],
-		["肯德齐","既然如此，和你说说这个异界的由来吧。"],
-		["肯德齐","被丢弃的食物和器具掉进这里，身上剩下的愿望还在运转。有些还保留着意识，慢慢成了这里的居民。"],
-		["肯德齐","也有些被太多魔力搅乱了，只会反复做一件事，连自己人都认不出来，甚至还会主动攻击。"],
+		["肯德齐","这些光在雪停前就会散。你若用得上，就收好吧。"],
+		["旅人","这碗我能拿着吗？等手暖了，我再洗干净给你送回去。"],
 		["奶蛙","那你知道怎么回我来的地方吗？"],
 		["旁白","肯德齐指向路灯后面。雪雾薄下去，露出几根顺着山坡往上的旧路桩。"],
 		["肯德齐","向后沿着路桩走，先到山口。你可以去找一个叫陶陶的女孩，她是老居民了。"],
@@ -677,7 +719,7 @@ func _coda() -> void:
 	])
 
 func _mark(at: Vector3, text: String) -> void:
-	marker.global_position = at + Vector3.UP * 2.35
+	marker.global_position = at + Vector3.UP * 1.55
 	marker.text = text
 	marker.show()
 

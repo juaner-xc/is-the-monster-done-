@@ -8,43 +8,114 @@ resource_local_to_scene = true
 shading_mode = 0
 vertex_color_use_as_albedo = true
 
-[sub_resource type="Gradient" id="Gradient_lap3s"]
-offsets = PackedFloat32Array(0, 1, 0, 0.45, 1)
-colors = PackedColorArray(0, 0, 0, 1, 1, 1, 1, 1, 1, 0.9, 0.5, 1, 1, 0.45, 0.12, 1, 0.5, 0.08, 0, 0)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lap3s"]
+resource_local_to_scene = true
+transparency = 1
+blend_mode = 1
+shading_mode = 0
 
-[sub_resource type="GradientTexture1D" id="GradientTexture1D_vj1l8"]
-gradient = SubResource("Gradient_lap3s")
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_vj1l8"]
+resource_local_to_scene = true
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
 
-[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_5hf2l"]
-lifetime_randomness = 0.6
+[sub_resource type="Gradient" id="Gradient_5hf2l"]
+offsets = PackedFloat32Array(0, 1, 0, 0.22, 0.58, 1)
+colors = PackedColorArray(0, 0, 0, 1, 1, 1, 1, 1, 1, 0.98, 0.72, 1, 1, 0.78, 0.22, 1, 1, 0.24, 0.03, 0.95, 0.45, 0.02, 0, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_7n3p5"]
+gradient = SubResource("Gradient_5hf2l")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_cu1xm"]
+lifetime_randomness = 0.75
 emission_shape = 6
 emission_ring_axis = Vector3(0, 1, 0)
-emission_ring_height = 0.3
+emission_ring_height = 0.45
 emission_ring_radius = 3.2
 emission_ring_inner_radius = 0.0
 emission_ring_cone_angle = 90.0
 direction = Vector3(0, 1, 0)
-spread = 38.0
-initial_velocity_min = 2.5
-initial_velocity_max = 5.5
-gravity = Vector3(0, -9, 0)
-scale_min = 0.25
-color_ramp = SubResource("GradientTexture1D_vj1l8")
+spread = 48.0
+initial_velocity_min = 4.0
+initial_velocity_max = 8.5
+gravity = Vector3(0, -7, 0)
+scale_min = 0.35
+scale_max = 1.5
+color_ramp = SubResource("GradientTexture1D_7n3p5")
 
-[sub_resource type="SphereMesh" id="SphereMesh_7n3p5"]
-radius = 0.045
-height = 0.09
+[sub_resource type="SphereMesh" id="SphereMesh_unu20"]
+radius = 0.06
+height = 0.12
 
-[node name="FireRingEffect" type="Node3D" unique_id=2130307301]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_oesuq"]
+resource_local_to_scene = true
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+
+[sub_resource type="Gradient" id="Gradient_bj83m"]
+offsets = PackedFloat32Array(0, 1, 0, 0.45, 1)
+colors = PackedColorArray(0, 0, 0, 1, 1, 1, 1, 1, 0.55, 0.82, 1, 1, 0.16, 0.32, 1, 0.9, 0.06, 0.04, 0.35, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_7is0f"]
+gradient = SubResource("Gradient_bj83m")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_j737j"]
+lifetime_randomness = 0.6
+emission_shape = 6
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_height = 0.08
+emission_ring_radius = 3.2
+emission_ring_inner_radius = 0.0
+emission_ring_cone_angle = 90.0
+direction = Vector3(0, 1, 0)
+spread = 26.0
+initial_velocity_min = 0.6
+initial_velocity_max = 1.8
+gravity = Vector3(0, -2, 0)
+scale_min = 0.4
+scale_max = 1.1
+color_ramp = SubResource("GradientTexture1D_7is0f")
+
+[sub_resource type="SphereMesh" id="SphereMesh_is7u7"]
+radius = 0.055
+height = 0.11
+
+[node name="FireRingEffect" type="Node3D" unique_id=1204375594]
 script = ExtResource("1_8ca01")
 
-[node name="Ring" type="MeshInstance3D" parent="." unique_id=728171155]
+[node name="Ring" type="MeshInstance3D" parent="." unique_id=2113873400]
 material_override = SubResource("StandardMaterial3D_51put")
 mesh = ExtResource("2_c6pw6")
 
-[node name="Sparks" type="GPUParticles3D" parent="." unique_id=1634690540]
-amount = 40
-lifetime = 0.6
+[node name="GlowRing" type="MeshInstance3D" parent="." unique_id=44624922]
+transform = Transform3D(1.07, 0, 0, 0, 1, 0, 0, 0, 1.07, 0, 0, 0)
+material_override = SubResource("StandardMaterial3D_lap3s")
+mesh = ExtResource("2_c6pw6")
+
+[node name="Sparks" type="GPUParticles3D" parent="." unique_id=1426636068]
+material_override = SubResource("StandardMaterial3D_vj1l8")
+amount = 120
+lifetime = 0.75
+explosiveness = 0.15
+randomness = 0.8
+process_material = SubResource("ParticleProcessMaterial_cu1xm")
+draw_pass_1 = SubResource("SphereMesh_unu20")
+
+[node name="BlueSparks" type="GPUParticles3D" parent="." unique_id=1135103417]
+material_override = SubResource("StandardMaterial3D_oesuq")
+amount = 42
+lifetime = 0.5
+explosiveness = 0.1
 randomness = 0.7
-process_material = SubResource("ParticleProcessMaterial_5hf2l")
-draw_pass_1 = SubResource("SphereMesh_7n3p5")
+process_material = SubResource("ParticleProcessMaterial_j737j")
+draw_pass_1 = SubResource("SphereMesh_is7u7")
+
+[node name="CoreLight" type="OmniLight3D" parent="." unique_id=1253396043]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+light_color = Color(1, 0.45, 0.15, 1)
+light_energy = 4.0
+omni_range = 10.0

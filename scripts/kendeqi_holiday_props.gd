@@ -15,6 +15,11 @@ var host: Node
 var parcels: Array[Node3D] = []
 var coin_stocking: Node3D
 var prompt: Label3D
+var _right_snowman: Node3D
+var _right_nose: Node3D
+var _nose_hole: MeshInstance3D
+const UiSfx := preload("res://scripts/ui_sfx.gd")
+const NOSE_NOTE := "欠隔壁雪人一根鼻子。钱已经攒够了，但我还是觉得戴歪一点好看。——左边那个"
 
 
 func _ready() -> void:
@@ -35,8 +40,12 @@ func _ready() -> void:
 			_gift(Vector3(1.64, 0, 0.49), Vector3(0.42, 0.28, 0.41), cream, green, -0.24)
 			_sack(Vector3(0.78, 0, 0.36))
 			_build_coin_stocking()
+			_build_snowmen()
 			if not Engine.is_editor_hint():
 				_build_prompt()
+				if RunState.snowman_nose_returned:
+					_right_nose.show()
+					_nose_hole.hide()
 				if RunState.holiday_coins_claimed:
 					coin_stocking.get_node("Flap").rotation.x = -1.35
 					coin_stocking.get_node("Coins").hide()
@@ -64,13 +73,18 @@ func _stocking(x: float, cloth: Material, tilt: float) -> Node3D:
 
 
 func _build_coin_stocking() -> void:
-	var stand := Vector3(0.14, 0.0, 1.74)
-	_cylinder(self, stand + Vector3.UP * 0.06, 0.20, 0.28, 0.12, ginger)
-	_cylinder(self, stand + Vector3.UP * 0.85, 0.071, 0.106, 1.62, ginger)
-	_box(self, stand + Vector3(0, 1.60, 0.19), Vector3(0.12, 0.12, 0.49), ginger)
+	var stand := Vector3(0.14, 0.0, -3.65)
+	var rack := Node3D.new()
+	rack.position = stand
+	rack.rotation.y = PI
+	add_child(rack)
+	_cylinder(rack, Vector3.UP * 0.06, 0.20, 0.28, 0.12, ginger)
+	_cylinder(rack, Vector3.UP * 0.85, 0.071, 0.106, 1.62, ginger)
+	_box(rack, Vector3(0, 1.60, 0.19), Vector3(0.12, 0.12, 0.49), ginger)
 	coin_stocking = _stocking(0, red, -0.08)
 	coin_stocking.name = "CoinStocking"
-	coin_stocking.position = stand + Vector3(0, 1.54, 0.44)
+	coin_stocking.reparent(rack, false)
+	coin_stocking.position = Vector3(0, 1.54, 0.44)
 	coin_stocking.scale = Vector3(1.45, 1.45, 2.0)
 	var flap := Node3D.new()
 	flap.name = "Flap"
@@ -82,6 +96,46 @@ func _build_coin_stocking() -> void:
 	for index in 5:
 		var piece := _cylinder(coins, Vector3((index - 2) * 0.036, 0.039 + 0.014 * (index % 2), 0.052), 0.031, 0.031, 0.010, brass)
 		piece.rotation_degrees = Vector3(70, 0, index * 9)
+
+
+func _build_snowmen() -> void:
+	var snow := _material(Color("#e4eef0"))
+	var coal := _material(Color("#302b30"))
+	for side: float in [-1.0, 1.0]:
+		var figure := Node3D.new()
+		figure.position = Vector3(side * 1.56, 0.0, -4.18)
+		figure.rotation.y = PI
+		add_child(figure)
+		_snow_ball(figure, Vector3.UP * 0.43, 0.45, snow)
+		_snow_ball(figure, Vector3.UP * 0.99, 0.33, snow)
+		_snow_ball(figure, Vector3.UP * 1.45, 0.26, snow)
+		_cylinder(figure, Vector3.UP * 1.23, 0.27, 0.28, 0.115, green if side < 0 else red)
+		_cylinder(figure, Vector3.UP * 1.64, 0.30, 0.30, 0.06, coal)
+		_cylinder(figure, Vector3.UP * 1.75, 0.17, 0.19, 0.20, coal)
+		for eye in [-0.09, 0.09]:
+			_snow_ball(figure, Vector3(eye, 1.51, 0.231), 0.036, coal)
+		for y in [0.87, 1.03]:
+			_snow_ball(figure, Vector3(0, y, 0.30), 0.036, coal)
+		var nose := Node3D.new()
+		nose.position = Vector3(0, 1.43, 0.245)
+		nose.rotation = Vector3(-0.51, 0.25 * side, 0)
+		figure.add_child(nose)
+		_cylinder(nose, Vector3(0, 0, 0.13), 0.012, 0.073, 0.28, orange).rotation.x = PI * 0.5
+		if side < 0.0:
+			_right_snowman = figure
+			_right_nose = nose
+			_right_nose.hide()
+			_nose_hole = _snow_ball(figure, nose.position, 0.054, coal)
+			_nose_hole.scale.z = 0.27
+
+
+func _snow_ball(parent: Node3D, at: Vector3, radius: float, material: Material) -> MeshInstance3D:
+	var shape := SphereMesh.new()
+	shape.radius = radius
+	shape.height = radius * 2.0
+	shape.radial_segments = 16
+	shape.rings = 8
+	return _mesh(parent, shape, at, material)
 
 
 func _build_prompt() -> void:
@@ -105,8 +159,15 @@ func _process(_delta: float) -> void:
 	var target := _nearest_gift(host.player.global_position)
 	if target == null:
 		return
-	prompt.global_position = target.global_position + Vector3.UP * (0.28 if target == coin_stocking else 0.86)
-	prompt.text = "F  打开红绒袜" if target == coin_stocking else "F  打开礼物盒"
+	var height := 0.86
+	prompt.text = "F  打开礼物盒"
+	if target == coin_stocking:
+		height = 0.28
+		prompt.text = "F  再读欠条" if RunState.holiday_coins_claimed else "F  打开红绒袜"
+	elif target == _right_snowman:
+		height = 1.94
+		prompt.text = "F  给雪人装上鼻子"
+	prompt.global_position = target.global_position + Vector3.UP * height
 	prompt.show()
 
 
@@ -114,8 +175,9 @@ func _nearest_gift(point: Vector3) -> Node3D:
 	var closest: Node3D
 	var best := 2.05 * 2.05
 	var gifts := parcels.duplicate()
-	if not RunState.holiday_coins_claimed:
-		gifts.append(coin_stocking)
+	gifts.append(coin_stocking)
+	if RunState.holiday_coins_claimed and not RunState.snowman_nose_returned:
+		gifts.append(_right_snowman)
 	for gift: Node3D in gifts:
 		if gift.get_meta("opened", false):
 			continue
@@ -130,13 +192,26 @@ func open_nearest(point: Vector3, hud: CanvasLayer) -> bool:
 	var target := _nearest_gift(point)
 	if target == null:
 		return false
+	if target == _right_snowman:
+		if RunState.return_snowman_nose():
+			_nose_hole.hide()
+			_right_nose.rotation = Vector3.ZERO
+			_right_nose.show()
+			create_tween().tween_property(_right_nose, "rotation", Vector3(-0.51, -0.25, 0), 0.55).set_delay(0.25).set_trans(Tween.TRANS_BACK)
+			hud.show_notice("「这样看，他那根确实挺好看的。」", "右边的雪人")
+		else:
+			hud.show_notice("雪人摸了摸脸上的洞。再试一次吧。")
+		return true
 	if target == coin_stocking:
-		if RunState.claim_holiday_coins():
+		if RunState.holiday_coins_claimed:
+			hud.show_notice(NOSE_NOTE, "沾着雪的欠条")
+		elif RunState.claim_holiday_coins():
 			var opening := create_tween()
 			opening.tween_property(target.get_node("Flap"), "rotation:x", -1.35, 0.3)
 			opening.tween_interval(0.25)
 			opening.tween_callback(target.get_node("Coins").hide)
-			hud.show_notice("你打开了红绒袜，获得 100 枚金币。")
+			_spill_stocking(target, point)
+			hud.show_notice("100 枚金币、一根胡萝卜，还有一张欠条。再按 F 可以读。", "红绒袜")
 		else:
 			hud.show_notice("金币暂时无法领取。")
 		return true
@@ -144,6 +219,27 @@ func open_nearest(point: Vector3, hud: CanvasLayer) -> bool:
 	create_tween().tween_property(target.get_node("Lid"), "rotation:x", -1.22, 0.38).set_trans(Tween.TRANS_CUBIC)
 	hud.show_notice("礼物盒里装着肯德齐烤的姜饼。")
 	return true
+
+
+func _spill_stocking(stock: Node3D, player_at: Vector3) -> void:
+	UiSfx.play_pickup(self)
+	for i in 8:
+		var piece := _cylinder(self, Vector3.ZERO, 0.081, 0.081, 0.022, brass)
+		piece.global_position = stock.global_position + Vector3.UP * 0.04
+		var flight := create_tween().set_parallel()
+		var end := player_at + Vector3(0.0, 0.83, 0.0)
+		var arc := piece.global_position.lerp(end, 0.42) + Vector3(0.13 * (i - 3.5), 0.57, 0)
+		flight.tween_property(piece, "global_position", arc, 0.23).set_delay(i * 0.039)
+		flight.tween_property(piece, "rotation", Vector3(3.7, i * 0.37, 1.3), 0.48).set_delay(i * 0.039)
+		flight.chain().tween_property(piece, "global_position", end, 0.22)
+		flight.chain().tween_callback(piece.queue_free)
+	var carrot := _cylinder(self, Vector3.ZERO, 0.017, 0.076, 0.32, orange)
+	carrot.global_position = stock.global_position
+	var toss := create_tween()
+	toss.tween_property(carrot, "global_position", stock.global_position + Vector3(0, 0.52, -0.45), 0.25).set_delay(0.24)
+	toss.parallel().tween_property(carrot, "rotation:z", 2.7, 0.37)
+	toss.tween_property(carrot, "global_position", player_at + Vector3.UP * 0.8, 0.27)
+	toss.tween_callback(carrot.queue_free)
 
 
 func _table_setting() -> void:

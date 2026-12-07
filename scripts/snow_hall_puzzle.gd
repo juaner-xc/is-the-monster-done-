@@ -1,5 +1,5 @@
 extends Node3D
-## 礼堂档案调查：照片 → 相框下的半张货签 → 运输记录 → 对照线路图。
+## 礼堂档案调查：半张货签、旧照片、运输索引与线路图。
 const Book := preload("res://scripts/book_ui.gd")
 const PHOTO_AT := Vector3(-7.4, 2.27, 0.30)
 const RECORD_AT := Vector3(8.15, 2.27, 3.35)
@@ -116,48 +116,67 @@ func _near(p: Vector3, node: Node3D) -> bool:
 
 func _process(_delta: float) -> void:
 	if not is_instance_valid(_game) or not is_instance_valid(_game.get("player")) or _photo_prompt == null: return
-	var enabled: bool = RunState.ice_castle_keys_returned and RunState.snow_portrait_seen and not get_tree().paused
+	var enabled: bool = RunState.magic_recipe_received \
+		and not _game.is_snow_objective_obscured()
 	var p: Vector3 = _game.player.global_position
 	_photo_prompt.visible = enabled and _near(p,_photo)
 	_record_prompt.visible = enabled and _near(p,_records)
-	_photo_prompt.text = "F · 检查相框下沿" if RunState.has_item("_snow_puzzle_photo_seen") and not RunState.has_item("snow_hall_half_tag") else "F · 查看旧照片"
+	_photo_prompt.text = "F · 检查相框下沿" if not RunState.has_item("snow_hall_half_tag") else "F · 查看旧照片"
 
 func task_target() -> Vector3:
-	if not RunState.has_item("snow_hall_half_tag"): return _photo.global_position + Vector3(2.1,-1.07,0)
+	if not RunState.has_item("snow_hall_half_tag") or not RunState.has_item("_snow_puzzle_photo_seen"): return _photo.global_position + Vector3(2.1,-1.07,0)
 	if not RunState.has_item("_snow_puzzle_records_seen"): return _records.global_position + Vector3(-2.75,-1.07,0)
 	return _link.route_board_position() + Vector3(-2.7,-1.3,0)
 
 func interact(p: Vector3) -> bool:
-	if not RunState.ice_castle_keys_returned or not RunState.snow_portrait_seen: return false
+	if not RunState.magic_recipe_received: return false
 	if _near(p,_photo):
-		if not RunState.has_item("_snow_puzzle_photo_seen"):
-			RunState.give_item("_snow_puzzle_photo_seen")
-			_open_card("旧照片", "旧日的留影中，一位神情熟悉的厨师站在运输物资旁。箱角和木制相框上，都有两道彼此相交的弧线。\n\n相框下沿有一点泛黄的纸角。")
-		elif not RunState.has_item("snow_hall_half_tag"):
+		if not RunState.has_item("snow_hall_half_tag"):
 			RunState.give_item("snow_hall_half_tag")
 			_tag.hide()
-			_open_card("获得半张货签", "相框夹层里压着半张断裂的货签。\n\n印记：两道相交的弧线\n线路编号：…07\n其余文字已随另一半脱落。")
+			_open_card("获得半张货签", "相框下压着半张断裂的货签。边缘画着两道相交的弧线，编号只剩「…07」。翻看相框里的照片，也许能认出它的来处。")
 		else:
-			_open_card("旧照片与相框", "两道相交的弧线与半张货签上的印记相同。")
+			if not RunState.has_item("_snow_puzzle_photo_seen"):
+				RunState.give_item("_snow_puzzle_photo_seen")
+			_open_card("旧照片", "留影上，一位厨师站在一辆翻修过的运输车旁。车厢木板上刻着两道相交的弧线，与半张货签上的印记吻合。")
 		RunState.save_progress()
 		return true
 	if _near(p,_records):
 		if not RunState.has_item("_snow_puzzle_records_seen"):
 			RunState.give_item("_snow_puzzle_records_seen")
 			RunState.save_progress()
-		_open_card("散落的运输记录", "运输站旧账 · 线路索引\n\n03  雪原补给线\n07  山口旧运输道\n11  镇外货棚\n\n部分目的地被墨水涂掉，尚可凭线路编号查找。")
+		_open_card("礼堂旧索引", "03　雪原补给线\n07　山口旧运输道\n11　镇外货棚\n\n旧索引只留下支线路标，通往山口的接驳段要从随车记录确认。")
 		return true
 	return false
 
 func compare() -> void:
-	if not RunState.has_item("snow_hall_half_tag"):
-		_open_card("旧运输路线图", "图上有几条旧线路，却没有标明哪一条通向货签记录的目的地。也许礼堂的收藏里还有线索。")
+	if RunState.has_snow_hall_route_clue():
+		open_journal()
+		return
+	if not RunState.has_item("snow_hall_half_tag") or not RunState.has_item("_snow_puzzle_photo_seen"):
+		_open_card("旧运输路线图", "图上画着几条旧运输线。去检查礼堂的相框，把半张货签与照片对照一下。")
 		return
 	if not RunState.has_item("_snow_puzzle_records_seen"):
-		_open_card("旧运输路线图", "线路只有编号，没有完整的站名。还需要找一份运输记录来对照。")
+		_open_card("旧运输路线图", "图上只留着编号。看看旁边的旧索引，查出哪条线路经过山口。")
 		return
-	var manifest := "运输货单：第07线，目的地被涂抹。" if RunState.has_item("snow_transport_manifest") else "拾获的旧货签：第07线。"
-	_open_card("比对运输线路", manifest + "\n相框内的半张货签：…07，交弧印记。\n\n根据运输记录，选择能与两份线索吻合的线路。", true)
+	_open_card("比对运输线路", "相框内的半张货签留下「…07」。旧照片上的车厢与货签有同样的交弧印记。对照礼堂旧索引，选出这辆车走过的线路。", true)
+
+func open_journal() -> void:
+	var entries: PackedStringArray = []
+	if RunState.has_item("snow_hall_half_tag"):
+		entries.append("半张货签　相框下发现，留有「…07」与交弧印记。")
+	if RunState.has_item("_snow_puzzle_photo_seen"):
+		entries.append("旧照片　车厢刻着同样的交弧印记。")
+	if RunState.has_item("_snow_puzzle_records_seen"):
+		entries.append("礼堂旧索引　03 雪原补给 · 07 山口旧运输道 · 11 镇外货棚。")
+	if RunState.has_snow_hall_route_clue():
+		entries.append("旧运输路线图　第 07 线经过雪埋货车，随后通往山口。")
+	if RunState.has_item("snow_transport_manifest"):
+		entries.append("随车货单　第 07 线，终点名称被涂去了。")
+	if RunState.has_item("snow_transport_record"):
+		entries.append("随车运输记录　山口有一条旧接驳道，沿它可以继续向前。")
+	var body := "查到的运输线索会记在这里。" if entries.is_empty() else "\n\n".join(entries)
+	_open_card("雪原线索手记", body)
 
 func _open_card(title: String, body: String, choose := false) -> void:
 	if is_instance_valid(_modal): return
@@ -226,9 +245,9 @@ func _select_route(code: String) -> void:
 	_matched = true
 	_choosing = false
 	_feedback.add_theme_color_override("font_color",Color("ead3a0"))
-	_feedback.text = "第07线吻合，山口旧运输道已确认。\n奶蛙：这两道弧线……怎么与家传旧配方上的印记这么像？"
+	_feedback.text = "第 07 线吻合。路线图上的交弧标记，就在雪路那辆翻倒的运输车旁。去看看车上是否还留着随车记录。"
 	for button in _route_buttons: button.disabled = true
-	_close_button.text = "收下路线图 · F / Enter"
+	_close_button.text = "记下第 07 线 · F / Enter"
 	_close_button.grab_focus()
 
 func _close_card() -> void:
@@ -241,11 +260,20 @@ func _close_card() -> void:
 	_game.recipe_arrival_active = false
 	get_tree().paused = false
 	Input.mouse_mode = _mouse_before
-	if should_unlock: _link.unlock_hall_route()
+	if should_unlock and not RunState.has_snow_hall_route_clue():
+		RunState.give_item("_snow_hall_route_matched")
+		RunState.give_item("old_transport_map")
+		if RunState.save_progress() != OK:
+			RunState.take_item("_snow_hall_route_matched")
+			RunState.take_item("old_transport_map")
+			_game.hud.show_notice("线索未保存 · 再按 F 比对")
+			return
+		_game.hud.show_notice("已记下第 07 线 · 前往雪埋货车 · 按 J 查看手记")
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(_modal) or event.is_echo(): return
-	if event.is_action_pressed("ui_cancel") or (not _choosing and (event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"))):
+	if event.is_action_pressed("ui_cancel") or (not _choosing and
+			(event.is_action_pressed("interact") or event.is_action_pressed("ui_accept") or event.is_action_pressed("snow_journal"))):
 		get_viewport().set_input_as_handled()
 		_close_card()
 

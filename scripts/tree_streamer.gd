@@ -89,6 +89,7 @@ func _build_cell(c: Vector2i, center: Vector3) -> void:
 	rng.seed = _cell_seed(c)
 	var spawned := []
 	var positions := []
+	var lake := get_tree().get_first_node_in_group("water_zone") as WaterZone
 	for i in trees_per_cell:
 		var pos := Vector3(
 			(c.x + rng.randf()) * cell_size,
@@ -105,6 +106,8 @@ func _build_cell(c: Vector2i, center: Vector3) -> void:
 				reserved = true
 				break
 		if reserved or Vector2(pos.x - 8.0, pos.z).length() < 11.0:
+			continue
+		if lake != null and lake.shore_offset(pos) < 2.25:
 			continue
 		if pos.length() > max_radius:
 			continue                              # 边界外不种树

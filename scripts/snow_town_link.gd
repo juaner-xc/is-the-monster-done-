@@ -5,6 +5,7 @@ const TOWN_LEVEL := preload("res://scenes/town_level.tscn")
 const PATH_TEXTURE := preload("res://preview_asset/road_color.png")
 const PATH_SHADER := preload("res://assets/shaders/snow_surface.gdshader")
 const PassLandscape := preload("res://scripts/snow_pass_landscape.gd")
+const MAP_BOARD_REACH := 3.7
 const DINING_HALL := Vector3(10.65, 0, 0)
 # 圣诞树广场的中心对准肯德齐食堂正门。
 const TOWN_CENTER := Vector3(-9.78, 0, 92.43)
@@ -18,6 +19,9 @@ const PASS_STOVE := PassLandscape.PASS + Vector3(9.5, 0, 34)
 const TOWN_STOVE := TOWN_CENTER + TOWN_BASIS * Vector3(3, 0, 14)
 const TOWN_JUNCTION := Vector3(21, 0, 32)
 const TOWN_ENTRANCE := Vector3(-2, 0, 73)
+const SNOWFIELD_WIND_DB := -17.0
+const TOWN_WIND_DB := -43.0
+const WIND_FADE_DB_PER_SECOND := 34.0
 const MAIN_PATH: Array[Vector3] = [
 	Vector3(15.6, 0, 15), Vector3(22, 0, 17), Vector3(30, 0, 15), Vector3(31, 0, 5), KEY,
 	Vector3(48, 0, -47), Vector3(72, 0, -65), Vector3(78, 0, -96),
@@ -44,11 +48,13 @@ var in_town := false
 var _game
 var _town: Node3D
 var _map_board: Node3D
+var _map_board_prompt: Label3D
 var _hall_puzzle: Node3D
 var _bell_heard := false
 var _departure_bell_heard := false
 var _path_material: ShaderMaterial
 var _curio_caches: Array[Dictionary] = []
+@onready var _snowstorm := get_parent().get_node("SnowstormAmbience") as AudioStreamPlayer
 
 
 func lights_task_text() -> String:
@@ -66,6 +72,10 @@ func _ready() -> void:
 		streamer.no_spawn_zones.append(Vector3(HALL.x, HALL.z, 32))
 		streamer.no_spawn_zones.append(Vector3(WHEEL.x, WHEEL.z, 21))
 		streamer.no_spawn_zones.append(Vector3(KEY.x + 3.5, KEY.z + 2.5, 10.0))
+		var key_site: Node = _game.get_node_or_null("SnowWorld/KeyPickup")
+		if key_site != null:
+			var key_at: Vector3 = key_site.castle_key_target()
+			streamer.no_spawn_zones.append(Vector3(key_at.x, key_at.z, 5.0))
 		for path in [MAIN_PATH, PASS_PATH, TOWN_PATH, DINING_TOWN_PATH]:
 			for i in range(path.size() - 1):
 				var a: Vector3 = path[i]
@@ -108,12 +118,17 @@ func _ready() -> void:
 	_build_curio_cache("clockwork_deer", Vector3(73, 0.9, -53), "机械鹿 · 雪原邮差的行李", ["cream", "sweet_potato"])
 	_build_curio_cache("flying_pan", BONFIRE_SQUARE + Vector3(0, 7.0, 0), "飞行锅 · 高处的节日礼盒", ["fruit", "ice"])
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_instance_valid(_game.player):
 		return
 	var p: Vector3 = _game.player.global_position
+	_map_board_prompt.visible = RunState.magic_recipe_received and not _game.is_snow_objective_obscured() \
+		and p.distance_to(_map_board.global_position) < MAP_BOARD_REACH
+	_map_board_prompt.text = "F · 查看雪原地图" if RunState.has_snow_hall_route_clue() else "F · 比对旧运输路线图"
 	_update_curio_caches(p)
 	in_town = is_town_position(p)
+	var wind_target := TOWN_WIND_DB if in_town else SNOWFIELD_WIND_DB
+	_snowstorm.volume_db = move_toward(_snowstorm.volume_db, wind_target, WIND_FADE_DB_PER_SECOND * delta)
 	if in_town and not _game.player.has_meta("snow_town_safe"):
 		_game.player.set_meta("snow_town_safe", true)
 	elif not in_town and _game.player.has_meta("snow_town_safe"):
@@ -182,10 +197,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _hall_puzzle.interact(p):
 		get_viewport().set_input_as_handled()
 		return
-	if p.distance_to(_map_board.global_position) < 3.7:
-		if not RunState.snow_portrait_seen:
-			_game.hud.show_notice("先与豆奶交谈，询问旧运输路线图")
-		elif not RunState.snow_route_unlocked:
+	if p.distance_to(_map_board.global_position) < MAP_BOARD_REACH:
+		if not RunState.magic_recipe_received:
+			_game.hud.show_notice("先到冰堡找豆奶，问问旧运输线。")
+		elif not RunState.has_snow_hall_route_clue():
 			_hall_puzzle.compare()
 		else:
 			_game.open_snow_route_map()
@@ -206,14 +221,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 
-func unlock_hall_route() -> void:
-	if RunState.snow_route_unlocked: return
+func unlock_hall_route() -> bool:
+	if RunState.has_item("snow_transport_record"): return true
+	var route_was_open := RunState.snow_route_unlocked
 	RunState.snow_route_unlocked = true
-	RunState.give_item("old_transport_map")
-	_game.get_node("SnowWorld/IceCastleMaster").wait_for_map_close()
-	RunState.save_progress()
-	_game.open_snow_route_map()
-	_game.hud.show_notice("获得旧运输路线图 · 地图解锁（M） · 山口旧运输道")
+	RunState.give_item("snow_transport_record")
+	if RunState.save_progress() != OK:
+		RunState.snow_route_unlocked = route_was_open
+		RunState.take_item("snow_transport_record")
+		return false
+	_game.refresh_snow_minimap()
+	return true
+
+
+func open_snow_journal() -> void:
+	_hall_puzzle.open_journal()
 
 
 func hall_puzzle_target() -> Vector3:
@@ -250,7 +272,8 @@ func _build_map_board() -> void:
 	image.pixel_size = 2.48 / map_viewport.size.y
 	image.position.z = 0.025
 	_map_board.add_child(image)
-	_label(_map_board, Vector3(0, 1.55, 0.2), "F · 比对旧运输路线图", 40)
+	_map_board_prompt = _label(_map_board, Vector3(0, 1.55, 0.2), "F · 比对旧运输路线图", 40)
+	_map_board_prompt.hide()
 
 func _build_stove(at: Vector3, text: String) -> void:
 	var stove := StaticBody3D.new()
@@ -284,7 +307,7 @@ func _sign(at: Vector3, text: String) -> void:
 	_brick(root, Vector3.UP * 0.72, Vector3(0.14, 1.44, 0.14), Color("503b34"))
 	_label(root, Vector3.UP * 1.62, text, 45)
 
-func _label(parent: Node3D, at: Vector3, text: String, font_size: int, billboard := true) -> void:
+func _label(parent: Node3D, at: Vector3, text: String, font_size: int, billboard := true) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
 	label.font_size = font_size
@@ -296,6 +319,7 @@ func _label(parent: Node3D, at: Vector3, text: String, font_size: int, billboard
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	parent.add_child(label)
 	label.position = at
+	return label
 
 func _brick(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color) -> void:
 	var mesh := BoxMesh.new()

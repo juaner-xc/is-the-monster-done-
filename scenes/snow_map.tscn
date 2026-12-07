@@ -20,9 +20,7 @@
 [ext_resource type="PackedScene" path="res://scenes/container_cart.tscn" id="18_cart"]
 [ext_resource type="PackedScene" path="res://scenes/container_cargo.tscn" id="19_cargo"]
 [ext_resource type="PackedScene" path="res://scenes/container_bigbag.tscn" id="20_bigbag"]
-[ext_resource type="Mesh" path="res://assets/models/lake/water_surface.obj" id="23_water"]
 [ext_resource type="Script" path="res://scripts/water_zone.gd" id="24_waterzone"]
-[ext_resource type="Texture2D" path="res://assets/Textures/waterfall_texture_colored.png" id="25_watertex"]
 [ext_resource type="PackedScene" path="res://scenes/bridge.tscn" id="30_bridge"]
 [ext_resource type="PackedScene" path="res://scenes/stele.tscn" id="31_stele"]
 [ext_resource type="PackedScene" path="res://scenes/ice_castle.tscn" id="33_castle"]
@@ -143,34 +141,6 @@ height = 26.0
 
 [sub_resource type="SphereShape3D" id="ColSphereDumpling"]
 radius = 0.6
-
-[sub_resource type="Shader" id="Shader_water"]
-code = "shader_type spatial;
-render_mode unshaded, blend_mix, cull_disabled, depth_draw_never;
-uniform sampler2D water_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec4 deep_color : source_color = vec4(0.05, 0.22, 0.48, 1.0);
-uniform vec4 shallow_color : source_color = vec4(0.35, 0.68, 0.90, 1.0);
-uniform float opacity : hint_range(0.0, 1.0) = 0.8;
-uniform vec2 flow_a = vec2(0.025, -0.045);
-uniform vec2 flow_b = vec2(-0.015, 0.03);
-varying vec3 v_world;
-void vertex() {
-v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-void fragment() {
-vec2 uv = v_world.xz / 14.0;
-vec3 t1 = texture(water_tex, uv + TIME * flow_a).rgb;
-vec3 t2 = texture(water_tex, uv * 1.9 + vec2(0.37, 0.62) + TIME * flow_b).rgb;
-vec3 tex = mix(t1, t2, 0.5);
-float lum = dot(tex, vec3(0.333));
-vec3 col = mix(deep_color.rgb, shallow_color.rgb, smoothstep(0.25, 0.8, lum));
-ALBEDO = col;
-ALPHA = opacity;
-}"
-
-[sub_resource type="ShaderMaterial" id="StandardMaterial3D_lakewater"]
-shader = SubResource("Shader_water")
-shader_parameter/water_tex = ExtResource("25_watertex")
 
 [node name="SnowMap" type="Node3D" unique_id=2062679552]
 
@@ -730,11 +700,6 @@ visible = false
 
 [node name="Camera3D" parent="Cargo4" index="0"]
 current = false
-
-[node name="LakeWater" type="MeshInstance3D" parent="."]
-transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 135, 0.05, -55)
-mesh = ExtResource("23_water")
-material_override = SubResource("StandardMaterial3D_lakewater")
 
 [node name="WaterZone" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 129.5, 0, -49.7)

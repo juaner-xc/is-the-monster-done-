@@ -1,9 +1,9 @@
 extends Node3D
 
 ## 冰堡主人交互（doubao 模型，女性）。支持：
-##  · 初始按 F 对话（没钥匙时提示钥匙丢了）
+##  · 初始按 F 问路，带着路上捡到的钥匙时可以顺便归还。
 ##  · 还钥匙 → 门开 → 豆包经门洞走人大厅（多路点+随坡爬升高度），到画像前站定
-##  · 进堡后询问路线图 → 拾取地图 → 关闭地图后介绍画像并赠送旧食谱。
+##  · 还钥匙后进堡，豆奶赠送旧食谱并指向礼堂的路线图。
 ##  · 食谱解锁后回到门房，保留可选买火柴支线。
 ##  · 普通对话面板样式同食堂肯德齐，F/Enter 逐句推进，对话期间暂停游戏
 const INTERACT_RANGE := 3.4
@@ -36,7 +36,6 @@ var _dialogue_kind := ""
 var _choices: HBoxContainer
 var _hearth_fire: OmniLight3D
 var _doorway := Vector3.ZERO
-var _waiting_map_close := false
 var _reward_layer: CanvasLayer
 var _reward_video: VideoStreamPlayer
 var _reward_playback: ColorRect
@@ -178,7 +177,7 @@ func task_target() -> Vector3:
 
 
 func awaiting_portrait_dialogue() -> bool:
-	return _walk_done and not _walking and not _open and not RunState.magic_recipe_received and (not RunState.snow_portrait_seen or RunState.snow_route_unlocked)
+	return _walk_done and not _walking and not _open and not RunState.magic_recipe_received
 
 
 func _update_prompts() -> void:
@@ -308,30 +307,23 @@ func _talk() -> void:
 		if RunState.has_item("ice_castle_keys"):
 			_dialogue_kind = "return"
 			_start_dialogue([
-				"你好！请问，这是你丢的钥匙吗？",
-				"哇啊！原来掉在那里了！我还以为今晚要在外面过夜了呢。",
-				"咦？你的衣服……你不是这里的人吧？",
-				"嗯。我正在寻找回家的路。",
-				"这样啊……对了，我叫豆奶！外面怪冷的，先进来坐坐吧！",
-			], ["奶蛙", "豆奶", "豆奶", "奶蛙", "豆奶"])
+				"你好，请问你是豆奶吗？肯德齐说你熟悉旧运输线，我想打听一下回家的路。",
+				"是我。路线图在堡里，我去拿……糟了，钥匙不在身上。",
+				"我来的路上从翻倒的运输车旁捡到一把。你看看，是这把吗？",
+				"对，就是它！我还以为今晚得在门外过夜呢。来，咱们进去看图。",
+			], ["奶蛙", "豆奶", "奶蛙", "豆奶"])
 		else:
 			_dialogue_kind = ""
-			_start_dialogue(["我刚巡完一圈回来，钥匙却不见了。你在附近见过一串钥匙吗？"], ["豆奶"])
-		return
-	if not RunState.snow_route_unlocked:
-		if RunState.snow_portrait_seen:
-			_dialogue_kind = ""
-			_start_dialogue(["路线图就在那边，去看看吧！"], ["豆奶"])
-			return
-		_dialogue_kind = "portrait"
-		_start_dialogue([
-			"请问，你这里有以前的运输路线图吗？",
-			"旧运输路线图？你算是找对人啦！",
-			"喏，就在那边。我可是花了好大功夫才收集到的。",
-		], ["奶蛙", "豆奶", "豆奶"])
+			_start_dialogue([
+				"你好，请问你是豆奶吗？肯德齐说你熟悉旧运输线，我想打听一下回家的路。",
+				"是我。旧图挂在礼堂里，我带你去看……糟了。我巡夜回来，在翻倒的运输车旁滑了一跤，还听见车轮底下响了一声。钥匙大概是那时候掉的。",
+			], ["奶蛙", "豆奶"])
 		return
 	if not RunState.magic_recipe_received:
 		_start_recipe_dialogue()
+		return
+	if not RunState.has_snow_hall_route_clue() and RunState.match_girl_stage == 0:
+		_start_dialogue(["礼堂的相框下露着一角旧纸。旧运输图在另一边，先看看那张纸，说不定有用。"], ["豆奶"])
 		return
 	match RunState.match_girl_stage:
 		0, 4:
@@ -440,16 +432,29 @@ func _close() -> void:
 				RunState.ice_castle_keys_returned = true
 				RunState.save_progress()
 				_begin_after_key_walk()
-		"portrait":
-			RunState.snow_portrait_seen = true
-			RunState.save_progress()
 		"recipe":
 			if not RunState.magic_recipe_received:
+				var inventory := RunState.cooking_inventory
+				var previous_ingredients: Dictionary = inventory.ingredients.duplicate()
+				var previous_journal := RunState.cooking_journal.duplicate()
+				var portrait_seen := RunState.snow_portrait_seen
 				RunState.give_item("old_recipe_book")
 				RunState.magic_recipe_received = true
-				RunState.record_cooked_recipe("ice_shot")
-				RunState.save_progress()
-				_show_recipe_reward()
+				RunState.snow_portrait_seen = true
+				inventory.add_ingredient("fruit",2)
+				inventory.add_ingredient("ice",2)
+				if not RunState.cooking_journal.has("ice_shot"):
+					RunState.cooking_journal.append("ice_shot")
+				if RunState.save_progress() == OK:
+					_show_recipe_reward()
+				else:
+					RunState.take_item("old_recipe_book")
+					RunState.magic_recipe_received = false
+					RunState.snow_portrait_seen = portrait_seen
+					RunState.cooking_journal.assign(previous_journal)
+					inventory.ingredients = previous_ingredients
+					inventory.changed.emit()
+					get_tree().current_scene.hud.show_notice("食谱还在豆奶手里 · 再按 F 交谈")
 		"delivery":
 			if RunState.take_item("matches"):
 				RunState.match_girl_stage = 3
@@ -458,18 +463,6 @@ func _close() -> void:
 				if game != null and game.get("hud") != null:
 					game.hud.show_notice("火柴已交给豆奶 · 门房的炉火暖起来了")
 	_dialogue_kind = ""
-
-
-func wait_for_map_close() -> void:
-	_waiting_map_close = true
-
-
-func continue_after_map() -> void:
-	if not _waiting_map_close:
-		return
-	_waiting_map_close = false
-	if not RunState.magic_recipe_received:
-		_start_recipe_dialogue()
 
 
 func _start_recipe_dialogue() -> void:
@@ -495,7 +488,8 @@ func _start_recipe_dialogue() -> void:
 		"那有什么关系？剩下的空白，就留给你慢慢写满吧！",
 		"……谢谢你！",
 		"等你研究出什么好吃的料理，记得回来请我尝尝哦！",
-	], ["豆奶", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "奶蛙", "豆奶", "奶蛙", "豆奶"])
+		"你不是在找回家的路吗？礼堂里还留着一张旧运输图。相框下面夹着一点旧纸，兴许能帮你认出来是哪条线。",
+	], ["豆奶", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "奶蛙", "豆奶", "奶蛙", "豆奶", "豆奶"])
 
 
 func _show_recipe_reward() -> void:
@@ -612,7 +606,7 @@ func _close_recipe_reward() -> void:
 	game.recipe_arrival_active = false
 	get_tree().paused = false
 	Input.mouse_mode = _saved_mouse
-	game.hud.show_notice("旧食谱已放入背包 · 按 R 随身备餐")
+	game.hud.show_notice("旧食谱、魔法水果 ×2、冰块 ×2 已入包 · 按 R 随身备餐")
 	head_to_door()
 
 

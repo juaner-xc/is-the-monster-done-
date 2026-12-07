@@ -1,5 +1,6 @@
 extends CharacterBody3D
 const UiSfx := preload("res://scripts/ui_sfx.gd")
+const Syrup := preload("res://scripts/cooking_syrup.gd")
 
 const HeroInput = preload("res://scripts/hero_input.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
@@ -25,6 +26,7 @@ signal died
 signal camera_shake_requested(strength: float, duration: float)
 signal attack_dish_missing(id: String)
 
+const ICE_SHOT_BOOST := preload("res://scripts/ice_shot_boost.gd")
 const PROJECTILE_SCENE: PackedScene = preload("res://scenes/projectile.tscn")
 ## 奶蛙的冒险模型沿用原骨架，动作与装备由 HeroMotion 共用。
 const NAILONG_MODEL_PATH := "res://assets/models/nailong_adventure.glb"
@@ -52,6 +54,7 @@ var active_recipes: Array[String] = []
 
 var travel_combat := false
 var staff_mode := false
+var pan_dish := ""
 var cooking := false
 var input_latch := false
 var timed: Dictionary = {}
@@ -98,8 +101,16 @@ var _action_flash_mesh: CylinderMesh
 var _climb_dir := Vector3.UP
 var _ladder_lock := 0.0  # 到顶翻越后的爬梯锁定，防止在坡顶被重新吸附
 
+var _ice_shot_count := 0
 var footstep_timer := 0.0
 var footstep_player: AudioStreamPlayer
+# 奶油菌卫装备后脚边的滑尘特效（TERRALUX），独立于试炼场那套常驻版本。
+const GUARD_FOOT_SURFACE: StringName = &"guard_snow"
+const GUARD_FOOTFALL_SCRIPT := preload("res://addons/terralux_fx/nodes_3d/terralux_footfall_3d.gd")
+var _guard_foot_dust: TerraluxFootfall3D = null
+var _guard_last_footstep_timer := 0.0
+var _guard_was_dodging := false
+var _guard_was_on_floor := true
 
 func _ready() -> void:
 	HeroInput.ensure()
@@ -113,6 +124,7 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 3
 	_build_body()
+	_setup_guard_foot_dust()
 	dodge_presentation = DodgePresentation.new()
 	add_child(dodge_presentation)
 	dodge_presentation.setup(self, visual_root)
@@ -245,7 +257,7 @@ func _physics_process(delta: float) -> void:
 	water_depth = 0.0
 	if water_zone != null:
 		var dd: float = water_zone.depth_at(global_position)
-		if dd >= 0.0:
+		if dd >= 0.0 and not Syrup.supports(self):
 			in_water = true
 			water_depth = dd
 	if in_water:
@@ -273,6 +285,7 @@ func _physics_process(delta: float) -> void:
 			ripple_timer = 0.22
 	else:
 		ripple_timer = 0.0
+	var previous_vertical_speed := velocity.y
 	move_and_slide()
 	var hs := Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and hs > 0.5 and not climbing and dodge_time <= 0.0:
@@ -284,6 +297,7 @@ func _physics_process(delta: float) -> void:
 				footstep_player.play()
 	else:
 		footstep_timer = 0.0
+	_update_guard_foot_dust(previous_vertical_speed)
 	if _jumping and is_on_floor() and velocity.y <= 0.0:
 		_jumping = false
 		if not dodge_presentation.active:
@@ -319,9 +333,13 @@ func _physics_process(delta: float) -> void:
 		skill_cooldown = 0.62
 		if not travel_combat or has_meta("opening_combat"):
 			_fire_projectile()
+		elif not staff_mode and pan_dish == Syrup.SYRUP_DISH:
+			if Input.is_action_just_pressed("main_skill"):
+				Syrup.pour(self)
 		elif not staff_mode and spend_dish("fire_ring"):
 			_play_pan_swing()
 			var wave := FIRE_RING_WAVE.instantiate()
+			wave.heats_cooking_surfaces = true
 			get_tree().current_scene.add_child(wave)
 			wave.configure(global_position, basic_damage * meal_power(), 4.25, 0.45)
 		elif not staff_mode and Input.is_action_just_pressed("main_skill"):
@@ -448,6 +466,7 @@ func _basic_attack() -> void:
 	_spawn_action_flash(Color(1.0, 0.31, 0.08, 0.72), 1.5, 0.22)
 	var forward := -global_transform.basis.z
 	var hit_targets: Dictionary = {}
+	get_tree().call_group("snow_pan_targets", &"receive_pan_swing", self, forward)
 	var heat_damage := pan_heat.damage_scale()
 	var wok_breath := pan_heat.has_wok_breath()
 	for enemy in get_tree().get_nodes_in_group("enemies"):
@@ -494,14 +513,12 @@ func _fire_projectile() -> void:
 		pan_heat.adjust(-18.0)
 	play_hero_action(&"Cast")
 	var ember_power := 1.0
-	if _uses_ember_charge() and can_trigger_recipe and RunState.ember_cooking_charges > 0:
+	if _uses_ember_charge() and RunState.ember_cooking_charges > 0:
 		ember_power = 2.0
 		RunState.ember_cooking_charges -= 1
 		RunState.save_progress()
 		_spawn_action_flash(Color("ffb45d"), 1.1, 0.4)
 	_spawn_action_flash(Color(0.44, 0.82, 1.0, 0.42), 0.52, 0.16)
-	var projectile := PROJECTILE_SCENE.instantiate()
-	get_tree().current_scene.add_child(projectile)
 	var muzzle := global_position + Vector3.UP * 0.75
 	var forward := -global_transform.basis.z
 	if travel_combat:
@@ -509,13 +526,64 @@ func _fire_projectile() -> void:
 	var recipe_slow := 0.4 if travel_combat else slow_strength
 	if can_trigger_recipe and active_recipes.has("ice_shot"):
 		recipe_slow = maxf(recipe_slow, 0.4)
+	var shot_damage := projectile_damage * damage_multiplier * ember_power * heat_damage
+	if recipe_slow > 0.0:
+		_ice_shot_count += 1
+		if _ice_shot_count % 3 == 0:
+			_spawn_ice_shot_boost(muzzle, forward, shot_damage, recipe_slow)
+			return
+	var projectile := PROJECTILE_SCENE.instantiate()
+	get_tree().current_scene.add_child(projectile)
 	projectile.configure(
-		muzzle + forward * 1.0,
+		muzzle + forward * (0.52 if travel_combat else 1.0),
 		forward,
-		projectile_damage * damage_multiplier * ember_power * heat_damage,
+		shot_damage,
 		recipe_slow,
 		wok_breath
 	)
+
+
+func _spawn_ice_shot_boost(muzzle: Vector3, forward: Vector3, amount: float, slow_amount: float) -> void:
+	# 发射瞬间锁定目标判定点，按该高度水平直飞；飞行途中不追踪。
+	var target := _find_ice_shot_target(forward)
+	var aim := muzzle + Vector3(forward.x, 0.0, forward.z)
+	if travel_combat and camera != null:
+		var hit := Syrup.aimed_hit(self, camera)
+		if not hit.is_empty() and hit.collider.collision_layer == Syrup.ICE_TARGET_LAYER:
+			aim = hit.position
+			target = null
+	if target != null and is_instance_valid(target):
+		aim = target.global_position + Vector3.UP * maxf(0.55, 0.8 * target.scale.y)
+	var flat := aim - muzzle
+	flat.y = 0.0
+	if flat.length_squared() < 0.0001:
+		flat = forward
+		flat.y = 0.0
+	if flat.length_squared() < 0.0001:
+		flat = Vector3.FORWARD
+	flat = flat.normalized()
+	var start := muzzle
+	start.y = aim.y
+	var boost := ICE_SHOT_BOOST.new()
+	get_tree().current_scene.add_child(boost)
+	boost.configure(start, null, amount, slow_amount, flat, false, get_rid())
+
+
+func _find_ice_shot_target(forward: Vector3) -> Node3D:
+	var best: Node3D = null
+	var best_score := cos(deg_to_rad(8.0))
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(enemy):
+			continue
+		var to_enemy: Vector3 = enemy.global_position - global_position
+		var dist := to_enemy.length()
+		if dist > 30.0 or dist < 0.001:
+			continue
+		var score := forward.dot(to_enemy / dist)
+		if score > best_score:
+			best_score = score
+			best = enemy
+	return best
 
 
 ## 远程攻击方向：准星附近有敌人就直接打它胸口（8° 内轻微吸附），
@@ -530,6 +598,9 @@ func _aim_direction() -> Vector3:
 	if camera == null:
 		return flat
 	var view_dir := -camera.global_basis.z
+	var hit := Syrup.aimed_hit(self, camera)
+	if not hit.is_empty() and hit.collider.collision_layer == Syrup.ICE_TARGET_LAYER:
+		return muzzle.direction_to(hit.position)
 	var best_point := Vector3.ZERO
 	var best_angle := deg_to_rad(8.0)
 	for node in get_tree().get_nodes_in_group("enemies"):
@@ -547,13 +618,8 @@ func _aim_direction() -> Vector3:
 	if best_angle < deg_to_rad(8.0):
 		return (best_point - muzzle).normalized()
 	var aim := camera.global_position - camera.global_basis.z * 60.0
-	var space := get_world_3d().direct_space_state
-	if space != null:
-		var query := PhysicsRayQueryParameters3D.create(camera.global_position, aim, 3, [get_rid()])
-		var hit: Dictionary = space.intersect_ray(query)
-		if not hit.is_empty():
-			var hit_point: Vector3 = hit.get("position", aim)
-			aim = hit_point
+	if not hit.is_empty():
+		aim = hit.position
 	var direction := aim - muzzle
 	var planar := Vector3(direction.x, 0.0, direction.z)
 	if planar.length() < 2.0:
@@ -1044,7 +1110,7 @@ func meal_power() -> float:
 func kitchen_status() -> String:
 	if cooking:
 		return "备餐中…"
-	var id := "ice_shot" if staff_mode else "fire_ring"
+	var id := "ice_shot" if staff_mode else (pan_dish if not pan_dish.is_empty() else "fire_ring")
 	return "%s  × %d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
 
 func _tick_kitchen(delta: float) -> void:
@@ -1072,3 +1138,99 @@ func _tick_kitchen(delta: float) -> void:
 	if camera != null:
 		camera.fov = lerpf(camera.fov, 50.0 if staff_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))
 	_update_shield_visual()
+
+
+func _guard_foot_dust_enabled() -> bool:
+	return RunState.guards.has("cream_guard")
+
+
+func _setup_guard_foot_dust() -> void:
+	# 雪地偏亮，默认灰尘会看不见；给滑尘单独配一套蓝灰粉末和碎屑。
+	var surf := TerraluxSurfaces.new()
+	surf.overrides[GUARD_FOOT_SURFACE] = {
+		"ground": Color(0.42, 0.48, 0.55),
+		"dust": Color(0.58, 0.66, 0.74),
+		"chips": 0.8,
+		"grain": 1.0,
+		"dust_amount": 1.1,
+		"dust_rise": 0.35,
+		"dust_drift": 1.2,
+		"dust_life": 1.3,
+		"bounce": 0.15,
+		"gravity": 1.0,
+		"duration": 2.0,
+	}
+	_guard_foot_dust = GUARD_FOOTFALL_SCRIPT.new()
+	_guard_foot_dust.name = "GuardFootDust"
+	_guard_foot_dust.surfaces = surf
+	_guard_foot_dust.surface = GUARD_FOOT_SURFACE
+	_guard_foot_dust.use_ground_y = false
+	_guard_foot_dust.step_puffs = 5
+	_guard_foot_dust.step_radius = 0.28
+	_guard_foot_dust.step_rise = 0.16
+	_guard_foot_dust.skid_puffs = 12
+	_guard_foot_dust.skid_length = 1.4
+	_guard_foot_dust.skid_speed = 5.0
+	_guard_foot_dust.skid_width = 0.32
+	_guard_foot_dust.grit_count = 6
+	_guard_foot_dust.grit_size = 0.05
+	_guard_foot_dust.grit_speed = 2.0
+	_guard_foot_dust.grit_life = 0.8
+	_configure_guard_foot_dust(_guard_foot_dust)
+	add_child(_guard_foot_dust)
+	_guard_last_footstep_timer = footstep_timer
+	_guard_was_on_floor = is_on_floor()
+
+
+## 子类可以在节点入树前改试炼场/章节专属的滑尘参数。
+func _configure_guard_foot_dust(_dust: TerraluxFootfall3D) -> void:
+	pass
+
+
+## 行走/闪避时把尘团放到角色身后，避免脚边和身前也铺一层灰。
+func _guard_dust_position() -> Vector3:
+	var pos := global_position
+	pos.y += 0.06
+	var flat := Vector2(velocity.x, velocity.z)
+	if dodge_time > 0.0 and dodge_direction.length_squared() > 0.0001:
+		flat = Vector2(dodge_direction.x, dodge_direction.z)
+	var behind: Vector3
+	if flat.length_squared() > 0.04:
+		behind = Vector3(-flat.x, 0.0, -flat.y).normalized()
+	else:
+		behind = global_transform.basis.z
+		behind.y = 0.0
+		if behind.length_squared() < 0.0001:
+			behind = Vector3.FORWARD
+		behind = behind.normalized()
+	pos += behind * 0.55
+	return pos
+
+
+func _update_guard_foot_dust(previous_vertical_speed: float) -> void:
+	if _guard_foot_dust == null:
+		return
+	# 未装备时同步状态，避免刚装上时补放一堆旧脚步。
+	if not _guard_foot_dust_enabled():
+		_guard_last_footstep_timer = footstep_timer
+		_guard_was_dodging = dodge_time > 0.0
+		_guard_was_on_floor = is_on_floor()
+		return
+	var foot_pos := _guard_dust_position()
+	# 父类每次踏步都会把 footstep_timer 重置成新的间隔，借此在身后补一小团灰尘。
+	if footstep_timer > _guard_last_footstep_timer + 0.01:
+		_guard_foot_dust.step(foot_pos, GUARD_FOOT_SURFACE)
+	_guard_last_footstep_timer = footstep_timer
+	# 闪避起步时沿反方向铺一条滑尘。
+	var dodging := dodge_time > 0.0
+	if dodging and not _guard_was_dodging:
+		var slide := Vector3(dodge_direction.x, 0.0, dodge_direction.z)
+		if slide.length_squared() < 0.0001:
+			slide = global_transform.basis.z
+		_guard_foot_dust.skid(foot_pos, -slide.normalized())
+	_guard_was_dodging = dodging
+	# 从空中落地时给一个扩散圆环。
+	var on_floor := is_on_floor()
+	if on_floor and not _guard_was_on_floor:
+		_guard_foot_dust.land(foot_pos, clampf(absf(previous_vertical_speed), 3.0, 12.0))
+	_guard_was_on_floor = on_floor

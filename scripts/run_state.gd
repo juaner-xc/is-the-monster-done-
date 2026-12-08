@@ -2,6 +2,7 @@ extends Node
 
 const SAVE_PATH := "user://adventure.cfg"
 const PERSIST_PROGRESS := false
+const LIGHTNING_WOOD := "lightning_wood"
 const TOWN_PERFORMANCE_TIP := 6
 const CHAPTERS := [
 	{"id": "snow", "title": "第一章 · 雪原边境", "status": "available", "scene": "res://scenes/main.tscn", "debug_hint": "战斗 / 烤炉二阶段 / 炉芯剧情"},

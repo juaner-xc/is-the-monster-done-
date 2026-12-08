@@ -288,10 +288,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func is_holiday_interaction_available() -> bool:
-	return is_instance_valid(holiday_presents) and is_instance_valid(player) and is_instance_valid(hud) \
+	return is_instance_valid(holiday_presents) and not snow_town.in_town and can_use_snow_side_activity()
+
+
+func can_use_snow_side_activity() -> bool:
+	return is_instance_valid(player) and is_instance_valid(hud) \
 		and not get_tree().paused and not finished and not _riding and not cinematic_entry \
 		and not recipe_arrival_active and not shelter_dialogue_active and not map_open \
-		and not snow_town.in_town and kitchen.page == "" \
+		and kitchen.page == "" \
 		and not hud.is_upgrade_open() and not recipe_book.is_open() \
 		and not (is_instance_valid(aftermath_ui) and aftermath_ui.is_open())
 
@@ -1114,6 +1118,7 @@ func _setup_day_night() -> void:
 	var controller := Node3D.new()
 	controller.name = "DayNight"
 	controller.set_script(dn_script)
+	controller.set("snow_world", get_node_or_null("SnowWorld"))
 	add_child(controller)
 
 

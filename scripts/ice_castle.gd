@@ -31,6 +31,15 @@ const DOOR_Z := 14.9            # 门扇所在深度（门楼前表面）
 const WALL_T := 1.5             # 大厅外墙厚度
 const HALL_FLOOR := 1.2         # 大厅地面（基座顶）
 
+const RAIN_SHELTER := AABB(Vector3(-KEEP_W * 0.5, -0.25, -KEEP_D * 0.5),
+	Vector3(KEEP_W, KEEP_H + 0.25, KEEP_D))
+const GATE_SHELTER := AABB(Vector3(-DOOR_HALF_W, -0.25, KEEP_D * 0.5),
+	Vector3(DOOR_HALF_W * 2.0, DOOR_H + 0.25, DOOR_Z - KEEP_D * 0.5 + 0.1))
+
+
+func shelter_rain(rain: NimbluxRain3D) -> void:
+	rain.set_shelter(global_transform.affine_inverse(), RAIN_SHELTER, GATE_SHELTER)
+
 
 func contains_hall_point(point: Vector3) -> bool:
 	var local := to_local(point)

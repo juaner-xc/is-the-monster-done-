@@ -4,6 +4,7 @@ extends Node
 ## 运行：Godot --headless --path . res://tools/check_ch02_cook.tscn
 
 const FEATS := preload("res://scripts/chapter2/cooking_feats.gd")
+const PROJECTILE := preload("res://scripts/projectile.gd")
 
 var scene: Node
 var failures: Array[String] = []
@@ -112,6 +113,8 @@ func _run() -> void:
 	_check(bool(dark.get("ok", false)), "糊掉的东西能配出一份黑暗料理")
 
 	# 7) 背包食用：timed 真的写进去，数值真的变
+	#    这里不直接调 _tick_kitchen —— 上面那个假绿就是这么来的，
+	#    现在只推物理帧，让玩家自己的 _physics_process 去跑（真实入口）。
 	inventory.add_dish("dish_lava_candy", 1)
 	var backpack = scene.get("travel_backpack")
 	_check(backpack != null, "第二章背包已挂上")
@@ -119,10 +122,57 @@ func _run() -> void:
 		backpack.call("use_food", "dish_lava_candy")
 		var timed: Dictionary = player.timed
 		_check(timed.has("dish_lava_candy"), "吃下硬糖后记进 timed")
-		player.call("_tick_kitchen", 0.0)
+		await _pump(3)
 		_check(player.damage_multiplier > 1.01, "吃下硬糖后伤害倍率真的提高（%.2f）" % player.damage_multiplier)
 		player.timed.clear()
-		player.call("_tick_kitchen", 0.0)
+		await _pump(2)
+		_check(player.damage_multiplier <= 1.01, "硬糖到时后伤害倍率掉回原值（%.2f）" % player.damage_multiplier)
+
+	# 7b) 断链回归锁：章二一进场景就是战斗模式，右键不再白送一发三十点伤害的弹体
+	player.movement_locked = false
+	_check(player.travel_combat, "章二进场景即战斗模式，料理 tick 在实机里跑")
+	player.pan_dish = ""
+	player.skill_cooldown = 0.0
+	var shots_before := _projectiles()
+	Input.action_press("main_skill")
+	await _pump(4)
+	Input.action_release("main_skill")
+	await _pump(1)
+	_check(_projectiles() == shots_before, "空锅右键不再白送弹体")
+
+	# 7c) 装了一道还没接进战斗的菜：明确提示，不静默吞掉这一下
+	var missing: Array[String] = []
+	var catch_missing := func(id: String) -> void: missing.append(id)
+	player.attack_dish_missing.connect(catch_missing)
+	player.pan_dish = "dish_not_in_battle_yet"
+	player.skill_cooldown = 0.0
+	var bad_before := _projectiles()
+	Input.action_press("main_skill")
+	await _pump(4)
+	Input.action_release("main_skill")
+	await _pump(1)
+	player.attack_dish_missing.disconnect(catch_missing)
+	_check(missing.has("dish_not_in_battle_yet"), "装了没接战斗的菜，右键会明确提示")
+	_check(_projectiles() == bad_before, "……也不会退化成免费弹体")
+	player.pan_dish = ""
+
+	# 7d) 滚轮：背包里没有冰沙弹也能切法杖，一次滚动只切一格
+	var wheel := InputEventMouseButton.new()
+	wheel.pressed = true
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	var riding_before = scene.get("riding")
+	scene.set("riding", false)
+	player.movement_locked = false
+	backpack.set("wheel_latch", 0.0)
+	backpack.call("handle", wheel)
+	_check(player.staff_mode, "没有冰沙弹也能滚轮切到法杖")
+	backpack.call("handle", wheel)
+	_check(player.staff_mode, "连滚两格被闩住，不会自己来回切")
+	backpack.set("wheel_latch", 0.0)
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	backpack.call("handle", wheel)
+	_check(not player.staff_mode, "滚轮向下切回锅")
+	scene.set("riding", riding_before)
 
 	# 8) 界面：打开 / 关闭不残留，冷灶时不让再烧
 	var ui := CookingUI.new()
@@ -228,7 +278,7 @@ func _run() -> void:
 		var soup_heal_before: float = player.health
 		player.health = maxf(0.0, soup_heal_before - 20.0)
 		player.timed[FoodData.TENT_SOUP] = 8.0
-		player.call("_tick_kitchen", 1.0)
+		await _pump(6)
 		_check(player.health > soup_heal_before - 20.0, "汤喝下去真的在回血")
 		player.timed.erase(FoodData.TENT_SOUP)
 		# 另起一个界面实例看手记：前面那个已经释放了
@@ -352,6 +402,21 @@ func _run() -> void:
 		_check(not tap.call("get_prompt").contains("借炉压"), "关阀打断后窗口关闭，取火口熄灭")
 		boss.set("state", 0)  # 回到 IDLE
 		player.pan_dish = ""
+
+
+## 只推物理帧：让 _tick_kitchen 走玩家自己的 _physics_process，而不是测试手动调
+func _pump(frames: int) -> void:
+	for i in frames:
+		await get_tree().physics_frame
+
+
+## 场上还剩几发弹体（右键若是白送的，这里就会多出来）
+func _projectiles() -> int:
+	var count := 0
+	for node in get_tree().root.find_children("*", "Area3D", true, false):
+		if node.get_script() == PROJECTILE:
+			count += 1
+	return count
 
 
 func _check(ok: bool, label: String) -> void:

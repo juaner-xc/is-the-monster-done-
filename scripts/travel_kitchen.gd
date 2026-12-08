@@ -7,6 +7,8 @@ const PanHeat = preload("res://scripts/pan_heat.gd")
 const Syrup = preload("res://scripts/cooking_syrup.gd")
 const DARK := {"black_salt":["dark_dish","黑盐焦糊锅"],"chili":["spicy","焦辣爆酱"],"caramel":["bitter","苦甜焦糖块"],"ice":["cold","冰渣冷羹"],"flour":["crust","焦皮脆饼"]}
 const GUIDE_PAGE := "锅气与快捷键"
+## 滚轮一次只切一次武器：机械滚轮一格常连发两三个事件，不闩住会直接跳回原武器
+const WHEEL_LATCH := 0.25
 const GUARDS := ["cream_guard","pastry_shield","baked_sweet_potato","dark_dish"]
 var host
 var hero
@@ -21,6 +23,7 @@ var remaining := 0.0
 var full_time := 0.0
 var quantity := 0
 var chapter := 1
+var wheel_latch := 0.0
 var paused_before := false
 var was_mouse := Input.MOUSE_MODE_CAPTURED
 var settings := ConfigFile.new()
@@ -55,8 +58,9 @@ func setup(game, chapter_number := 1) -> void:
 	chapter = chapter_number
 	host = game
 	hero = host.player
-	if chapter != 2:
-		hero.travel_combat = true
+	# 战斗模式对所有章节常开：料理 buff / 防护位 / 生命上限 / 减伤都挂在 _tick_kitchen 上，
+	# 以前只有非章二才置 true，火山篇的料理效果在实机里等于全废。
+	hero.travel_combat = true
 	hero.attack_dish_missing.connect(_show_missing_attack_dish)
 	layer = 85
 	process_mode = PROCESS_MODE_ALWAYS
@@ -93,7 +97,8 @@ func setup(game, chapter_number := 1) -> void:
 		settings.load("user://kitchen_settings.cfg")
 		apply_settings()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	wheel_latch = maxf(0.0, wheel_latch - delta)
 	aim_reticle.visible = is_instance_valid(hero) and hero.staff_mode and not hero.cooking 		and page.is_empty() and not get_tree().paused and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED 		and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
 
@@ -159,12 +164,14 @@ func handle(event: InputEvent) -> bool:
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		if chapter == 2:
 			if host.riding or host._entry_handoff_active or hero.movement_locked: return false
-			if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				hero.staff_mode = false
-			elif RunState.has_gear("snowleaf") or inv.dish_count("ice_shot") > 0:
-				hero.staff_mode = true
+			if wheel_latch > 0.0: return true
+			wheel_latch = WHEEL_LATCH
+			# 章二的法杖是本章的武器之一，不再要求背包里有冰沙弹才切得过去
+			hero.staff_mode = event.button_index == MOUSE_BUTTON_WHEEL_UP
 			return true
+		if wheel_latch > 0.0: return true
 		if not hero.has_meta("opening_combat") and (hero.staff_mode or RunState.has_gear("snowleaf") or (chapter == 3 and inv.dish_count("ice_shot") > 0)):
+			wheel_latch = WHEEL_LATCH
 			hero.staff_mode = event.button_index == MOUSE_BUTTON_WHEEL_UP
 		return true
 	return false
@@ -451,9 +458,9 @@ func build_guide() -> void:
 		"R 备餐　Tab 背包　B 装备",
 		"F1 手册　Esc 设置／关闭",
 		"H 脱困（回到附近安全位置，不重置进度）",
-		"锅　左键挥锅　右键放爆炒火圈",
-		"法杖　按住右键瞄准　左键发射冰沙弹",
-		"获得法杖后　滚轮上切法杖，下切锅",
+		"锅　左键挥锅　右键用锅里装的料理（空锅只烧机关）",
+		"法杖　按住右键瞄准　左键发射弹药",
+		"滚轮上切法杖，下切锅",
 	]
 	if chapter == 1:
 		shortcuts.append("M 雪原地图　G 雪花指引　J 线索手记")
@@ -653,6 +660,8 @@ func _show_missing_attack_dish(id: String) -> void:
 		match id:
 			"ice_shot": notice("冰沙弹已用完 · 到料理台补充")
 			"fire_ring": notice("爆炒火圈已用完 · 到料理台补充")
+			"": notice("锅上还没装料理 · 按 Tab 打开背包，把菜装到锅右键")
+			_: notice("%s 还不能装进锅 · 这道菜还没接战斗" % dish_name(id))
 		return
 	if id == "ice_shot":
 		notice("冰沙弹已用完 · 滚轮向下切锅，或按 Tab 备餐")

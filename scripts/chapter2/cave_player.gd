@@ -18,6 +18,9 @@ var damage_reduction := 0.0
 var health_regeneration := 0.0
 const FIRE_RING_WAVE = preload("res://scenes/fire_ring_effect.tscn")
 var _jumping := false
+## 右键的按下沿自己记：物理帧里 Input.is_action_just_pressed 不可靠
+## （注入式输入在上一帧记下按下，物理帧已经翻页了），改成自己比上一帧的按住状态。
+var _skill_held := false
 ## 脚步节流：跑起来约 0.42 秒一步
 var _step_timer := 0.0
 
@@ -127,6 +130,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	pan_heat.tick(delta, not staff_mode)
+	var skill_held := Input.is_action_pressed("main_skill")
+	var skill_fresh := skill_held and not _skill_held
+	_skill_held = skill_held
 	if travel_combat and health > 0 and health_regeneration > 0 and health < max_health: heal(health_regeneration*delta)
 	if health <= 0.0:
 		return
@@ -252,20 +258,24 @@ func _physics_process(delta: float) -> void:
 		if staff_mode:
 			return
 		if pan_dish == Syrup.SYRUP_DISH:
-			if Input.is_action_just_pressed("main_skill"):
+			if skill_fresh:
 				_pour_syrup()
-		elif pan_dish == "fire_ring":
+			return
+		if pan_dish == "fire_ring":
 			if spend_dish("fire_ring"):
 				_cast_cooking_fire_ring()
-			elif Input.is_action_just_pressed("main_skill"):
+			elif skill_fresh:
 				attack_dish_missing.emit("fire_ring")
-		elif not travel_combat or has_meta("opening_combat"):
-			if not _try_terrain_fire_ring():
-				_fire_projectile()
-		elif spend_dish("fire_ring"):
-			_cast_cooking_fire_ring()
-		elif Input.is_action_just_pressed("main_skill"):
-			attack_dish_missing.emit("fire_ring")
+			return
+		# 空锅：只允许借锅气烧身边的机关（冻结货梯、冷却矿脉这些），
+		# 不再白送一发三十点伤害的弹体。
+		if pan_dish.is_empty():
+			if not _try_terrain_fire_ring() and skill_fresh:
+				attack_dish_missing.emit("")
+			return
+		# 装了一道本章还没接进战斗的菜：直接说出来，不要静默吞掉玩家这一下。
+		if skill_fresh:
+			attack_dish_missing.emit(pan_dish)
 
 
 func _process(delta: float) -> void:
@@ -958,7 +968,7 @@ func kitchen_status() -> String:
 		return "备餐中…"
 	var id := "ice_shot" if staff_mode else pan_dish
 	if id.is_empty():
-		return "调味弹"
+		return "空锅 · 右键只烧机关"
 	return "%s  × %d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
 
 func _tick_kitchen(delta: float) -> void:

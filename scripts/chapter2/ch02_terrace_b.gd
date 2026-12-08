@@ -86,18 +86,11 @@ func _build() -> void:
 	call_deferred("_clear_room_scatter")
 
 
-## 仓库里能翻出一块黄油：原料仓库本来就该有能吃的东西。
-## 带旗标，拿过就不会再刷。
+## 火山篇的家常食材按路线铺开：仓库这一间只放「运输线运来的外来货」，
+## 主食与现摘的放在小厨房灶台前，岩羊与玉米丢在运输站货斗旁，莓果和面在陶陶餐车上。
+## 拿一次就写旗标，不会无限刷。
+## （这里原本还藏着一块黄油——第一章食材，已按设计文档 §9.5 移出火山层。）
 func _build_ingredient_spots() -> void:
-	var butter := CaveIngredient.new()
-	butter.name = "Ingredient_butter"
-	butter.ingredient_id = "butter"
-	butter.flag_key = "ch02.ing_warehouse_butter"
-	butter.position = center + Vector3(-9.4, 0.7, -7.2)
-	add_child(butter)
-	# 火山篇的家常食材按路线铺开：仓库这一间只放「运输线运来的外来货」，
-	# 主食与现摘的放在小厨房灶台前，岩羊与玉米丢在运输站货斗旁，莓果和面在陶陶餐车上。
-	# 拿一次就写旗标，不会无限刷。
 	var pantry := ["curry", "cheese", "bread", "sausage"]
 	for i in pantry.size():
 		var raw: String = pantry[i]

@@ -39,39 +39,16 @@ func _build() -> void:
 	_hook_lava_hazard()
 
 
-## 低区两处补给：剩下那点巧克力与奶油藏在搬空的屋里。
-## 洞内绕路的人有料可拿，直走的人也不会空手（运输站还有一个配料箱）。
+## 低区补给：一辆搬空的车斗里还剩几穗火山玉米，埋在余温里，拿走过一阵会再长出来。
+## 绕路的人有料可拿，直走的人也不会空手（运输站还有一个配料箱）。
+## 原先这里放的是巧克力和奶油——那是第一章的料，按设计文档 §9.5 从火山层移出。
 func _build_ingredient_spots() -> void:
-	var spots := [
-		["chocolate", Vector3(-7.0, 0.7, -6.5)],
-		["cream", Vector3(9.0, 0.7, 7.5)],
-	]
-	for spec in spots:
-		var node := CaveIngredient.new()
-		var id := String(spec[0])
-		node.name = "Ingredient_%s" % id
-		node.ingredient_id = id
-		node.flag_key = "ch02.ing_low_" + id
-		node.position = entry_point + (spec[1] as Vector3)
-		add_child(node)
-	_build_respawn_spots()
-
-
-## 会长回来的两处「余温」采集点：不写旗标，拿走之后要等一阵才重新冒出来。
-## 位置取在两处已知落脚点之间，保证踩得到实地；只给愿意多绕一圈的人一点余量。
-func _build_respawn_spots() -> void:
-	var spots := [
-		["chocolate", Vector3(-1.0, 0.7, -7.5), "HotChocolate"],
-		["sugar", Vector3(7.2, 0.7, 8.2), "WarmSugar"],
-	]
-	for spec in spots:
-		var node := CaveIngredient.new()
-		var id := String(spec[0])
-		node.name = "Respawn_%s" % String(spec[2])
-		node.ingredient_id = id
-		node.respawn_seconds = 80.0
-		node.position = entry_point + (spec[1] as Vector3)
-		add_child(node)
+	var node := CaveIngredient.new()
+	node.name = "Ingredient_low_corn"
+	node.ingredient_id = "corn"
+	node.respawn_seconds = 80.0
+	node.position = entry_point + Vector3(-7.0, 0.7, -6.5)
+	add_child(node)
 
 
 # ------------------------------------------------------------------ 涂鸦

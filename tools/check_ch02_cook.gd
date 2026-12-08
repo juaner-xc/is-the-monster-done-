@@ -72,19 +72,20 @@ func _run() -> void:
 		kitchen.call("_apply_state")
 
 	# 3) 食材点幂等：拿过一次就写旗标，不会再刷
+	#    营地的教学灶边现在是番茄和蛋（第一章的巧克力/奶油/黄油/糖已按 §9.5 移出本章）
 	var hub_ingredient: CaveIngredient = null
 	for node in hub.find_children("*", "Area3D", true, false):
-		if node is CaveIngredient and (node as CaveIngredient).ingredient_id == "chocolate":
+		if node is CaveIngredient and (node as CaveIngredient).ingredient_id == "tomato":
 			hub_ingredient = node
 			break
-	_check(hub_ingredient != null, "营地里那份巧克力在场景里")
+	_check(hub_ingredient != null, "营地里那只番茄在场景里")
 	if hub_ingredient != null:
-		var before := inventory.ingredient_count("chocolate")
+		var before := inventory.ingredient_count("tomato")
 		var damage_before: float = player.basic_damage
 		hub_ingredient.call("interact", player)
-		_check(inventory.ingredient_count("chocolate") == before + 1, "拾取食材进料理背包")
+		_check(inventory.ingredient_count("tomato") == before + 1, "拾取食材进料理背包")
 		_check(is_equal_approx(player.basic_damage, damage_before), "拾取食材不再加攻击力")
-		_check(state.call("has", "ch02.ing_hub_chocolate"), "拾取食材会写持久化旗标")
+		_check(state.call("has", "ch02.ing_hub_tomato"), "拾取食材会写持久化旗标")
 
 	# 4) 合成：扣两份料、出一份硬糖、写进手记
 	inventory.add_ingredient("chocolate", 4)
@@ -183,6 +184,10 @@ func _run() -> void:
 	ui.set_heat(false)
 	ui.open()
 	_check(ui.is_open(), "料理界面能打开")
+	# 上面三口锅已经把巧克力用光了（营地那颗番茄不再补巧克力），
+	# 冷灶这一节要验的是「没火也能出锅」，先把两样料补回去。
+	inventory.add_ingredient("chocolate", 2)
+	inventory.add_ingredient("sugar", 2)
 	ui.call("_select_ingredient", "chocolate")
 	ui.call("_select_ingredient", "sugar")
 	ui.call("refresh")
@@ -219,7 +224,7 @@ func _run() -> void:
 	for entry in FoodData.RECIPES:
 		RunState.record_cooked_recipe(String((entry as Dictionary).get("id", "")))
 	var all_feat := FEATS.check_all()
-	_check(all_feat.contains("四样食材"), "六道菜齐了会记一条总会话")
+	_check(all_feat.contains("火山十二样"), "十四道火山菜齐了会记一条总会话")
 	_check(FEATS.earned().size() == FEATS.ORDER.size(), "见闻都点亮了")
 	if journal_page != null:
 		ui.call("_toggle_page")
@@ -234,21 +239,24 @@ func _run() -> void:
 	_check(not ui.is_open(), "料理界面能关上")
 	ui.queue_free()
 
-	# 9) 任务卡支线：做出甜点后不再提示去备餐
+	# 9) 任务卡支线：做出一道火山菜后不再提示去备餐
+	#    （原先喂的是一道第一章甜点，那些料已按 §9.5 移出本章，支线判定改成火山菜）
 	state.call("set_flag", "ch02.area_kitchen", true)
+	inventory.add_dish("dish_tomato_egg", 1)
 	var objective: Script = load("res://scripts/chapter2/ch02_objective.gd")
 	var side: Dictionary = objective.side()
-	_check(side.is_empty(), "做出甜点后料理支线自动收起")
+	_check(side.is_empty(), "做出一道火山菜后料理支线自动收起")
 
 	# 10) 洞内会长回来的采集点：拿走不写旗标，冷却期间不给提示，也不消失
+	#     （低区现在只留一处「余温玉米」，不再是两处第一章食材）
 	var low_zone = scene.get("low_zone")
 	_check(low_zone != null, "低区已生成")
 	if low_zone != null:
 		var respawns: Array[CaveIngredient] = []
-		for node in low_zone.find_children("Respawn_*", "Area3D", true, false):
-			if node is CaveIngredient:
+		for node in low_zone.find_children("Ingredient_*", "Area3D", true, false):
+			if node is CaveIngredient and (node as CaveIngredient).respawn_seconds > 0.0:
 				respawns.append(node)
-		_check(respawns.size() >= 2, "低区有两处会长回来的采集点")
+		_check(respawns.size() >= 1, "低区有会长回来的采集点（%d）" % respawns.size())
 		if not respawns.is_empty():
 			var spot := respawns[0]
 			_check(spot.respawn_seconds > 0.0, "采集点带冷却时间")
@@ -347,7 +355,13 @@ func _run() -> void:
 	var amber_hp: float = foe.get("hp")
 	foe.call("take_damage", 10.0)
 	var amber_hit := amber_hp - float(foe.get("hp"))
-	_check(is_equal_approx(amber_hit, 15.0), "琥珀碎裂那一击是 ×1.5（实际 %.1f）" % amber_hit)
+	# 琥珀封住时同时挂减速，但 ch02_enemy.take_damage 在琥珀状态下把减速窗口按 1.0 算：
+	# 「封住再敲」就是 ×1.5，不叠 ×1.2（否则 1.8 倍，玩家读不出这条规则）。
+	# 所以这里断的是 1.5，减速窗口只在非琥珀的普通命中里生效。
+	_check(is_equal_approx(amber_hit, 15.0),
+			"琥珀碎裂那一击是 ×1.5，不与减速窗口叠加（实际 %.1f）" % amber_hit)
+	_check(is_equal_approx(float(foe.call("damage_window_mult")), 1.2),
+			"琥珀确实挂了减速，但破壳这一下不吃它（窗口 ×%.2f）" % float(foe.call("damage_window_mult")))
 	_check(not bool(foe.call("amber_active")), "敲过就碎了，不能连着吃")
 	# 章二这类杂兵走 ch02_enemy.gd；仓库搬运机和第三章杂兵走 scenes/enemy.tscn，
 	# 两条脚本都要有琥珀，这里把另一条也验一遍，免得只修了其中一半。
@@ -369,6 +383,20 @@ func _run() -> void:
 	#     代价是这段时间人站在炉边、不在侧阀旁边 —— 窗口一收口就不能再借。
 	var tap = scene.find_child("OverloadTap", true, false)
 	_check(tap != null, "千席宴炉侧面接了炉压取火口")
+
+	# 14b) 宴炉进场的西侧要有最后一台备餐灶：
+	#      厨房到这儿要爬两层、八十多米，Boss 战前得能就地补餐、改槽位。
+	var prep = scene.find_child("ArenaPrepStation", true, false)
+	_check(prep != null, "宴炉进场的西侧摆了备餐灶")
+	if prep != null:
+		_check(prep is CookingStation, "备餐灶是能打开料理台的那一种")
+		_check(bool(prep.get("build_prop")), "备餐灶自己带灶体，不是一块空地")
+		var prep_at: Vector3 = (prep as Node3D).global_position
+		var boss_node = scene.find_child("ThousandBanquet", true, false)
+		if boss_node != null:
+			var gap := Vector2(prep_at.x, prep_at.z).distance_to(
+					Vector2((boss_node as Node3D).global_position.x, (boss_node as Node3D).global_position.z))
+			_check(gap > 6.0, "备餐灶离炉体够远，不会站在火口上做菜（%.1f 米）" % gap)
 	if tap != null and boss != null:
 		player.pan_dish = "dish_lava_candy"
 		player.pan_heat.value = 10.0

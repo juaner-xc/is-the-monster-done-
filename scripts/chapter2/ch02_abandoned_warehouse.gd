@@ -575,16 +575,8 @@ func _crate(at: Vector3, size: float, yaw: float) -> void:
 	_box(root, Vector3(0, size * 0.51, 0), Vector3(size * 0.14, 0.04, size), _iron, "Band")
 
 func _build_rewards() -> void:
-	for spec in [["snow_cream", Vector3(-18, 0.55, -2.9)], ["winter_honey", Vector3(-22.3, 0.55, 3.2)], ["chocolate", Vector3(-20.4, 0.55, -3.3)]]:
-		var ingredient := CaveIngredient.new()
-		ingredient.name = "WarehouseIngredient_" + str(spec[0])
-		ingredient.ingredient_id = str(spec[0])
-		ingredient.flag_key = "ch02.side_warehouse_ingredient_" + str(spec[0])
-		ingredient.position = spec[1]
-		add_child(ingredient)
-		ingredient.picked_up.connect(func(id: String):
-			AUDIO.play_3d(self, "plate_clink", ingredient.global_position, -11.0, 14.0)
-			_notice("拾取 " + FoodData.ingredient_name(id)))
+	# 这里原本摆着雪绒奶油、冬藏蜜糖、巧克力三份「旧仓存货」——都是第一章的料。
+	# 按设计文档 §9.5，火山层不该出现它们，所以只留卷宗类奖励（黄金食谱残页 / 运输记录）。
 	var paper := _glow(Color("dfc78f"), Color("9a672f"), 0.23)
 	var gold := _glow(Color("f5cb65"), Color("ebae37"), 0.65)
 	_make_document(Vector3(-24.4, 0.98, -0.5), "拾取黄金食谱残页", GOLD_FLAG, gold, [
@@ -814,15 +806,8 @@ func _build_frozen_lift() -> void:
 	_lift_call.remove_from_group("interactable")
 	_lantern(Vector3(-33.25, 3.8, 15.9))
 
-	var supplies := CaveIngredient.new()
-	supplies.name = "UpperShelfButter"
-	supplies.ingredient_id = "butter"
-	supplies.flag_key = "ch02.hidden_lift_butter"
-	supplies.position = Vector3(-32.5, 4.13, 14.7)
-	add_child(supplies)
-	supplies.picked_up.connect(func(id: String):
-		AUDIO.play_3d(self, "plate_clink", supplies.global_position, -11.0, 14.0)
-		_notice("拾取 " + FoodData.ingredient_name(id)))
+	# 上层货架原本藏着一块黄油（第一章食材），已按 §9.5 移出；
+	# 这层改成纯探索奖励，物件本身（货架、灯、升降台）不动。
 
 func _thaw_lift() -> void:
 	_lift_ice.hide()

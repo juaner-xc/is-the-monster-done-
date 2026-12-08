@@ -113,9 +113,11 @@ static func cooking_side_open() -> bool:
 	return not cooking_side_done()
 
 
-## 做出任意一道甜点就算完成；冰沙弹/火圈是战斗道具，不顶这一条。
+## 做出任意一道火山家常菜就算完成；冰沙弹/火圈是战斗道具，不顶这一条。
+## 原先这里查的是四道第一章甜点（熔岩甜羹 / 焦香糖油 / 熔岩硬糖 / 柔滑乳酱），
+## 那些料已按 §9.5 移出火山层——再查它们等于把支线锁死。
 static func cooking_side_done() -> bool:
-	for id in ["dish_lava_pudding", "dish_caramel_oil", "dish_lava_candy", "dish_smooth_sauce"]:
-		if RunState.cooking_inventory.dish_count(id) > 0:
+	for recipe in FoodData.volcano_recipes():
+		if RunState.cooking_inventory.dish_count(String(recipe.get("dish", ""))) > 0:
 			return true
 	return false

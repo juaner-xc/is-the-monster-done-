@@ -17,6 +17,7 @@ const VALVE_SCRIPT := preload("res://scripts/chapter2/ch02_valve.gd")
 const OBJECTIVE := preload("res://scripts/chapter2/ch02_objective.gd")
 const BOSS_SCRIPT := preload("res://scripts/chapter2/ch02_boss.gd")
 const TAP_SCRIPT := preload("res://scripts/chapter2/ch02_overload_tap.gd")
+const STATION_SCRIPT := preload("res://scripts/chapter2/cooking_station.gd")
 const LAVA_SCRIPT := preload("res://scripts/chapter2/ch02_lava_zone.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
@@ -474,8 +475,10 @@ func _make_upgrade(pos: Vector3) -> Node3D:
 	pickup.interact_range = 2.6
 	pickup.prompt_text = "按 [F] 取走配料箱里的东西"
 	pickup.flag_key = "ch02.upgrade"
-	pickup.items = ["chocolate", "sugar"]
-	pickup.message = "拿到巧克力、糖各一份。料理手记：巧克力＋糖 → 熔岩硬糖，短时提升攻击。"
+	# 原先给的是巧克力 + 糖（第一章食材，做熔岩硬糖）。按 §9.5 换成本章的咖喱粉 + 大米：
+	# 咖喱饭是本章挂 overload_bonus 的那道攻击菜，这只箱子的用途（备战强化）不变。
+	pickup.items = ["curry", "rice"]
+	pickup.message = "拿到咖喱粉、大米各一份。料理手记：咖喱＋米 → 咖喱饭，过载时咬得最狠。"
 	node.add_child(pickup)
 	return node
 
@@ -677,6 +680,17 @@ func _build_boss_arena() -> void:
 	tap.boss = _boss
 	tap.hint_target = self
 	_container.add_child(tap)
+
+	# 战前备餐台：千席宴炉是本章唯一一场硬仗，而从厨房走到这儿要爬两层、跑八十多米。
+	# 所以把最后一台灶放在进场的西侧，玩家一进门就能补餐、改槽位，不用再跑回去。
+	# 它同时是「进场前最后一次读配方」的地方：站在这儿做出来的东西，下一场就要用。
+	var prep := STATION_SCRIPT.new()
+	prep.name = "ArenaPrepStation"
+	prep.station_name = "宴炉前的灶"
+	prep.interact_range = 3.2
+	prep.build_prop = true
+	prep.position = center + Vector3(-9.5, 0.0, 9.0)
+	_container.add_child(prep)
 
 	_build_elevator(center)
 	_build_rift(center)
@@ -1019,7 +1033,7 @@ class Ch02Pickup extends Node3D:
 		if get_prompt().is_empty():
 			return
 		Ch02State.set_flag(flag_key, true)
-		var list: Array = items if not items.is_empty() else ["chocolate", "sugar"]
+		var list: Array = items if not items.is_empty() else ["corn", "egg"]
 		for item in list:
 			RunState.cooking_inventory.add_ingredient(String(item))
 		if message != "":

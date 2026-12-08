@@ -512,7 +512,10 @@ func _run() -> void:
 	# 面包 / 奶酪各允许两处：仓库冷藏箱 + 厨房灶边。
 	# 理由：披萨（面包 + 奶酪）是远程弹药，必须能在「有灶的地方」做出来，
 	# 否则玩家要跑到仓库台地 B 拿料、再折回厨房的灶，远程路线实际走不通。
-	var double_ok := {"bread": 2, "cheese": 2}
+	# 番茄 / 蛋 / 玉米也各两处，都是「第一站给一对能开锅的料」：
+	#   营地灶边番茄 + 蛋（第一次教学就做番茄炒蛋）；
+	#   低区余温玉米（拿完 80 秒会再长）+ 运输站货斗玉米。
+	var double_ok := {"bread": 2, "cheese": 2, "tomato": 2, "egg": 2, "corn": 2}
 	var duplicated: Array[String] = []
 	for id in seen:
 		var want := int(double_ok.get(String(id), 1))

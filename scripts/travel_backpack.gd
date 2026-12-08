@@ -133,10 +133,17 @@ func setup(on_close: Callable, on_prep: Callable, on_station: Callable, _on_ques
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_scroll.follow_focus = true
 	_place(_frame,_scroll,Rect2(248,193,542,390))
+	# 滚动条要看得见：火山篇一进料理页就是二十多格，只露三行，
+	# 没有条就等于告诉玩家「下面没有了」。
+	_scroll.get_v_scroll_bar().custom_minimum_size.x = 10
 	_grid = GridContainer.new()
 	_grid.columns = COLUMNS
 	_grid.add_theme_constant_override("h_separation",8)
 	_grid.add_theme_constant_override("v_separation",8)
+	# 首尾各留 6px，滚动到底时最后一行不会被滚动条/边框硬切掉半个名字。
+	_grid.add_theme_constant_override("h_separation", 8)
+	_grid.offset_top = 6
+	_grid.offset_bottom = -6
 	_scroll.add_child(_grid)
 	_empty_label = _label(_frame,"这里还没有物品。",19,MUTED,Rect2(250,325,530,55))
 	_empty_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -175,6 +182,7 @@ func setup(on_close: Callable, on_prep: Callable, on_station: Callable, _on_ques
 	var reader := _detail_reader
 	reader.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	reader.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	reader.get_v_scroll_bar().custom_minimum_size.x = 8
 	_place(detail,reader,Rect2(18,365,274,65))
 	_detail_text.reparent(reader,false)
 	_detail_text.clip_text = false
@@ -237,14 +245,219 @@ void fragment(){
 func _texture(kind: String) -> Texture2D:
 	if _icon_cache.has(kind): return _icon_cache[kind]
 	var path := ICON_DIR + kind + ".png"
-	if not ResourceLoader.exists(path) and not FileAccess.file_exists(path): path = ICON_DIR+"ingredient.png"
 	var tex: Texture2D
-	if ResourceLoader.exists(path): tex = load(path) as Texture2D
+	if ResourceLoader.exists(path):
+		tex = load(path) as Texture2D
 	elif FileAccess.file_exists(path):
 		var img := Image.load_from_file(path)
 		if img != null: tex = ImageTexture.create_from_image(img)
+	else:
+		# 火山篇的 12 样食材、14 道菜在 assets 里没有图：以前一律退回 ingredient.png，
+		# 结果满屏同一个绿方块，玩家分不出哪道是哪道。缺图时按数据画一张。
+		tex = _paint_icon(kind)
 	_icon_cache[kind] = tex
 	return tex
+
+
+const ICON := 72
+
+func _paint_icon(kind: String) -> Texture2D:
+	var ss := 2
+	var img := Image.create(ICON * ss, ICON * ss, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	if FoodData.DISHES.has(kind):
+		_paint_dish(img, kind)
+	elif FoodData.INGREDIENTS.has(kind):
+		_paint_ingredient(img, kind)
+	else:
+		return load(ICON_DIR + "ingredient.png") as Texture2D
+	img.resize(ICON, ICON, Image.INTERPOLATE_LANCZOS)
+	return ImageTexture.create_from_image(img)
+
+
+# ---------------------------------------------------------------- 绘制基元
+func _k(img: Image) -> float:
+	return float(img.get_width()) / float(ICON)
+
+func _circle(img: Image, cx: float, cy: float, r: float, col: Color) -> void:
+	var k := _k(img)
+	for y in range(int((cy - r) * k), int((cy + r) * k) + 1):
+		for x in range(int((cx - r) * k), int((cx + r) * k) + 1):
+			if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
+				continue
+			var dx := (float(x) + 0.5) / k - cx
+			var dy := (float(y) + 0.5) / k - cy
+			if dx * dx + dy * dy <= r * r:
+				img.set_pixel(x, y, col)
+
+func _ellipse(img: Image, cx: float, cy: float, rx: float, ry: float, col: Color) -> void:
+	var k := _k(img)
+	for y in range(int((cy - ry) * k), int((cy + ry) * k) + 1):
+		for x in range(int((cx - rx) * k), int((cx + rx) * k) + 1):
+			if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
+				continue
+			var dx := ((float(x) + 0.5) / k - cx) / rx
+			var dy := ((float(y) + 0.5) / k - cy) / ry
+			if dx * dx + dy * dy <= 1.0:
+				img.set_pixel(x, y, col)
+
+func _rect(img: Image, x0: float, y0: float, x1: float, y1: float, col: Color) -> void:
+	var k := _k(img)
+	for y in range(int(y0 * k), int(y1 * k) + 1):
+		for x in range(int(x0 * k), int(x1 * k) + 1):
+			if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
+				continue
+			img.set_pixel(x, y, col)
+
+func _round_rect(img: Image, x0: float, y0: float, x1: float, y1: float, r: float, col: Color) -> void:
+	var k := _k(img)
+	for y in range(int(y0 * k), int(y1 * k) + 1):
+		for x in range(int(x0 * k), int(x1 * k) + 1):
+			if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
+				continue
+			var px := (float(x) + 0.5) / k
+			var py := (float(y) + 0.5) / k
+			var cx := clampf(px, x0 + r, x1 - r)
+			var cy := clampf(py, y0 + r, y1 - r)
+			var dx := px - cx
+			var dy := py - cy
+			if dx * dx + dy * dy <= r * r:
+				img.set_pixel(x, y, col)
+
+func _tri(img: Image, a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
+	var k := _k(img)
+	var lo := Vector2(minf(a.x, minf(b.x, c.x)), minf(a.y, minf(b.y, c.y)))
+	var hi := Vector2(maxf(a.x, maxf(b.x, c.x)), maxf(a.y, maxf(b.y, c.y)))
+	for y in range(int(lo.y * k), int(hi.y * k) + 1):
+		for x in range(int(lo.x * k), int(hi.x * k) + 1):
+			if x < 0 or y < 0 or x >= img.get_width() or y >= img.get_height():
+				continue
+			var p := Vector2((float(x) + 0.5) / k, (float(y) + 0.5) / k)
+			var d1 := (b - a).cross(p - a)
+			var d2 := (c - b).cross(p - b)
+			var d3 := (a - c).cross(p - c)
+			if (d1 >= 0.0 and d2 >= 0.0 and d3 >= 0.0) or (d1 <= 0.0 and d2 <= 0.0 and d3 <= 0.0):
+				img.set_pixel(x, y, col)
+
+
+# ---------------------------------------------------------------- 食材图
+func _paint_ingredient(img: Image, id: String) -> void:
+	var base := FoodData.ingredient_color(id)
+	if base == Color(1, 1, 1) and not FoodData.INGREDIENTS.has(id):
+		base = Color("c9a06a")
+	var dark := base.darkened(0.34)
+	var light := base.lightened(0.30)
+	match id:
+		"corn":
+			_ellipse(img, 36, 34, 8.5, 19, base)
+			for i in 6:
+				_ellipse(img, 36 - 4 + (i % 2) * 5.0, 22 + i * 5.2, 2.1, 2.1, light)
+			_tri(img, Vector2(28, 30), Vector2(15, 20), Vector2(28, 52), Color("6f9a44"))
+			_tri(img, Vector2(44, 30), Vector2(57, 20), Vector2(44, 52), Color("5d8539"))
+		"egg":
+			_ellipse(img, 36, 37, 15, 19, Color("f6ead2"))
+			_ellipse(img, 31, 31, 5.5, 8, Color("ffffff"))
+			_ellipse(img, 36, 40, 15.5, 19.5, Color("d9c8a6"))
+		"tomato":
+			_circle(img, 36, 39, 16, base)
+			_circle(img, 30, 33, 4.5, light)
+			_rect(img, 34, 20, 38, 26, Color("5d7d3a"))
+			_ellipse(img, 36, 24, 10, 3.6, Color("5d7d3a"))
+		"potato":
+			_ellipse(img, 36, 38, 18, 14.5, base)
+			for p in [Vector2(30, 33), Vector2(42, 36), Vector2(34, 44), Vector2(44, 46)]:
+				_circle(img, p.x, p.y, 1.8, dark)
+		"rice":
+			for i in 6:
+				_ellipse(img, 26 + (i % 3) * 10.0, 31 + int(i / 3) * 13, 5.4, 3.4, Color("f7f0dd"))
+		"cheese":
+			_tri(img, Vector2(20, 50), Vector2(52, 50), Vector2(52, 22), base)
+			_circle(img, 40, 42, 3.0, dark)
+			_circle(img, 46, 36, 2.2, dark)
+			_rect(img, 20, 49, 52, 51, dark)
+		"sausage":
+			_round_rect(img, 16, 30, 56, 46, 7, base)
+			_circle(img, 16 + 1, 38, 4.5, base)
+			_rect(img, 22, 31, 24, 45, dark)
+			_rect(img, 48, 31, 50, 45, dark)
+			_rect(img, 30, 32, 40, 34, light)
+		"curry":
+			_round_rect(img, 24, 18, 48, 54, 4, base)
+			_rect(img, 24, 18, 48, 23, light)
+			_rect(img, 24, 30, 48, 42, dark)
+			_circle(img, 36, 36, 3.2, light)
+		"bread":
+			_round_rect(img, 18, 30, 54, 50, 9, base)
+			_rect(img, 20, 34, 52, 40, light)
+			for i in 3:
+				_rect(img, 26 + i * 8, 26, 28 + i * 8, 34, dark)
+		"berry":
+			for p in [Vector2(29, 34), Vector2(43, 34), Vector2(36, 45), Vector2(30, 44), Vector2(42, 45)]:
+				_circle(img, p.x, p.y, 6.6, base)
+			_circle(img, 30, 30, 2.4, light)
+			_ellipse(img, 36, 22, 9, 3.2, Color("5d7d3a"))
+		"noodle":
+			for i in 4:
+				_round_rect(img, 20 + i * 8, 22, 26 + i * 8, 50, 3, base)
+			_rect(img, 20, 33, 52, 36, dark)
+			_rect(img, 20, 44, 52, 47, dark)
+		"mutton":
+			_round_rect(img, 18, 26, 54, 50, 12, base)
+			_rect(img, 26, 32, 46, 34, light)
+			_rect(img, 26, 42, 44, 44, light)
+			_circle(img, 46, 28, 5, Color("efe3d2"))
+		_:
+			_round_rect(img, 20, 22, 52, 52, 9, base)
+			_rect(img, 22, 28, 50, 31, light)
+
+
+# ---------------------------------------------------------------- 料理图
+const DISH_SHAPES := {
+	"dish_kebab": "skewer", "dish_pizza": "wedge", "dish_corn_tortilla": "flat",
+	"dish_jam_bread": "flat", "dish_burger": "stack",
+	"dish_potato_stew": "bowl", "dish_corn_soup": "bowl", "dish_claypot_rice": "bowl",
+	"dish_borscht": "bowl", "dish_cold_noodle": "bowl",
+}
+
+func _paint_dish(img: Image, id: String) -> void:
+	var dish := FoodData.dish_color(id)
+	var shape := String(DISH_SHAPES.get(id, "mound"))
+	# 盘子：外圈深、盘沿亮、盘心按菜的底色压暗
+	_circle(img, 36, 38, 31, Color("241d19"))
+	_circle(img, 36, 38, 29, Color("3c332b"))
+	_circle(img, 36, 38, 25, dish.darkened(0.55))
+	_circle(img, 36, 38, 23, dish.darkened(0.42))
+	match shape:
+		"skewer":
+			_rect(img, 20, 40, 52, 43, Color("8a6a44"))
+			for i in 3:
+				_round_rect(img, 24 + i * 9, 28 + i * 4, 34 + i * 9, 40 + i * 4, 3, dish)
+				_circle(img, 29 + i * 9, 33 + i * 4, 1.6, dish.lightened(0.35))
+		"wedge":
+			_tri(img, Vector2(22, 50), Vector2(52, 50), Vector2(37, 22), dish)
+			_tri(img, Vector2(22, 50), Vector2(52, 50), Vector2(37, 26), dish.lightened(0.12))
+			for p in [Vector2(33, 42), Vector2(42, 44), Vector2(37, 36)]:
+				_circle(img, p.x, p.y, 2.2, dish.darkened(0.4))
+		"flat":
+			_ellipse(img, 36, 38, 21, 14, dish)
+			_ellipse(img, 33, 34, 12, 8, dish.lightened(0.16))
+			_circle(img, 44, 42, 2.4, dish.darkened(0.35))
+		"stack":
+			_round_rect(img, 20, 44, 52, 50, 3, dish.darkened(0.28))
+			_round_rect(img, 21, 36, 51, 43, 3, dish)
+			_round_rect(img, 22, 28, 50, 35, 5, dish.lightened(0.18))
+			_rect(img, 23, 42, 49, 44, Color("6f9a44"))
+		"bowl":
+			_circle(img, 36, 38, 20, dish)
+			_circle(img, 36, 38, 12, dish.lightened(0.14))
+			for i in 5:
+				_circle(img, 28 + i * 4.0, 36 + (i % 2) * 4.0, 1.7, dish.darkened(0.3))
+		_:
+			_circle(img, 36, 40, 17, dish)
+			_circle(img, 31, 34, 7.5, dish.lightened(0.18))
+			for p in [Vector2(43, 42), Vector2(37, 47), Vector2(46, 34), Vector2(30, 44), Vector2(40, 36)]:
+				_circle(img, p.x, p.y, 1.9, dish.darkened(0.32))
+
 
 func _image(kind: String) -> TextureRect:
 	var art := TextureRect.new()
@@ -323,11 +536,27 @@ func _switch_category(index: int,reset: bool) -> void:
 	if index==0:
 		for group in _groups: items.append_array(group)
 	else: items = _groups[index-1]
+	# 料理页多一行「近身 2 · 远程 2 · 防护 4」：不用点进每一格就知道手上有什么角色。
+	if index == 3:
+		var role_counts := {}
+		for entry in items:
+			var role := String((entry as Dictionary).get("role",""))
+			if not role.is_empty():
+				role_counts[role] = int(role_counts.get(role,0)) + 1
+		var parts := PackedStringArray()
+		for pair in [["melee","近身"],["ammo","远程"],["guard","防护"],["supply","补给"]]:
+			var n := int(role_counts.get(pair[0],0))
+			if n > 0: parts.append("%s%d" % [pair[1],n])
+		if not parts.is_empty():
+			_category_caption.text = "%s · %s" % [CAPTIONS[3]," · ".join(parts)]
 	for child in _grid.get_children():
 		_grid.remove_child(child)
 		child.queue_free()
 	_slots.clear()
 	_count_label.text = "%d 种物品" % items.size()
+	# 一屏三行；超过就明确写「可下翻」，免得玩家以为格子只有这些。
+	if items.size() > COLUMNS * 3:
+		_count_label.text = "%d 种 · 滚轮下翻" % items.size()
 	_empty_label.visible = items.is_empty()
 	# One item in one tile, no stacks of empty slots.
 	for entry in items:
@@ -382,7 +611,10 @@ func _item_slot(entry: Dictionary,accent: Color) -> Button:
 func _select(key: String) -> void:
 	_selected = key
 	var entry: Dictionary = _entries.get(key,{})
-	if _slots.has(key): _slots[key].set_pressed_no_signal(true)
+	if _slots.has(key):
+		_slots[key].set_pressed_no_signal(true)
+		# 选中项可能在滚动区外（切分类、从任务卡跳进某件物品），顺手把它滚进视野
+		_scroll.call_deferred("ensure_control_visible", _slots[key])
 	_detail_title.text = entry.get("title","未选择物品")
 	_detail_art.texture = _texture(entry.icon) if not entry.is_empty() else null
 	_detail_meta.text = "%s   /   %s" % [entry.get("category",""),entry.get("badge","")] if not entry.is_empty() else "旅途收藏"

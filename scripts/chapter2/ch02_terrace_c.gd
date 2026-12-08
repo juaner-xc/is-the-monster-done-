@@ -569,10 +569,7 @@ func _build_prep_row() -> void:
 	# 料理台就架在右边这口灶眼上：全程唯一一处「拿料就能做」的灶。
 	_build_cooking_station(hob_x + 0.30, z0)
 	# 台前地上两只筐：居民先把料搁在这儿，等人来备餐
-	_add_ingredient_spot("sugar", Vector3(x0 + 3.0, center.y + 0.7, z0 + 1.15),
-			"ch02.ing_kitchen_sugar")
-	_add_ingredient_spot("cream", Vector3(x0 + 4.6, center.y + 0.7, z0 + 1.15),
-			"ch02.ing_kitchen_cream")
+	# （原先这里放的是糖和奶油，属于第一章食材，已按设计文档 §9.5 移出火山层）
 	# 火山篇的主食筐：米、蛋、番茄、土豆摆在灶台前沿，够在灶上先做一份蛋炒饭或番茄炒蛋。
 	# 其余食材按路线散在仓库、运输站货斗与陶陶餐车，见 ch02_terrace_b.gd 与 volcano_cave.gd。
 	var staples := ["rice", "egg", "tomato", "potato"]
@@ -580,6 +577,14 @@ func _build_prep_row() -> void:
 		var raw: String = staples[i]
 		_add_ingredient_spot(raw, Vector3(x0 + 2.0 + 1.7 * float(i), center.y + 0.7, z0 + 2.85),
 				"ch02.ing_stove_" + raw)
+	# 灶边再加一份面包与奶酪：披萨是「面包 + 奶酪」，而这两样原本只在仓库台地 B。
+	# 远程弹药必须能在有灶的地方做出来，否则玩家得跑 40 米拿料再折回来，远程路线等于断了。
+	# 这两样允许在两处出现（仓库冷藏箱 + 厨房灶边），其余食材仍然各一处。
+	for i in 2:
+		var extra: String = String(["bread", "cheese"][i])
+		_add_ingredient_spot(extra,
+				Vector3(x0 + 3.0 + 1.5 * float(i), center.y + 0.7, z0 + 3.65),
+				"ch02.ing_stove_" + extra)
 
 	# 台面陈设：案板、蔬菜、陶罐、香料罐
 	_deco_box(Vector3(0.95, 0.05, 0.55), Vector3(x0 + 2.95, center.y + 1.03, z0 + 0.10),
@@ -628,6 +633,11 @@ func _build_cooking_station(x: float, z: float) -> void:
 	_cooking_station.name = "KitchenCookingStation"
 	_cooking_station.station_name = "备用小灶"
 	_cooking_station.interact_range = 3.2
+	# 这台是架在上面已经搭好的右灶眼上的：不要自己再砌一座灶、再冒一份蒸汽，
+	# 只留悬浮标签——「两台灶眼哪台能按 F」靠它区分。
+	_cooking_station.build_prop = false
+	_cooking_station.show_steam = false
+	_cooking_station.show_ring = false
 	_cooking_station.position = Vector3(x, center.y + 1.05, z)
 	add_child(_cooking_station)
 

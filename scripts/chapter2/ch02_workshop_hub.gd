@@ -2248,16 +2248,22 @@ func _build_cooking_station() -> void:
 	station.station_name = "营地厨台"
 	station.set_heat(true)
 	station.position = Vector3(-8.4, 0.4, 4.4) if docked else Vector3(-6.8, 0.4, 4.2)
+	# 这里原本只有一块空地加两片铜挡板，玩家看不出「灶在哪」。
+	# 让它自己砌一座能认出来的灶，并把灶体落回地面（节点原点在操作台高度）。
+	station.build_prop = true
+	station.prop_offset_y = _living_floor_offset() - station.position.y
 	add_child(station)
 	_hub_station = station
+	# 灶边只放两只筐：番茄和蛋。第一次在这台灶上开锅，做的就是番茄炒蛋。
+	# 巧克力 / 奶油 / 黄油 / 糖是第一章的料，设计文档 §9.5 写明火山层一个都不出现，
+	# 所以这里不再铺那四样（它们原本被当成「教学用熟悉的料」，直接造成本章食材串味）。
 	var spots := {
-		"chocolate": Vector3(-10.6, 0.7, 3.7),
-		"cream": Vector3(-8.9, 0.7, 3.7),
-		"butter": Vector3(-7.2, 0.7, 3.7),
-		"sugar": Vector3(-5.5, 0.7, 3.7),
+		"tomato": Vector3(-10.6, 0.7, 3.7),
+		"egg": Vector3(-8.9, 0.7, 3.7),
 	}
 	for id in spots:
 		var ingredient := CaveIngredient.new()
+		ingredient.name = "Ingredient_" + String(id)
 		ingredient.ingredient_id = id
 		ingredient.flag_key = "ch02.ing_hub_" + String(id)
 		ingredient.position = spots[id]

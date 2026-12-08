@@ -21,7 +21,7 @@ extends Node
 ## ── 旧退货仓支线 ─────────────────────────────────────
 ##   ch02.heard_old_return_warehouse · ch02.side_warehouse_gold_page
 ##   ch02.side_warehouse_record · ch02.side_warehouse_box_number（"W-C073"）
-##   ch02.side_warehouse_syrup_supply · ch02.side_warehouse_ingredient_<食材>
+##   ch02.side_warehouse_syrup_supply
 ##
 ## ── 返程线（章末出口）────────────────────────────────
 ##   player_has_golden_fragment（裸名，返程空车底下那页）
@@ -31,7 +31,7 @@ extends Node
 ##   ch02.area_kitchen · ch02.bell_used
 ##   ch02.lunch_taken / lunch_warmed / lunch_delivered
 ##   ch02.frost_upgrade · ch02.furnace_door_taken / furnace_door_fitted
-##   ch02.upgrade · ch02.hidden_lift_butter
+##   ch02.upgrade（主炉控制区的配料箱：咖喱粉 + 大米）
 ##   ch02.ing_* · ch02.seen_* · ch02.heard_*
 ##   ch02.feat_*（料理见闻四件，见 cooking_feats.gd）
 ##   has_bell · taotao_valve_solved · volc_workshop_supply_ready（均为裸名）

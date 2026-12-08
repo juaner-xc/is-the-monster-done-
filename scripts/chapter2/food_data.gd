@@ -193,7 +193,9 @@ const VOLCANO_INGREDIENTS := ["corn", "mutton", "egg", "potato", "tomato", "rice
 ## 一道菜可以挂多个 tag；以后加新菜只改这张表，敌人脚本一行都不用动。
 const TAGS := {
 	"dish_lava_candy": ["overload_bonus"],  # 炉子过载时咬得最狠（Boss ×1.5）
-	"dish_curry_rice": ["slow"],            # 减速 = 硬直窗口
+	# 咖喱饭接上同一档：熔岩硬糖用第一章食材，实机上已经做不出来了（§9.5），
+	# 只留一条拿不到的菜挂着 tag 等于没有。咖喱饭是本篇能真的做出来的那道。
+	"dish_curry_rice": ["slow", "overload_bonus"],  # 减速 = 硬直窗口
 }
 
 
@@ -229,6 +231,28 @@ static func volcano_ingredient_ids() -> Array[String]:
 	for id in VOLCANO_INGREDIENTS:
 		ids.append(String(id))
 	return ids
+
+
+## 这条配方是不是只用本章食材（火山篇 14 道）
+## 目标判定、料理见闻都靠它把第一章的旧甜点挡在外面。
+static func is_volcano_recipe(recipe: Dictionary) -> bool:
+	var inputs: Array = recipe.get("inputs", [])
+	if inputs.is_empty():
+		return false
+	for id in inputs:
+		if not VOLCANO_INGREDIENTS.has(String(id)):
+			return false
+	return true
+
+
+## 只用本章食材的配方（火山篇 14 道）
+static func volcano_recipes() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for entry in RECIPES:
+		var recipe: Dictionary = entry
+		if is_volcano_recipe(recipe):
+			list.append(recipe)
+	return list
 
 
 ## 一场能出几份：远程弹药 3 份，其余 1 份。

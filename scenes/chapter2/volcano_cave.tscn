@@ -1629,39 +1629,6 @@ mesh = ExtResource("19_r4x3d")
 
 [node name="Kitchen" type="Node3D" parent="Terrain_Main/Props" unique_id=423229459]
 
-[node name="Stove_CookingStation" type="Node3D" parent="Terrain_Main/Props/Kitchen" unique_id=1592134494]
-transform = Transform3D(1.2380035, 0, -0.84696376, 0, 1.5, 0, 0.84696376, 0, 1.2380035, 4.5, 0.021797247, -3.5)
-
-[node name="StoveBody" type="MeshInstance3D" parent="Terrain_Main/Props/Kitchen/Stove_CookingStation" unique_id=990306344]
-material_override = ExtResource("29_f8ip7")
-mesh = ExtResource("30_v4q8e")
-
-[node name="StoveCollision" type="StaticBody3D" parent="Terrain_Main/Props/Kitchen/Stove_CookingStation" unique_id=300315538]
-collision_mask = 0
-
-[node name="StoveShape" type="CollisionShape3D" parent="Terrain_Main/Props/Kitchen/Stove_CookingStation/StoveCollision" unique_id=887109636]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
-shape = SubResource("BoxShape3D_au4bd")
-
-[node name="Pot" type="MeshInstance3D" parent="Terrain_Main/Props/Kitchen/Stove_CookingStation" unique_id=1497005727]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0.1)
-material_override = ExtResource("31_pxqxs")
-mesh = ExtResource("32_25mvr")
-
-[node name="IronGrate" type="MeshInstance3D" parent="Terrain_Main/Props/Kitchen/Stove_CookingStation" unique_id=849120117]
-material_override = ExtResource("31_pxqxs")
-mesh = ExtResource("33_6xwi2")
-
-[node name="Ember" type="MeshInstance3D" parent="Terrain_Main/Props/Kitchen/Stove_CookingStation" unique_id=933166019]
-material_override = ExtResource("34_00hgy")
-mesh = ExtResource("35_c1ix3")
-
-[node name="StoveFire" type="OmniLight3D" parent="Terrain_Main/Props/Kitchen/Stove_CookingStation" unique_id=1825919777]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.34, 0.7)
-light_color = Color(1, 0.68, 0.4, 1)
-light_energy = 1.4
-omni_attenuation = 1.6
-
 [node name="Stove_Broken_01" type="Node3D" parent="Terrain_Main/Props/Kitchen" unique_id=89322541]
 transform = Transform3D(-1.3975844, -0.25127935, -0.48333853, -0.2864649, 1.4710193, 0.06356232, 0.46335226, 0.15152884, -1.4185709, -30.635714, 0.23560423, -13.734397)
 

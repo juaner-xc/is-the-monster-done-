@@ -35,6 +35,9 @@ var pot_fx: Node3D
 var aim_reticle := Label.new()
 var backpack := Backpack.new()
 var backdrop := ColorRect.new()
+## 常驻在页面底部的退出键：列表再长也不会被挤到看不见的地方
+var back_btn: Button
+var scroll_hint: Label
 
 const DISH_DESCRIPTIONS := {
 	"fire_ring": ["fire_ring", "锅模式下右键释放，对周围敌人造成范围伤害。"],
@@ -98,10 +101,39 @@ func setup(game, chapter_number := 1) -> void:
 	shell.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.add_child(scroll)
-	scroll.custom_minimum_size = Vector2(600, 440)
+	scroll.custom_minimum_size = Vector2(640, 470)
+	# 列表（14 道火山菜 + 12 样料）一定比这页高，必须能滚；滚动条给到看得见的宽度，
+	# 不然玩家不知道下面还有东西，也就找不到底部的按钮。
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
+	scroll.get_v_scroll_bar().custom_minimum_size.x = 10
 	scroll.add_child(body)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation",8)
+	body.add_theme_constant_override("separation", 8)
+	# 页脚固定在屏幕底部居中：滚轮提示 + 返回游戏。
+	# 以前「返回游戏」是 body 的最后一个按钮，配方一多就被推到滚动区外面，
+	# 玩家滚到底之前根本按不到。
+	var foot := VBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 2)
+	shell.add_child(foot)
+	foot.anchor_left = 0.5
+	foot.anchor_right = 0.5
+	foot.anchor_top = 1.0
+	foot.anchor_bottom = 1.0
+	foot.offset_left = -150.0
+	foot.offset_right = 150.0
+	foot.offset_top = -96.0
+	foot.offset_bottom = -20.0
+	scroll_hint = Book.label("滚轮 / 上下键 翻看，Tab 关闭", 15, Color("a9a18a"))
+	scroll_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot.add_child(scroll_hint)
+	back_btn = Book.button("返回游戏", false)
+	back_btn.custom_minimum_size = Vector2(300, 46)
+	back_btn.add_theme_font_size_override("font_size", 19)
+	back_btn.pressed.connect(close)
+	foot.add_child(back_btn)
 	shell.hide()
 	add_child(backdrop)
 	backdrop.color = Color("080c0bce")
@@ -219,7 +251,7 @@ func show_page(which: String, focus_category: int = -1) -> void:
 		body.remove_child(child)
 		child.queue_free()
 	body.add_child(Book.label(which,32))
-	scroll.custom_minimum_size = Vector2(900, 510) if page == GUIDE_PAGE else Vector2(600, 440)
+	scroll.custom_minimum_size = Vector2(900, 500) if page == GUIDE_PAGE else Vector2(640, 470)
 	scroll.set_deferred("scroll_vertical", 0)
 	shell.show()
 	match page:
@@ -257,7 +289,7 @@ func show_page(which: String, focus_category: int = -1) -> void:
 				if id != first: button(FoodData.ingredient_name(id),select_ingredient.bind(id))
 			if first != "":
 				button("重选（清空已选）", func(): first=""; try_note=""; show_page.call_deferred("试做"))
-	button("返回游戏",close)
+	# 退出键不再挂在 body 末尾（配方一多就滚出屏幕），改由页脚那颗常驻按钮负责。
 
 func _open_trial() -> void:
 	if chapter == 1 and not RunState.magic_recipe_received:
@@ -368,7 +400,15 @@ func _meal_entries() -> Array[Dictionary]:
 	for id: String in RunState.guards:
 		if not ids.has(id):
 			ids.append(id)
-	ids.sort()
+	# 按「装哪个槽」排：近身 → 远程 → 防护 → 补给，同档按名字。
+	# 火山篇一进来就是 20 多道菜，乱序摆着等于让玩家自己在格子里找。
+	var role_rank := {DishRules.MELEE: 0, DishRules.AMMO: 1, DishRules.GUARD: 2, DishRules.SUPPLY: 3}
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		var ra := int(role_rank.get(DishRules.category(a), 9))
+		var rb := int(role_rank.get(DishRules.category(b), 9))
+		if ra != rb:
+			return ra < rb
+		return dish_name(a) < dish_name(b))
 	if chapter == 1 and hero.has_meta("opening_combat"):
 		var opening = hero.get_meta("opening_combat")
 		if opening.stage == opening.ARM_SOUP and inv.dish_count(opening.HOT_SOUP) > 0:
@@ -389,6 +429,9 @@ func _meal_entries() -> Array[Dictionary]:
 			description += " 背包另有 %d 份。" % stock
 		var icon: String = id if id.begins_with("dish_") or id in ["cold","crust","spicy","bitter"] else data[0]
 		var entry := _item("meal_" + id, dish_name(id), icon, badge, description)
+		var role := DishRules.category(id)
+		if not role.is_empty():
+			entry["role"] = role
 		if chapter == 2 and not DISH_DESCRIPTIONS.has(id):
 			entry.description = "在火山工坊的灶上做的。现在吃一份，能顶一阵。"
 		if id == Syrup.SYRUP_DISH:

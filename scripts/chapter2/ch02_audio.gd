@@ -15,6 +15,8 @@ const IDS := [
 	"pipe_suck", "valve_turn", "cart_roll", "slime_hit", "slime_die",
 	"player_hurt", "step", "boss_roar", "amb_lava", "pot_bubble", "cook_fail",
 	"ice_crack", "lift_motor", "paper_take",
+	# 战斗料理：挥锅破风、油火滋响、钝击命中、远程发射、吃喝
+	"dish_swing", "dish_sizzle", "dish_thud", "dish_shot", "dish_sip",
 ]
 
 static var _cache: Dictionary = {}
@@ -229,6 +231,33 @@ static func _make(id: String) -> AudioStreamWAV:
 				noise(0.16, 24.0, 0.20, 977, 0.72),
 				silence(0.04),
 				noise(0.20, 14.0, 0.16, 983, 0.68),
+			])
+		"dish_swing":
+			# 挥锅破风：高频噪声压着一条下滑的正弦，像厚布兜了一下空气。
+			# 比 clank 长、比 pipe_suck 干，落在「呼呼」而不是「嗡」上。
+			return sweep(900.0, 190.0, 0.24, 9.0, 0.32, 0.62, 1341)
+		"dish_sizzle":
+			# 油脂入锅：短促的颗粒噪声，smooth 压得很小才有「噼」的碎裂感。
+			return _concat([
+				noise(0.34, 6.5, 0.30, 1347, 0.16),
+				silence(0.02),
+				noise(0.26, 9.0, 0.18, 1353, 0.20),
+			])
+		"dish_thud":
+			# 钝击：低频一下子砸下去，尾巴带一点闷响。土豆炖肉、命中点都用它。
+			return _concat([
+				sweep(172.0, 54.0, 0.30, 10.0, 0.42, 0.35, 1349),
+				noise(0.12, 22.0, 0.24, 1351, 0.40),
+			])
+		"dish_shot":
+			# 远程发射：往上扬的短音，和第一章冰沙弹的冰裂声区分开
+			return sweep(260.0, 720.0, 0.13, 18.0, 0.30, 0.30, 1361)
+		"dish_sip":
+			# 吃一口：两下咽下去的闷响，中间极短空档
+			return _concat([
+				sweep(420.0, 220.0, 0.16, 14.0, 0.26, 0.25, 1367),
+				silence(0.05),
+				sweep(300.0, 180.0, 0.22, 11.0, 0.20, 0.30, 1373),
 			])
 	return null
 

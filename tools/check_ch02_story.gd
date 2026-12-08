@@ -107,7 +107,8 @@ func _run() -> void:
 
 	# 1b3) 音频：波形能出来、底噪带循环、场景常驻底噪已挂、铃真的接线了
 	var audio = preload("res://scripts/chapter2/ch02_audio.gd")
-	_check(audio.IDS.size() == 19, "音频配方共 19 条")
+	# 19 条原有 + 5 条战斗料理（挥锅 / 油火 / 钝击 / 发射 / 吃喝）
+	_check(audio.IDS.size() == 24, "音频配方共 24 条")
 	var bad_audio := 0
 	for id in audio.IDS:
 		var snd = audio.stream_for(String(id))

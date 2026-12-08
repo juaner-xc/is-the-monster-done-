@@ -6,6 +6,7 @@ const Recipes = preload("res://scripts/recipe_system.gd")
 const PanHeat = preload("res://scripts/pan_heat.gd")
 const Syrup = preload("res://scripts/cooking_syrup.gd")
 const DishRules = preload("res://scripts/chapter2/dish_combat.gd")
+const DishVisual = preload("res://scripts/chapter2/dish_fx.gd")
 const DARK := {"black_salt":["dark_dish","黑盐焦糊锅"],"chili":["spicy","焦辣爆酱"],"caramel":["bitter","苦甜焦糖块"],"ice":["cold","冰渣冷羹"],"flour":["crust","焦皮脆饼"]}
 const GUIDE_PAGE := "锅气与快捷键"
 ## 滚轮一次只切一次武器：机械滚轮一格常连发两三个事件，不闩住会直接跳回原武器
@@ -691,7 +692,11 @@ func equip(id: String) -> void:
 	if id in RunState.guards:
 		RunState.guards.erase(id)
 		inv.add_dish(id)
-	elif RunState.guards.size()<2 and hero.spend_dish(id): RunState.guards.append(id)
+	elif RunState.guards.size()<2 and hero.spend_dish(id):
+		RunState.guards.append(id)
+		# 只有火山篇的防护菜有对应的护环演出；第一章那四道老菜保持原样不演
+		if chapter == 2:
+			DishVisual.guard_equip(hero, id)
 	RunState.save_progress()
 
 func use_food(id: String) -> void:
@@ -702,6 +707,8 @@ func use_food(id: String) -> void:
 	if not hero.spend_dish(id): return
 	if DishRules.is_supply(id):
 		DishRules.use_supply(hero, id)
+		if chapter == 2:
+			DishVisual.supply_use(hero, id)
 		RunState.save_progress()
 		notice("吃了一份%s。" % FoodData.dish_name(id))
 		return

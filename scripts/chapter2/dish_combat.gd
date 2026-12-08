@@ -128,16 +128,19 @@ static func cast_melee(hero, dish_id: String) -> Dictionary:
 			if forward.dot(direction) < cos_limit:
 				continue
 		hits.append(enemy)
+	# 命中点一起带出去：特效层要按真实落点一个个演，不能自己再猜一遍位置
+	var points: Array[Vector3] = []
 	for enemy in hits:
 		var push: Vector3 = enemy.global_position - hero.global_position
 		push.y = 0.0
 		push = push.normalized() if push.length_squared() > 0.0001 else forward
+		points.append(enemy.global_position)
 		enemy.take_damage(damage, push * 4.5)
 		if entry.has("burn_dps") and enemy.has_method("apply_burn"):
 			enemy.call("apply_burn", damage * float(entry["burn_dps"]), float(entry.get("burn_seconds", 2.0)))
 		if entry.has("slow") and enemy.has_method("apply_slow"):
 			enemy.call("apply_slow", float(entry["slow"]), float(entry.get("slow_seconds", 2.0)))
-	return {"hits": hits.size(), "damage": damage}
+	return {"hits": hits.size(), "damage": damage, "points": points}
 
 
 # ------------------------------------------------------------------ 远程

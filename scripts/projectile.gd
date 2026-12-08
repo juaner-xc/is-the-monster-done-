@@ -1,6 +1,7 @@
 extends Area3D
 const CombatSfx := preload("res://scripts/combat_sfx.gd")
 const Syrup := preload("res://scripts/cooking_syrup.gd")
+const DishVisual := preload("res://scripts/chapter2/dish_fx.gd")
 
 const ICE_SPEAR_SCENE: PackedScene = preload("res://assets/models/ice_spear.glb")
 # 惰性加载冰矛预设，避免引擎全局 class_name 注册完成前 preload 触发循环依赖报错
@@ -14,6 +15,9 @@ var slow_strength := 0.0
 var lifetime := 2.2
 var _hits_left := 1
 var _hit_targets: Dictionary = {}
+## 这一发是章二哪道料理打出来的（空串表示第一章的普通弹/冰沙弹）。
+## 命中时按它决定命中的火花颜色，飞行外观也按它换。
+var dish_id := ""
 var mesh_instance: MeshInstance3D
 var _ice_node: Node3D = null
 var _lance_scene: PackedScene = null
@@ -58,6 +62,65 @@ func configure(start_position: Vector3, travel_direction: Vector3, new_damage: f
 ## 必须在 configure 之后调，否则会被 wok_breath 的 2 覆盖回去。
 func set_pierce(count: int) -> void:
 	_hits_left = maxi(1, count)
+
+
+## 这一发是哪道菜：换外观 + 记住菜名，命中时交给 dish_fx 演。
+## 必须在 configure 之后调（configure 会把球体材质刷成普通锅气的橙色）。
+func set_dish(id: String) -> void:
+	dish_id = id
+	var look := DishVisual.ammo_look(id)
+	if look.is_empty() or mesh_instance == null:
+		return
+	var tint := DishVisual.tint_of(id)
+	mesh_instance.visible = true
+	if look == "pizza":
+		var ball := SphereMesh.new()
+		ball.radius = 0.35
+		ball.height = 0.7
+		mesh_instance.mesh = ball
+	elif look == "tortilla":
+		# 薄圆盘立起来，盘面正对飞行方向
+		var disk := CylinderMesh.new()
+		disk.top_radius = 0.44
+		disk.bottom_radius = 0.44
+		disk.height = 0.07
+		mesh_instance.mesh = disk
+		mesh_instance.rotation = Vector3(PI * 0.5, 0.0, 0.0)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = tint
+	material.emission_enabled = true
+	material.emission = tint * 0.85
+	material.emission_energy_multiplier = 1.2
+	mesh_instance.material_override = material
+	_add_trail(tint)
+
+
+## 飞行段的尾迹：一颗沿飞行方向拉长的椭球，跟着弹体走。
+## 用 CPUParticles3D 试过，在兼容渲染器下十几个 billboard 面片叠在出膛口，
+## 会变成一块贴在镜头上的黄方块——不如老老实实挂一个网格可靠。
+func _add_trail(tint: Color) -> void:
+	var tail := MeshInstance3D.new()
+	tail.name = "Trail"
+	var ellipsoid := SphereMesh.new()
+	ellipsoid.radius = 0.16
+	ellipsoid.height = 0.32
+	tail.mesh = ellipsoid
+	tail.basis = Basis.looking_at(direction, Vector3.UP).scaled(Vector3(1.0, 1.0, 2.4))
+	tail.position = -direction * 0.42
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.42)
+	tail.material_override = mat
+	add_child(tail)
+
+
+## 命中演出：有菜名才演，普通弹/冰沙弹不额外加东西（它们本来就有自己的碎冰/锅气）。
+func _dish_hit(at: Vector3, normal: Vector3) -> void:
+	if dish_id.is_empty():
+		return
+	DishVisual.ammo_hit(dish_id, at, normal)
 
 
 ## 旧冰锥网格（旧项目保留的兼容实现，冰沙弹现由 Glacilux 冰矛绘制）func _enable_ice_visual() -> void:
@@ -119,6 +182,7 @@ func _on_lance_hit(pos: Vector3, normal: Vector3, collider: Object) -> void:
 		return
 	# 打到东西才破碎；打空（飞到 max_distance / timeout）collider 为 null，不生成碎冰
 	_spawn_shatter(pos + normal * 0.15, normal)
+	_dish_hit(pos, normal)
 	if collider.has_method("receive_ice_hit"):
 		collider.call("receive_ice_hit", pos)
 	if collider.is_in_group("enemies") and collider.has_method("take_damage"):
@@ -169,6 +233,7 @@ func _on_body_entered(body: Node) -> void:
 	if _hits_left > 0 and not _hit_targets.has(body.get_instance_id()) and body.is_in_group("enemies") and body.has_method("take_damage"):
 		_hit_targets[body.get_instance_id()] = true
 		_hits_left -= 1
+		_dish_hit(global_position, -direction)
 		_apply_hit(body)
 		if _hits_left == 0:
 			queue_free()

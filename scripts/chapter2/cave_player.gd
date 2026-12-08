@@ -6,6 +6,7 @@ const AUDIO = preload("res://scripts/chapter2/ch02_audio.gd")
 const Syrup = preload("res://scripts/cooking_syrup.gd")
 ## 料理结算层（形状判定 / 倍率 / DoT / 防护）。这里只做转发，别把数值搬回玩家脚本。
 const DishRules = preload("res://scripts/chapter2/dish_combat.gd")
+const DishVisual = preload("res://scripts/chapter2/dish_fx.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var travel_combat := false
@@ -422,18 +423,17 @@ func _cast_cooking_fire_ring() -> void:
 		target.receive_fire_ring()
 
 
-## 近身料理：判定与伤害全交给 dish_combat，这里只负责「挥出去」的表现。
-## 真正的四段特效（起手 / 命中 / 残留）留到 dish_fx，本轮先用一圈亮面把范围读出来。
+## 近身料理：判定与伤害全交给 dish_combat，剧本演出交给 dish_fx。
+## 这里只负责把两件事串起来：先算，再按算出来的落点演。
 func _cast_dish(dish_id: String) -> void:
 	var entry := DishRules.spec(dish_id)
 	if entry.is_empty():
 		return
 	_play_pan_swing()
+	DishVisual.melee_cast(self, dish_id)
 	var result := DishRules.cast_melee(self, dish_id)
-	var ring := String(entry.get("shape", "ring")) == "ring"
-	var radius := float(entry.get("radius", 2.2))
-	var color := Color("e8663a") if ring else Color("d8a24a")
-	_spawn_action_flash(color, radius, 0.3, 0.0 if ring else -radius * 0.45)
+	var points: Array = result.get("points", [])
+	DishVisual.melee_hit(self, dish_id, points)
 	var hits := int(result.get("hits", 0))
 	if hits > 0:
 		request_shake(minf(0.32, 0.12 + hits * 0.03), 0.16)
@@ -445,7 +445,7 @@ func _fire_dish_ammo(dish_id: String) -> void:
 	if info.is_empty():
 		return
 	play_hero_action(&"Cast")
-	_spawn_action_flash(Color("f0d79a"), 0.6, 0.16, 0.0)
+	DishVisual.ammo_cast(self, dish_id)
 	var muzzle := global_position + Vector3.UP * 0.75
 	var forward := _aim_direction()
 	var shots := int(info["shots"])
@@ -458,6 +458,8 @@ func _fire_dish_ammo(dish_id: String) -> void:
 		projectile.configure(muzzle + direction * 0.9, direction, float(info["damage"]), float(info["slow"]), false)
 		if int(info["pierce"]) > 1 and projectile.has_method("set_pierce"):
 			projectile.set_pierce(int(info["pierce"]))
+		if projectile.has_method("set_dish"):
+			projectile.set_dish(dish_id)
 
 
 func _fire_projectile(cooking_ice := false) -> void:

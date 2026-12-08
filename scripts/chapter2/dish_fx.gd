@@ -80,7 +80,8 @@ static func melee_cast(hero: Node3D, dish_id: String) -> void:
 	var yaw := _yaw(hero)
 	if String(entry.get("shape", "ring")) == "ring":
 		_arc_ground(root, origin, yaw, radius, 360.0, tint)
-		_slash(root, origin + Vector3.UP * 0.55, yaw, SLASH_SPIN, radius, 0.0, tint, 0.44)
+		# 360° 的锅气弧只做「一圈边」：带子按半径 0.2 走，太宽会变成一层玻璃罩
+		_slash(root, origin + Vector3.UP * 0.55, yaw, SLASH_SPIN, radius, 0.0, tint, 0.44, 0.2)
 		if dish_id == "dish_kebab":
 			_fire_ring(root, origin, radius, 0.75)
 	else:
@@ -226,7 +227,8 @@ static func tint_of(dish_id: String) -> Color:
 
 ## 锅气弧：EDGEFLUX 的弧光是水平的（XZ 平面，0 度朝 -Z），正好当横扫。
 static func _slash(root: Node, at: Vector3, yaw: float, shape: int,
-		radius: float, degrees: float, tint: Color, duration: float) -> void:
+		radius: float, degrees: float, tint: Color, duration: float,
+		band_scale: float = 0.42) -> void:
 	var slash := _new_node(SLASH_PATH)
 	if slash == null:
 		return
@@ -239,7 +241,7 @@ static func _slash(root: Node, at: Vector3, yaw: float, shape: int,
 		slash.set("arc_degrees", degrees)
 	slash.set("duration", duration)
 	# 弧带宽度按半径走：半径 3.5 的扇形如果还留默认 0.85，远看就是一根细光丝
-	slash.set("band", maxf(0.9, radius * 0.42))
+	slash.set("band", maxf(0.6, radius * band_scale))
 	slash.set("thickness", 1.25)
 	slash.set("trail_length", 0.95)
 	slash.set("edge_width", 0.12)
@@ -275,13 +277,14 @@ static func _fire_ring(root: Node, at: Vector3, radius: float, seconds: float) -
 	fire.set("autoplay", false)
 	fire.set("shape", FIRE_RING)
 	fire.set("size", Vector3(radius, 0.2, radius))
-	fire.set("flame_height", 0.52)
-	fire.set("flame_width", 0.26)
-	fire.set("tongues", 64)
-	fire.set("puffs", 44)
-	fire.set("embers", 4)
+	# 火焰得压得住地面那圈光：高度 0.9、舌数按周长给，不然只是一圈小蜡烛
+	fire.set("flame_height", 0.92)
+	fire.set("flame_width", 0.4)
+	fire.set("tongues", 112)
+	fire.set("puffs", 56)
+	fire.set("embers", 6)
 	fire.set("smoke", 0)
-	fire.set("heat", 1.2)
+	fire.set("heat", 1.45)
 	fire.set("palette", _fire_pal())
 	fire.position = at + Vector3.UP * 0.05
 	root.add_child(fire)

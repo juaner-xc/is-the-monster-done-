@@ -942,6 +942,12 @@ func _build_route_guides() -> void:
 			"运输站  ↑", "再上 18 级", "RouteGuide_2")
 	_add_route_sign(Vector3(AXIS_X + 4.6, L2_Y, -26.6), 2.5,
 			"运输站", "站台就在前面", "RouteGuide_3")
+	# 旧仓是支线，从低层圆盘西侧那道 9° 护栏缺口出去就是（同层、高差 10 厘米）。
+	# 牌子立在缺口内侧偏南，不压 z=20 那条行走带，也不和西侧运输夹爪抢位置。
+	# 名字不叫 RouteSign/RouteGuide_*：前者是已废弃的旧路标（layout 自检要求清零），
+	# 后者被 story 自检按 3 块计数。
+	_add_route_sign(Vector3(AXIS_X - 17.0, L0_Y, 23.0), 3.0,
+			"← 旧退货仓", "西侧货运口 · 支线", "OldWarehouseSign")
 
 
 ## 一盏热管指示灯：铁柱 + 自发光的灯头，第三盏挂一盏小灯照地面。
@@ -1763,7 +1769,10 @@ func _ch02_map_markers() -> Array:
 		markers.append(_ch02_marker("tent", "千席宴炉外的紫帐篷", "tent",
 			(tent_marker as Node3D).global_position, target))
 	if abandoned_warehouse != null:
-		markers.append(_ch02_marker("old_return_warehouse", "旧退货仓库", "side_warehouse", abandoned_warehouse.global_position + Vector3(-19, 0, 0), target))
+		# 旧仓本体原点就是仓心（ORIGIN = -65, .58, 20，仓体占 x -67..-60），
+		# 早先这里加了 Vector3(-19,0,0) 的偏移，把地标画到了熔岩沟外的空地上，
+		# 玩家沿 z=20 走过去也看不见那块标记。直接取仓心。
+		markers.append(_ch02_marker("old_return_warehouse", "旧退货仓库", "side_warehouse", abandoned_warehouse.global_position, target))
 	# 任务指到哪，哪就算「听说过」：旗标只写一次，之后任务换走也不会退回一块空白。
 	if target != "":
 		for m in markers:
@@ -1771,6 +1780,14 @@ func _ch02_map_markers() -> Array:
 				continue
 			Ch02State.set_flag("ch02.heard_" + String(m.get("id", "")), true)
 			m["heard"] = true
+	# 返程空车阶段任务只写「升降台旁的空车」，但那段断轨得用旧仓里的焦香糖油才过得去。
+	# 这时把旧仓一并点亮（只写 heard，不写 seen），地图上才会出现「? 旧退货仓库」的虚线，
+	# 玩家不用瞎摸西边那扇货运口。走到 22 米内才升级成实名实线，规则不变。
+	if String(OBJECTIVE_SCRIPT.stage().get("id", "")) in ["return_cart", "return_switch"]:
+		Ch02State.set_flag("ch02.heard_old_return_warehouse", true)
+		for m in markers:
+			if String(m.get("id", "")) == "old_return_warehouse":
+				m["heard"] = true
 	return markers
 
 

@@ -127,6 +127,8 @@ func _ready() -> void:
 	_build_scatter()
 	_build_atmosphere()
 	_apply_three_layer_topology()
+	# 食材要等三层拓扑把运输站整段挪到位，才能按世界坐标摆
+	_build_route_ingredients()
 	# 帐篷挂在栈道上，而栈道要等三层拓扑才挪到位——所以位置在这之后再钉一次
 	_place_ch02_tent()
 	_build_topology_zones()
@@ -2236,6 +2238,38 @@ func _build_terrace_b() -> void:
 	terrace_b.set("compact_floor", true)
 	holder.add_child(terrace_b)
 	terrace_b.setup(center)
+
+
+## 火山篇食材按路线铺开：仓库与灶台各自的筐写在那两个台地脚本里，
+## 运输站货斗与陶陶餐车这两处没有独立脚本，在这里按世界坐标补上。
+## 十二样料因此分散在四站，凑齐一套配方得沿路走一趟。
+func _build_route_ingredients() -> void:
+	if workshop_hub == null:
+		return
+	var blocks = workshop_hub.get("_blocks")
+	if blocks != null:
+		var section = blocks.get("_transport_section")
+		if section is Node3D:
+			# 运输站大厅 = 建造原点 + (28,0,0)，整段再由拓扑平移过去
+			var origin: Vector3 = blocks.get("origin")
+			var hall: Vector3 = origin + Vector3(28.0, 0.0, 0.0) + (section as Node3D).position
+			_place_route_ingredient("corn", "ch02.ing_transport_corn", hall + Vector3(-10.5, 0.7, 0.0))
+			_place_route_ingredient("mutton", "ch02.ing_transport_mutton", hall + Vector3(-10.5, 0.7, 2.2))
+	var cart := find_child("TaotaoFoodCart", true, false) as Node3D
+	if cart != null:
+		_place_route_ingredient("berry", "ch02.ing_cart_berry", cart.global_position + Vector3(2.2, 0.7, 0.6))
+		_place_route_ingredient("noodle", "ch02.ing_cart_noodle", cart.global_position + Vector3(2.2, 0.7, -1.4))
+
+
+func _place_route_ingredient(id: String, flag: String, pos: Vector3) -> void:
+	if Ch02State.has(flag):
+		return
+	var item := preload("res://scripts/chapter2/cave_ingredient.gd").new()
+	item.name = "Ingredient_" + id
+	item.ingredient_id = id
+	item.flag_key = flag
+	add_child(item)
+	item.global_position = pos
 
 
 ## 剧情文档里它是「魔法师当年试菜的地方」，也是《黄金食谱》前半本与那锅汤的所在。

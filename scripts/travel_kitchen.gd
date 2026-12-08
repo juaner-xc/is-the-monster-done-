@@ -136,8 +136,13 @@ func handle(event: InputEvent) -> bool:
 		return false
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
-		if chapter == 2 and key not in [KEY_TAB, KEY_B, KEY_F1] and not (key == KEY_ESCAPE and not page.is_empty()):
+		if chapter == 2 and key not in [KEY_TAB, KEY_B, KEY_F1, KEY_1, KEY_2] and not (key == KEY_ESCAPE and not page.is_empty()):
 			return false
+		# 1 / 2：锅与法杖各两格，手上拿什么就切哪一套
+		if chapter == 2 and key in [KEY_1, KEY_2]:
+			if page.is_empty() and not get_tree().paused and not hero.movement_locked and not host.riding:
+				_switch_slot(0 if key == KEY_1 else 1)
+			return true
 		if key == KEY_F1:
 			if page == GUIDE_PAGE:
 				close()
@@ -389,10 +394,16 @@ func _meal_entries() -> Array[Dictionary]:
 			entry.description = "装到锅上后右键向前泼洒。糖浆会黏住脚步，遇冷会泛起琥珀色的光。"
 		elif id in ["fire_ring", "ice_shot"]:
 			entry.description = data[1]
-		if hero.pan_dish == id:
+		if chapter == 2:
+			# 两格各装了什么，背包里要一眼看得出来，否则 1/2 键按下去像在抽卡
+			var pan_at: int = int(hero.pan_slots.find(id))
+			var ammo_at: int = int(hero.ammo_slots.find(id))
+			if pan_at >= 0:
+				entry.badge = "锅 %d 号槽 · ×%d" % [pan_at + 1, stock]
+			elif ammo_at >= 0:
+				entry.badge = "杖 %d 号槽 · ×%d" % [ammo_at + 1, stock]
+		elif hero.pan_dish == id:
 			entry.badge = "锅右键 · ×%d" % stock
-		elif chapter == 2 and hero.ammo_dish == id:
-			entry.badge = "法杖左键 · ×%d" % stock
 		if not paused_before:
 			_set_meal_action(entry, id, equipped)
 		entries.append(entry)
@@ -405,7 +416,8 @@ func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
 			or (id == "fire_ring" and (chapter == 2 or not hero.pan_dish.is_empty())) \
 			or (chapter == 2 and DishRules.is_melee(id))
 	if not hero.has_meta("opening_combat") and can_pan:
-		entry.action_label = "卸下锅料理" if hero.pan_dish == id else "装到锅右键"
+		var in_pan: bool = chapter == 2 and int(hero.pan_slots.find(id)) >= 0
+		entry.action_label = "卸下锅料理" if (in_pan or hero.pan_dish == id) else "装到锅右键"
 		entry.action = _select_pan_dish.bind(id)
 		if id == Syrup.SYRUP_DISH and chapter != 2 and inv.dish_count(id) > 0:
 			entry.secondary_action_label = "食用 · 加速"
@@ -418,7 +430,8 @@ func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
 		else:
 			entry.action = equip.bind(id)
 	elif chapter == 2 and DishRules.is_ammo(id):
-		entry.action_label = "装到法杖左键"
+		var in_ammo: bool = int(hero.ammo_slots.find(id)) >= 0
+		entry.action_label = "卸下法杖弹药" if in_ammo else "装到法杖左键"
 		entry.action = _select_ammo_dish.bind(id)
 	elif id not in ["fire_ring", "ice_shot"]:
 		entry.action_label = "食用"
@@ -427,18 +440,37 @@ func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
 
 
 func _select_ammo_dish(id: String) -> void:
-	hero.ammo_dish = id
+	hero.load_ammo_dish(id)
 	hero.staff_mode = true
 	close()
-	notice("法杖左键 · " + dish_name(id))
+	if String(hero.ammo_dish).is_empty():
+		notice("法杖这一格空着了 · 再点一份装回来")
+	else:
+		notice("法杖 %d 号槽 · %s" % [int(hero.ammo_slot) + 1, dish_name(id)])
+
+
+## 1 / 2 切槽：切到空格就等于「这一手先不拿菜」，再按回去就行
+func _switch_slot(index: int) -> void:
+	var id: String = hero.switch_slot(index)
+	var weapon := "法杖" if hero.staff_mode else "锅"
+	if id.is_empty():
+		notice("%s %d 号槽是空的 · Tab 里装一道菜" % [weapon, index + 1])
+	else:
+		notice("%s %d 号槽 · %s ×%d" % [weapon, index + 1, dish_name(id), inv.dish_count(id)])
 
 
 func _select_pan_dish(id: String) -> void:
-	hero.pan_dish = "" if hero.pan_dish == id else id
+	var two_slots: bool = chapter == 2 and hero.has_method("load_pan_dish")
+	if two_slots:
+		hero.load_pan_dish(id)
+	else:
+		hero.pan_dish = "" if hero.pan_dish == id else id
 	hero.staff_mode = false
 	close()
-	if hero.pan_dish.is_empty():
-		notice("锅右键 · " + ("调味弹" if chapter == 2 else "爆炒火圈"))
+	if String(hero.pan_dish).is_empty():
+		notice("锅右键 · " + ("空锅，只烧机关" if two_slots else "调味弹"))
+	elif two_slots:
+		notice("锅 %d 号槽 · %s" % [int(hero.pan_slot) + 1, dish_name(String(hero.pan_dish))])
 	else:
 		notice("锅右键 · " + dish_name(id))
 
@@ -494,7 +526,10 @@ func build_guide() -> void:
 		"锅　左键挥锅　右键用锅里装的料理（空锅只烧机关）",
 		"法杖　按住右键瞄准　左键发射弹药",
 		"滚轮上切法杖，下切锅",
+		"1 / 2　切换锅、法杖各自的两格料理",
 	]
+	if chapter == 2:
+		shortcuts.append("空槽按 1 / 2 切回来；装菜在 Tab 背包里")
 	if chapter == 1:
 		shortcuts.append("M 雪原地图　G 雪花指引　J 线索手记")
 		shortcuts.append("Enter 乘坐／下摩天轮")
@@ -701,6 +736,7 @@ func _show_missing_attack_dish(id: String) -> void:
 		match id:
 			"ice_shot": notice("冰沙弹已用完 · 到料理台补充")
 			"fire_ring": notice("爆炒火圈已用完 · 到料理台补充")
+			"ammo_empty": notice("法杖这一格空着 · 按 1 切回，或在 Tab 里装弹药")
 			"": notice("锅上还没装料理 · 按 Tab 打开背包，把菜装到锅右键")
 			_: notice("%s 还不能装进锅 · 这道菜还没接战斗" % dish_name(id))
 		return

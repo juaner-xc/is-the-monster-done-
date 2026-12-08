@@ -62,6 +62,9 @@ const HEAL_RATE := {
 	"dish_tomato_egg": 0.0225,
 }
 
+## 站定回血（煲仔饭）的水平速度阈值：低于它算「坐着吃」
+const STILL_SPEED := 0.8
+
 
 static func spec(dish_id: String) -> Dictionary:
 	return SPEC.get(dish_id, {})
@@ -195,6 +198,22 @@ static func tick(hero, delta: float) -> void:
 	hero.max_health = stats.max_health
 	hero.health = minf(float(hero.health), float(hero.max_health))
 	hero.health_regeneration = stats.regen
+	# 煲仔饭：站定才回血，和「边走边回」的汤分工。用水平速度判定，跳起来不算站定。
+	# 单位是「点生命 / 秒」，与防护位的 regen 同一口径，别再乘一次最大生命。
+	if float(stats.still_regen) > 0.0 and hero is Node3D:
+		var planar := Vector2(float(hero.velocity.x), float(hero.velocity.z)).length()
+		if planar < STILL_SPEED:
+			hero.heal(float(stats.still_regen) * delta)
+	# 锅温手感：蛋炒饭升温更快、冷面把火压住、果酱面包散热更快。
+	# 数值全在 SPEC 的 heat_boost / cooling 上，这里只做换算，别再写死系数。
+	if hero.pan_heat != null:
+		var gain := 1.0
+		for id in ["dish_egg_fried_rice", "dish_cold_noodle"]:
+			if hero.timed.has(id + "_heat"):
+				gain += float(spec(id).get("heat_boost", 0.0))
+		hero.pan_heat.heat_gain_mult = maxf(0.2, gain)
+		hero.pan_heat.cooling_mult = float(spec("dish_jam_bread").get("cooling", 1.0)) \
+				if hero.timed.has("dish_jam_bread") else 1.0
 	hero.damage_reduction = minf(0.75, stats.reduction \
 			+ 0.2 * int(hero.timed.has("dish_smooth_sauce")) \
 			+ 0.08 * int(hero.timed.has("dish_borscht")) \

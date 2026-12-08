@@ -573,6 +573,13 @@ func _build_prep_row() -> void:
 			"ch02.ing_kitchen_sugar")
 	_add_ingredient_spot("cream", Vector3(x0 + 4.6, center.y + 0.7, z0 + 1.15),
 			"ch02.ing_kitchen_cream")
+	# 火山篇的主食筐：米、蛋、番茄、土豆摆在灶台前沿，够在灶上先做一份蛋炒饭或番茄炒蛋。
+	# 其余食材按路线散在仓库、运输站货斗与陶陶餐车，见 ch02_terrace_b.gd 与 volcano_cave.gd。
+	var staples := ["rice", "egg", "tomato", "potato"]
+	for i in staples.size():
+		var raw: String = staples[i]
+		_add_ingredient_spot(raw, Vector3(x0 + 2.0 + 1.7 * float(i), center.y + 0.7, z0 + 2.85),
+				"ch02.ing_stove_" + raw)
 
 	# 台面陈设：案板、蔬菜、陶罐、香料罐
 	_deco_box(Vector3(0.95, 0.05, 0.55), Vector3(x0 + 2.95, center.y + 1.03, z0 + 0.10),

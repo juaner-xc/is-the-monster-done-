@@ -141,7 +141,7 @@ func _run() -> void:
 	for node in scene.find_children("Ingredient_*", "Area3D", true, false):
 		if node is CaveIngredient and FoodData.volcano_ingredient_ids().has((node as CaveIngredient).ingredient_id):
 			pantry += 1
-	_check(pantry >= 8, "仓库里摆得出 8 样火山食材（%d）" % pantry)
+	_check(pantry >= 12, "场景里摆得出 12 样火山食材（%d）" % pantry)
 
 	# 6) 装锅 + 右键：消耗一份，对 60 血杂兵打出 110% 挥锅伤害（≈19.8）
 	_clear_foes()
@@ -297,6 +297,225 @@ func _run() -> void:
 	_check(FoodData.dish_name("dish_snow_night_honey_milk") == "雪夜蜜乳", "第一章的甜点还在同一张表里")
 	_check(not FoodData.find_recipe("chocolate", "sugar").is_empty(), "巧克力 + 糖 仍然能做熔岩硬糖")
 
+	# ------------------------------------------------------------------ M2：双槽 / HUD / 剩下十道 / 食材路线
+	# 17) 近身两槽：装两道菜，1 / 2 键切换（走背包的输入入口，不直接改字段）
+	RunState.guards = []
+	player.timed.clear()
+	# 背包的输入入口在「坐车 / 转场交接」时会整体让路，自检里先确保这两道闸是开的
+	scene.set("riding", false)
+	scene.set("_entry_handoff_active", false)
+	player.movement_locked = false
+	await _pump(2)
+	inventory.add_dish("dish_kebab", 1)
+	inventory.add_dish("dish_curry_rice", 1)
+	player.pan_slots.assign(["", ""])
+	player.pan_slot = 0
+	player.pan_dish = ""
+	player.staff_mode = false
+	backpack.call("_select_pan_dish", "dish_kebab")
+	backpack.call("_select_pan_dish", "dish_curry_rice")
+	_check(player.pan_slots[0] == "dish_kebab" and player.pan_slots[1] == "dish_curry_rice",
+			"近身两道菜各占一格（%s）" % str(player.pan_slots))
+	_check(player.pan_dish == "dish_curry_rice", "刚装的那道就是手上这道")
+	backpack.set("wheel_latch", 0.0)
+	backpack.call("handle", _key_event(KEY_1))
+	_check(player.pan_dish == "dish_kebab", "按 1 切到 1 号槽的烤肉串")
+	backpack.call("handle", _key_event(KEY_2))
+	_check(player.pan_dish == "dish_curry_rice", "按 2 切到 2 号槽的咖喱饭")
+
+	# 17b) 切过去之后右键真的是那道菜：咖喱饭 130%，而且只扫身前
+	_clear_foes()
+	var front2 = _spawn_foe(Vector3(0.0, 0.0, -2.6))
+	var back2 = _spawn_foe(Vector3(0.0, 0.0, 2.6))
+	await _pump(1)
+	var hp_f2: float = float(front2.get("hp"))
+	var hp_b2: float = float(back2.get("hp"))
+	var curry_stock: int = inventory.dish_count("dish_curry_rice")
+	await _press("main_skill", 3)
+	var curry_dealt := hp_f2 - float(front2.get("hp"))
+	var curry_expected: float = float(player.basic_damage) * float(player.damage_multiplier) \
+			* float(player.pan_heat.damage_scale()) * 1.30
+	_check(inventory.dish_count("dish_curry_rice") == curry_stock - 1, "右键放掉一份咖喱饭")
+	_check(absf(curry_dealt - curry_expected) <= 0.2, "2 号槽打的是咖喱饭（%.1f，应为 %.1f）" % [curry_dealt, curry_expected])
+	_check(is_equal_approx(float(back2.get("hp")), hp_b2), "咖喱饭不扫背后")
+	_clear_foes()
+
+	# 17c) 空槽：再点一次就卸下，右键不出伤害、只提示
+	backpack.call("_select_pan_dish", "dish_curry_rice")
+	_check(player.pan_slots[1] == "" and player.pan_dish == "", "再点一次就把这一格卸下")
+	var foe3 = _spawn_foe(Vector3(0.0, 0.0, -1.8))
+	await _pump(1)
+	var hp3: float = float(foe3.get("hp"))
+	var missing: Array[String] = []
+	var spy := func(id: String) -> void: missing.append(id)
+	player.attack_dish_missing.connect(spy)
+	await _press("main_skill", 3)
+	player.attack_dish_missing.disconnect(spy)
+	_check(is_equal_approx(float(foe3.get("hp")), hp3), "空槽右键不产生伤害")
+	_check(missing.has(""), "空锅右键会提示「还没装料理」")
+	_clear_foes()
+
+	# 18) HUD 两行余量：锅一行、杖一行，手上那行带 ▶
+	player.pan_slots.assign(["dish_kebab", ""])
+	player.pan_slot = 0
+	player.pan_dish = "dish_kebab"
+	player.ammo_slots.assign(["ice_shot", "dish_pizza"])
+	player.ammo_slot = 1
+	player.ammo_dish = "dish_pizza"
+	player.staff_mode = false
+	await _pump(2)
+	var pan_row := String(player._dish_label.text)
+	var ammo_row := String(player._ammo_label.text)
+	_check(pan_row.contains("烤肉串") and pan_row.contains("①") and pan_row.contains("②"),
+			"HUD 第一行两个锅槽都在（%s）" % pan_row)
+	_check(pan_row.begins_with("▶"), "手上拿锅时第一行带 ▶")
+	_check(ammo_row.contains("披萨") and ammo_row.contains("冰沙弹"), "HUD 第二行两格弹药都在（%s）" % ammo_row)
+	player.staff_mode = true
+	await _pump(2)
+	_check(String(player._ammo_label.text).begins_with("▶") and not String(player._dish_label.text).begins_with("▶"),
+			"切到法杖后高亮换到第二行")
+	player.staff_mode = false
+	player.pan_dish = ""
+
+	# 19) 剩下十道：防护四道 + 补给六道，一条条过
+	# 19a) 煲仔饭：站定回血，走起来不回
+	RunState.guards = []
+	inventory.add_dish("dish_claypot_rice", 1)
+	backpack.call("equip", "dish_claypot_rice")
+	await _pump(2)
+	_check(RunState.guards.has("dish_claypot_rice"), "煲仔饭装进防护位")
+	player.health = 50.0
+	await _pump(20)
+	_check(player.health > 50.1, "站定就在回血（%.2f）" % player.health)
+	player.health = 50.0
+	Input.action_press("move_forward")
+	await _pump(20)
+	Input.action_release("move_forward")
+	_check(player.health < 50.1, "走起来就不回血（%.2f）" % player.health)
+
+	# 19b) 蛋炒饭：立刻回 20%，5 秒内锅升温更快
+	RunState.guards = []
+	await _pump(2)
+	player.timed.clear()
+	inventory.add_dish("dish_egg_fried_rice", 1)
+	player.health = 60.0
+	backpack.call("use_food", "dish_egg_fried_rice")
+	await _pump(1)
+	_check(player.health >= 79.9, "蛋炒饭立刻回 20%%（%.0f）" % player.health)
+	_check(player.pan_heat.heat_gain_mult > 1.15, "蛋炒饭把火催旺（×%.2f）" % player.pan_heat.heat_gain_mult)
+	player.pan_heat.value = 50.0
+	player.pan_heat.stir(0)
+	_check(absf(player.pan_heat.value - 62.0) <= 0.2, "挥一锅从 50 升到 62（不是 60，实为 %.1f）" % player.pan_heat.value)
+	player.timed["dish_egg_fried_rice_heat"] = 0.04
+	await _pump(4)
+	_check(is_equal_approx(player.pan_heat.heat_gain_mult, 1.0), "5 秒后锅温系数回到 1.0")
+
+	# 19c) 冷面：压住锅温，同时快 10%
+	player.timed.clear()
+	inventory.add_dish("dish_cold_noodle", 1)
+	backpack.call("use_food", "dish_cold_noodle")
+	await _pump(1)
+	_check(player.pan_heat.heat_gain_mult < 0.6, "冷面把火压住（×%.2f）" % player.pan_heat.heat_gain_mult)
+	_check(player.move_speed > 6.7, "冷面同时快 10%%（%.2f）" % player.move_speed)
+
+	# 19d) 果酱面包：锅散得更快（实测，不只看系数）
+	player.timed.clear()
+	await _pump(1)
+	player.pan_heat.value = 80.0
+	await _pump(12)
+	var plain_drop: float = 80.0 - float(player.pan_heat.value)
+	inventory.add_dish("dish_jam_bread", 1)
+	backpack.call("use_food", "dish_jam_bread")
+	await _pump(1)
+	player.pan_heat.value = 80.0
+	await _pump(12)
+	var fast_drop: float = 80.0 - float(player.pan_heat.value)
+	_check(player.pan_heat.cooling_mult > 1.4, "果酱面包让锅散得更快（×%.1f）" % player.pan_heat.cooling_mult)
+	_check(fast_drop > plain_drop * 1.3, "实测散热 %.1f → %.1f" % [plain_drop, fast_drop])
+
+	# 19e) 罗宋汤：立刻回 22%，10 秒 8% 减伤（挨打真的少掉血）
+	player.timed.clear()
+	player.health = 50.0
+	inventory.add_dish("dish_borscht", 1)
+	backpack.call("use_food", "dish_borscht")
+	await _pump(2)
+	_check(player.health >= 71.5, "罗宋汤立刻回 22%%（%.0f）" % player.health)
+	_check(player.damage_reduction > 0.07, "罗宋汤给 8%% 减伤（%.2f）" % player.damage_reduction)
+	player.invulnerable_time = 0.0
+	var hp_before_hit: float = player.health
+	player.take_damage(10.0)
+	_check(absf((hp_before_hit - player.health) - 9.2) <= 0.2, "挨 10 点只掉 %.1f" % (hp_before_hit - player.health))
+	player.health = player.max_health
+
+	# 19f) 八宝饭：回 30%，12 秒伤害与减伤各 +10%，30 秒内吃不下第二份
+	player.timed.clear()
+	player.invulnerable_time = 0.0
+	inventory.add_dish("dish_eight_treasure", 2)
+	player.health = 40.0
+	backpack.call("use_food", "dish_eight_treasure")
+	await _pump(2)
+	_check(player.health >= 69.5, "八宝饭回 30%%（%.0f）" % player.health)
+	_check(player.damage_multiplier > 1.09, "同时伤害 +10%%（%.2f）" % player.damage_multiplier)
+	_check(player.damage_reduction >= 0.09, "同时减伤 +10%%（%.2f）" % player.damage_reduction)
+	var locked_stock: int = inventory.dish_count("dish_eight_treasure")
+	backpack.call("use_food", "dish_eight_treasure")
+	await _pump(1)
+	_check(inventory.dish_count("dish_eight_treasure") == locked_stock, "30 秒内第二份吃不下，也不扣料")
+
+	# 19g) 番茄炒蛋：8 秒持续回血
+	player.timed.clear()
+	inventory.add_dish("dish_tomato_egg", 1)
+	backpack.call("use_food", "dish_tomato_egg")
+	await _pump(2)
+	_check(player.buff_left("dish_tomato_egg") > 7.0, "番茄炒蛋挂上 8 秒回血")
+	player.health = 50.0
+	await _pump(20)
+	_check(player.health > 50.3, "8 秒里一直在回（%.2f）" % player.health)
+
+	# 19h) 玉米浓汤：防护位里的每秒回血真的在回
+	player.timed.clear()
+	RunState.guards = []
+	await _pump(2)
+	inventory.add_dish("dish_corn_soup", 1)
+	backpack.call("equip", "dish_corn_soup")
+	await _pump(2)
+	_check(player.health_regeneration > 0.25, "玉米浓汤给每秒回血（%.2f）" % player.health_regeneration)
+	player.health = 50.0
+	await _pump(30)
+	_check(player.health > 50.1, "站着也在慢慢回（%.2f）" % player.health)
+
+	# 19i) 汉堡：上限更高、略慢
+	RunState.guards = []
+	await _pump(2)
+	inventory.add_dish("dish_burger", 1)
+	backpack.call("equip", "dish_burger")
+	await _pump(2)
+	_check(player.move_speed > 5.8 and player.move_speed < 5.95, "汉堡让脚步慢 5%%（%.2f）" % player.move_speed)
+	_check(player.max_health >= 109.5, "汉堡把上限抬到 110（%.0f）" % player.max_health)
+	RunState.guards = []
+	await _pump(2)
+
+	# 20) 食材按路线铺开：十二样各一处，分散在四个站点以上
+	var volcano_ids := FoodData.volcano_ingredient_ids()
+	var seen := {}
+	var buckets := {}
+	for node in scene.find_children("Ingredient_*", "Area3D", true, false):
+		if not (node is CaveIngredient):
+			continue
+		var item := node as CaveIngredient
+		if not volcano_ids.has(item.ingredient_id):
+			continue
+		seen[item.ingredient_id] = int(seen.get(item.ingredient_id, 0)) + 1
+		var at := item.global_position
+		buckets["%d_%d" % [roundi(at.x / 12.0), roundi(at.z / 12.0)]] = true
+	_check(seen.size() == 12, "十二样火山食材都在场景里（%d）" % seen.size())
+	var duplicated: Array[String] = []
+	for id in seen:
+		if int(seen[id]) != 1:
+			duplicated.append(String(id))
+	_check(duplicated.is_empty(), "每样只摆一处（%s）" % ", ".join(duplicated))
+	_check(buckets.size() >= 4, "分散在四个站点以上（%d 处）" % buckets.size())
+
 	# 收尾：把测试写进去的存档改回去，免得污染别的自检
 	RunState.guards = []
 	RunState.save_progress()
@@ -315,6 +534,14 @@ func _press(action: String, count := 3) -> void:
 	await _pump(count)
 	Input.action_release(action)
 	await _pump(1)
+
+
+func _key_event(code: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = true
+	return event
 
 
 func _projectiles() -> Array:

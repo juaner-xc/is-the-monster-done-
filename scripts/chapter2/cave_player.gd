@@ -13,6 +13,12 @@ var staff_mode := false
 var pan_dish := ""
 ## 法杖里装的弹药。默认还是冰沙弹，火山篇的披萨 / 玉米饼装进来就换它。
 var ammo_dish := "ice_shot"
+## 近身 / 远程各两个槽：1、2 键切换。pan_dish 与 ammo_dish 永远是「手上生效的那一格」，
+## 槽位只是两份书签，右键左键那边的调用口径因此不用改。
+var pan_slots: Array[String] = ["", ""]
+var ammo_slots: Array[String] = ["ice_shot", ""]
+var pan_slot := 0
+var ammo_slot := 0
 var cooking := false
 var input_latch := false
 var timed: Dictionary = {}
@@ -105,6 +111,7 @@ var damage_cooldown := 0.0
 var respawn_point := Vector3.ZERO
 var _health_fill: ColorRect
 var _dish_label: Label
+var _ammo_label: Label
 var _dish_text := ""
 
 var _focus: Node = null
@@ -252,7 +259,10 @@ func _physics_process(delta: float) -> void:
 		attack_cooldown = 0.48
 		if staff_mode:
 			# 法杖：远程弹药按章二的配方表发，冰沙弹只是其中一种
-			if DishRules.is_ammo(ammo_dish):
+			if ammo_dish.is_empty():
+				if Input.is_action_just_pressed("basic_attack"):
+					attack_dish_missing.emit("ammo_empty")
+			elif DishRules.is_ammo(ammo_dish):
 				if spend_dish(ammo_dish):
 					_fire_dish_ammo(ammo_dish)
 				elif Input.is_action_just_pressed("basic_attack"):
@@ -969,12 +979,12 @@ func _build_health_bar() -> void:
 	_build_dish_meter(root)
 
 
-## 锅里还剩几份：锅模式 / 法杖模式各显示对应料理的余量。
+## 锅里 / 法杖里各还剩几份：两行，各两格，带 ▶ 的那一行是手上正拿着的武器。
 func _build_dish_meter(root: Control) -> void:
 	var panel := PanelContainer.new()
 	panel.name = "DishMeter"
 	panel.position = Vector2(26, 113)
-	panel.custom_minimum_size.x = 214
+	panel.custom_minimum_size.x = 244
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(panel)
 	var card := StyleBoxFlat.new()
@@ -988,11 +998,36 @@ func _build_dish_meter(root: Control) -> void:
 	card.content_margin_top = 4
 	card.content_margin_bottom = 5
 	panel.add_theme_stylebox_override("panel", card)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 0)
+	panel.add_child(column)
 	_dish_label = Label.new()
-	_dish_label.text = "锅里　—"
-	_dish_label.add_theme_font_size_override("font_size", 13)
-	_dish_label.add_theme_color_override("font_color", Color("edc2a2"))
-	panel.add_child(_dish_label)
+	_dish_label.text = "锅　① 空"
+	_dish_label.add_theme_font_size_override("font_size", 12)
+	_dish_label.add_theme_color_override("font_color", Color("f0cfa6"))
+	column.add_child(_dish_label)
+	_ammo_label = Label.new()
+	_ammo_label.text = "杖　① 冰沙弹"
+	_ammo_label.add_theme_font_size_override("font_size", 12)
+	_ammo_label.add_theme_color_override("font_color", Color("c8b39a"))
+	column.add_child(_ammo_label)
+
+
+## 一格写成「①烤肉串×3」；空格写「②空」。余量为 0 也照写，玩家才知道该去补菜。
+func _slot_text(index: int, id: String) -> String:
+	var mark := "①②③".substr(mini(index, 2), 1)
+	if id.is_empty():
+		return mark + "空"
+	return "%s%s×%d" % [mark, FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
+
+
+func _slot_line(title: String, slots: Array[String], in_hand: bool) -> String:
+	var parts := PackedStringArray()
+	for i in slots.size():
+		parts.append(_slot_text(i, slots[i]))
+	var marker := "▶" if in_hand else "　"
+	return "%s%s %s" % [marker, title, "  ".join(parts)]
 
 
 func _on_pan_burned() -> void:
@@ -1011,6 +1046,58 @@ func spend_dish(id: String) -> bool:
 	inv.changed.emit()
 	return true
 
+
+# ------------------------------------------------------------------ 双槽
+## 把一道菜装进锅：优先塞空槽，两格都占着就换掉当前这格。
+## 已经在槽里的再点一次＝卸下那一格（背包里这时显示「卸下锅料理」）。
+func load_pan_dish(id: String) -> void:
+	var existing := pan_slots.find(id)
+	if existing >= 0:
+		pan_slots[existing] = ""
+		pan_slot = existing
+		pan_dish = ""
+		return
+	var target := pan_slots.find("")
+	pan_slot = target if target >= 0 else pan_slot
+	pan_slots[pan_slot] = id
+	pan_dish = id
+	staff_mode = false
+
+
+## 把一份弹药装进法杖，规则同上。
+func load_ammo_dish(id: String) -> void:
+	var existing := ammo_slots.find(id)
+	if existing >= 0:
+		ammo_slots[existing] = ""
+		ammo_slot = existing
+		ammo_dish = ""
+		return
+	var target := ammo_slots.find("")
+	ammo_slot = target if target >= 0 else ammo_slot
+	ammo_slots[ammo_slot] = id
+	ammo_dish = id
+	staff_mode = true
+
+
+## 1 / 2：手上拿的是什么就切哪一套槽。返回切完之后的菜 id（空串＝这一格是空的）。
+func switch_slot(index: int) -> String:
+	if staff_mode:
+		ammo_slot = clampi(index, 0, ammo_slots.size() - 1)
+		ammo_dish = ammo_slots[ammo_slot]
+		return ammo_dish
+	pan_slot = clampi(index, 0, pan_slots.size() - 1)
+	pan_dish = pan_slots[pan_slot]
+	return pan_dish
+
+
+## 当前这套的两格，按显示顺序给出来：[[槽位号, 菜 id], ...]
+func slots_of(staff: bool) -> Array:
+	var out: Array = []
+	var list: Array[String] = ammo_slots if staff else pan_slots
+	for i in list.size():
+		out.append([i, list[i]])
+	return out
+
 ## 这道菜的效果还剩多少秒（0 = 没在生效）。Boss 那边读它做料理联动。
 func buff_left(id: String) -> float:
 	return maxf(0.0, float(timed.get(id, 0.0)))
@@ -1027,7 +1114,7 @@ func kitchen_status() -> String:
 		return "备餐中…"
 	var id := ammo_dish if staff_mode else pan_dish
 	if id.is_empty():
-		return "空锅 · 右键只烧机关"
+		return "法杖空着 · 装一份弹药" if staff_mode else "空锅 · 右键只烧机关"
 	return "%s  × %d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
 
 func _tick_kitchen(delta: float) -> void:
@@ -1039,9 +1126,12 @@ func _update_cooking_weapon(delta: float) -> void:
 		hero_motion.wardrobe.combat_mode = "staff" if staff_mode else "pan"
 		hero_motion.wardrobe.update(hero_motion.current, false)
 	if _dish_label != null:
-		var dish_text := kitchen_status()
-		if dish_text != _dish_text:
-			_dish_text = dish_text
-			_dish_label.text = "锅里　%s" % dish_text
+		var pan_line := _slot_line("锅", pan_slots, not staff_mode)
+		var ammo_line := _slot_line("杖", ammo_slots, staff_mode)
+		var meter := pan_line + "|" + ammo_line
+		if meter != _dish_text:
+			_dish_text = meter
+			_dish_label.text = pan_line
+			_ammo_label.text = ammo_line
 	if camera != null:
 		camera.fov = lerpf(camera.fov, 50.0 if staff_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))

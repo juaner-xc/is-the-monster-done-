@@ -54,6 +54,10 @@ var value := 0.0
 var wash_left := 0.0
 var overheat_left := OVERHEAT_SECONDS
 var cooling_rate := 11.0
+## 料理对锅温的两个系数：炒饭把火催旺、冷面压住、果酱面包帮散热。
+## 每帧由 DishCombat.tick 写入，这里只负责用，别在锅自己身上判断是哪道菜。
+var heat_gain_mult := 1.0
+var cooling_mult := 1.0
 var _label: Label
 var _bar: ProgressBar
 var _gain_label: Label
@@ -169,7 +173,7 @@ func tick(delta: float, show_pan_effects := true) -> void:
 		else:
 			_update_display()
 		return
-	var rate := cooling_rate * (1.5 if is_cold() else 1.0)
+	var rate := cooling_rate * cooling_mult * (1.5 if is_cold() else 1.0)
 	adjust(-rate * delta)
 
 
@@ -188,7 +192,7 @@ func stir(hits: int) -> void:
 		_spark_left = 0.34
 	_swing_gain = mini(MAX_SWING_HEAT, SWING_HEAT + HEAT_PER_HIT * hits)
 	_swing_feedback_left = SWING_FEEDBACK_SECONDS
-	adjust(_swing_gain)
+	adjust(float(_swing_gain) * heat_gain_mult)
 
 
 func is_cold() -> bool:

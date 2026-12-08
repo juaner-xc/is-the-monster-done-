@@ -95,16 +95,17 @@ func _build_ingredient_spots() -> void:
 	butter.flag_key = "ch02.ing_warehouse_butter"
 	butter.position = center + Vector3(-9.4, 0.7, -7.2)
 	add_child(butter)
-	# 火山篇的家常食材：先集中放在小厨房北墙这一排（M2 再按路线散到仓库 / 运输站 / 餐车）。
-	# 拿一次就写旗标，不会无限刷；够玩家在这里凑出烤肉串、土豆炖肉、披萨三样。
-	var pantry := ["rice", "curry", "cheese", "bread", "egg", "corn", "mutton", "potato"]
+	# 火山篇的家常食材按路线铺开：仓库这一间只放「运输线运来的外来货」，
+	# 主食与现摘的放在小厨房灶台前，岩羊与玉米丢在运输站货斗旁，莓果和面在陶陶餐车上。
+	# 拿一次就写旗标，不会无限刷。
+	var pantry := ["curry", "cheese", "bread", "sausage"]
 	for i in pantry.size():
 		var raw: String = pantry[i]
 		var item := CaveIngredient.new()
 		item.name = "Ingredient_" + raw
 		item.ingredient_id = raw
-		item.flag_key = "ch02.ing_kitchen_" + raw
-		item.position = center + Vector3(-7.0 + float(i) * 2.4, 0.7, -7.2)
+		item.flag_key = "ch02.ing_warehouse_" + raw
+		item.position = center + Vector3(-6.0 + float(i) * 2.4, 0.7, -7.2)
 		add_child(item)
 
 

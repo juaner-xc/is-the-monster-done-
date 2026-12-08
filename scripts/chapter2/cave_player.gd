@@ -1105,6 +1105,15 @@ func buff_left(id: String) -> float:
 	return maxf(0.0, float(timed.get(id, 0.0)))
 
 
+## 身上有没有带某个 tag 的菜在生效。敌人/Boss 的窗口增伤只问这个，
+## 不再写死「兜里有没有那颗硬糖」——加新菜只要在 FoodData.TAGS 里挂 tag。
+func has_active_tag(tag: String) -> bool:
+	for id in timed.keys():
+		if float(timed[id]) > 0.0 and FoodData.has_tag(String(id), tag):
+			return true
+	return false
+
+
 func meal_power() -> float:
 	var boosted := spicy_shots > 0
 	pan_heat.adjust(-10.0 if boosted else -18.0)

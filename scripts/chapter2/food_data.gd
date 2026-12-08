@@ -189,6 +189,40 @@ const VOLCANO_INGREDIENTS := ["corn", "mutton", "egg", "potato", "tomato", "rice
 	"cheese", "sausage", "curry", "bread", "berry", "noodle"]
 
 
+## 战斗 tag：敌人与 Boss 的钩子只查 tag，不再写死菜名（方案 §3.6）。
+## 一道菜可以挂多个 tag；以后加新菜只改这张表，敌人脚本一行都不用动。
+const TAGS := {
+	"dish_lava_candy": ["overload_bonus"],  # 炉子过载时咬得最狠（Boss ×1.5）
+	"dish_curry_rice": ["slow"],            # 减速 = 硬直窗口
+}
+
+
+## 这道菜身上挂了哪些 tag
+static func tags_of(dish_id: String) -> Array:
+	var raw: Variant = TAGS.get(dish_id, [])
+	return raw if raw is Array else []
+
+
+## 这道菜有没有某个 tag
+static func has_tag(dish_id: String, tag: String) -> bool:
+	var raw: Variant = TAGS.get(dish_id, [])
+	if not (raw is Array):
+		return false
+	for item in raw:
+		if String(item) == tag:
+			return true
+	return false
+
+
+## 带某个 tag 的所有菜
+static func dishes_with_tag(tag: String) -> Array[String]:
+	var ids: Array[String] = []
+	for key in TAGS.keys():
+		if has_tag(String(key), tag):
+			ids.append(String(key))
+	return ids
+
+
 ## 本章食材 id 列表（自检与 UI 分组用）
 static func volcano_ingredient_ids() -> Array[String]:
 	var ids: Array[String] = []

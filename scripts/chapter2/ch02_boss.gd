@@ -24,6 +24,9 @@ enum State { IDLE, VENT_TELEGRAPH, VENT, FAN_TELEGRAPH, FAN, OVERLOAD, STAGGER, 
 @export var overload_heal := 90.0
 @export var stagger_time := 4.0
 
+## 过载窗口里，带 overload_bonus tag 的菜额外增伤（原先是写死查熔岩硬糖）
+const OVERLOAD_BONUS := 1.5
+
 var hp := 320.0
 ## 近战判定会给 Boss 加一点攻击距离（与第一章一致）
 var is_boss := true
@@ -36,6 +39,10 @@ var _valves: Array = []
 var _valves_used := 0
 var _core: MeshInstance3D
 var _bar: MeshInstance3D
+## 灼烧：烤肉串这类料理挂上来的持续伤害，0.5 秒一跳（与两套杂兵同口径）
+var _burn_left := 0.0
+var _burn_tick := 0.0
+var _burn_dps := 0.0
 
 
 func _ready() -> void:
@@ -61,16 +68,51 @@ func is_overload() -> bool:
 func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 	if state == State.DEAD:
 		return
-	var dealt := amount * (2.0 if state == State.STAGGER else 1.0)
-	# 料理联动：炉子憋着一口气的时候，兜里那颗硬糖才咬得最狠
-	if state == State.OVERLOAD and _player_buff("dish_lava_candy") > 0.0:
-		dealt *= 1.5
+	var dealt := amount * damage_window_mult()
 	hp = maxf(0.0, hp - dealt)
 	if _bar != null:
 		_bar.scale.x = maxf(0.02, hp / max_hp)
 	_flash()
 	if hp <= 0.0:
 		_die()
+
+
+## 这一下能打进去多少倍（方案 §3.6）。硬直 ×2 是炉子自己给的窗口；
+## 过载窗口开着、且玩家身上有带 overload_bonus tag 的菜，再 ×1.5。
+## 灼烧每跳也走 take_damage，所以硬直期间烤着的肉串一样吃这个倍率。
+func damage_window_mult() -> float:
+	var mult := 2.0 if state == State.STAGGER else 1.0
+	if state == State.OVERLOAD and _player_has_tag("overload_bonus"):
+		mult *= float(OVERLOAD_BONUS)
+	return mult
+
+
+## 灼烧：dps 点每秒，seconds 秒。重复挂取更高一档，不叠层（与两套杂兵同规则）。
+func apply_burn(dps: float, seconds: float) -> void:
+	if state == State.DEAD:
+		return
+	_burn_dps = maxf(_burn_dps, dps)
+	_burn_left = maxf(_burn_left, seconds)
+	# 第一跳延后半秒，别让「这一下挨了多少」里混进一跳灼烧
+	_burn_tick = maxf(_burn_tick, 0.5)
+
+
+func is_burning() -> bool:
+	return _burn_left > 0.0
+
+
+func _tick_burn(delta: float) -> void:
+	if _burn_left <= 0.0:
+		return
+	_burn_left = maxf(0.0, _burn_left - delta)
+	_burn_tick -= delta
+	if _burn_left <= 0.0:
+		_burn_dps = 0.0
+		return
+	if _burn_tick > 0.0:
+		return
+	_burn_tick = 0.5
+	take_damage(_burn_dps * 0.5)
 
 
 func restore_defeated() -> void:
@@ -93,6 +135,14 @@ func _player_buff(id: String) -> float:
 	if target.has_method("buff_left"):
 		return float(target.call("buff_left", id))
 	return 0.0
+
+
+## 玩家身上有没有带某个 tag 的菜在生效（overload_bonus 这类窗口增伤用）
+func _player_has_tag(tag: String) -> bool:
+	var target := get_tree().get_first_node_in_group("player")
+	if target == null or not target.has_method("has_active_tag"):
+		return false
+	return bool(target.call("has_active_tag", tag))
 
 
 ## Boss 用的接口：玩家用冰沙弹打会调到这里
@@ -126,6 +176,8 @@ func is_engaged_at(at: Vector3) -> bool:
 
 
 func _process(delta: float) -> void:
+	# 灼烧在「玩家没进场」时也要烧：肉串是玩家自己烤上去的，不能靠站位决定掉不掉血
+	_tick_burn(delta)
 	var target := get_tree().get_first_node_in_group("player") as Node3D
 	if target == null or not is_engaged_at(target.global_position):
 		return

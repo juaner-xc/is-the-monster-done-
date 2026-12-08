@@ -13,7 +13,10 @@ enum FoodKind { DEFAULT, PUDDING, POPCORN, FLATBREAD }
 const GROUP := "enemies"
 ## 和 scenes/enemy.tscn 那套保持同一档，玩家不用记两个数。
 const AMBER_BREAK_MULT := 1.5
+## 被减速的杂兵吃这套倍率（与 Boss 硬直 ×2 的分工：杂兵没硬直，用减速当窗口）
+const SLOW_WINDOW_MULT := 1.2
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
+const CookingFeedback = preload("res://scripts/enemy_cooking_feedback.gd")
 const PUDDING_MODEL := preload("res://assets/story_enemies/lava_pudding.glb")
 const POPCORN_MODEL := preload("res://assets/story_enemies/caramel_popcorn.glb")
 const FLATBREAD_MODEL := preload("res://assets/story_enemies/volcanic_flatbread.glb")
@@ -53,6 +56,11 @@ var _amber_left := 0.0
 var _burn_left := 0.0
 var _burn_tick := 0.0
 var _burn_dps := 0.0
+## 减速：咖喱饭泼中之后脚下发黏。自己记时间，不走 await（节点被清时定时器会悬空）
+var _slow_left := 0.0
+var _slow_strength := 0.0
+## 头顶状态图标：只在灼烧/减速时亮，不挂血条（杂兵本来就不显示血量）
+var _feedback: Node3D
 
 
 func _ready() -> void:
@@ -65,8 +73,19 @@ func _ready() -> void:
 	hp = max_hp
 	_base_speed = move_speed
 	_build()
+	_build_feedback()
 	_find_player()
 	home = global_position
+
+
+## 头顶状态图标：只显示「灼烧 / 减速」这类玩家自己烤/泼上去的状态，
+## 用 compact 模式不要名字和血条（史莱姆本来就不显示血量）。
+func _build_feedback() -> void:
+	var feedback := CookingFeedback.new()
+	feedback.position.y = 1.75
+	feedback.configure("", true)
+	add_child(feedback)
+	_feedback = feedback
 
 
 func configure_bounds(rect: Rect2) -> void:
@@ -77,10 +96,15 @@ func configure_bounds(rect: Rect2) -> void:
 func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 	if hp <= 0.0:
 		return
+	# 琥珀碎裂这一击自己就是 ×1.5，别再叠减速的 ×1.2：琥珀本来就会挂减速，
+	# 两个乘在一起会变成 1.8 倍，玩家读不出「封住再敲」这个意思。
+	var window := 1.0 if _amber_left > 0.0 else damage_window_mult()
 	if _amber_left > 0.0:
 		amount *= AMBER_BREAK_MULT
 		_amber_left = 0.0
 		_sfx("ice_crack")
+	# 减速中的杂兵是「软目标」：咖喱饭泼上去之后整套连段都吃 ×1.2
+	amount *= window
 	hp -= amount
 	_sfx("slime_hit")
 	if hp <= 0.0:
@@ -100,13 +124,49 @@ func _sfx(id: String) -> void:
 	AUDIO.play_3d(host, id, global_position, -9.0, 26.0)
 
 
+## 减速：按时间记状态，不再用 await 定时器（敌人被 queue_free 时定时器会悬空，
+## 而且「现在是不是被减速」要有地方查——咖喱饭的 ×1.2 靠它）。
 func apply_slow(strength: float, duration: float) -> void:
-	if not is_inside_tree():
+	if hp <= 0.0:
 		return
-	move_speed = maxf(0.6, move_speed * (1.0 - clampf(strength, 0.0, 0.9)))
-	await get_tree().create_timer(duration).timeout
-	if is_instance_valid(self):
+	_slow_strength = maxf(_slow_strength, clampf(strength, 0.0, 0.9))
+	_slow_left = maxf(_slow_left, duration)
+	move_speed = maxf(0.6, _base_speed * (1.0 - _slow_strength))
+
+
+func is_slowed() -> bool:
+	return _slow_left > 0.0
+
+
+func is_burning() -> bool:
+	return _burn_left > 0.0
+
+
+## 这一下能打进去多少倍：减速中的杂兵 ×1.2（方案 §3.6）。
+## 灼烧每跳也走 take_damage，所以「先泼咖喱再烤肉」是叠着吃的。
+func damage_window_mult() -> float:
+	return SLOW_WINDOW_MULT if _slow_left > 0.0 else 1.0
+
+
+func _tick_slow(delta: float) -> void:
+	if _slow_left <= 0.0:
+		return
+	_slow_left = maxf(0.0, _slow_left - delta)
+	if _slow_left <= 0.0:
+		_slow_strength = 0.0
 		move_speed = _base_speed
+
+
+## 头顶只报玩家自己造成的那两种状态，优先级：灼烧 > 减速
+func _update_feedback() -> void:
+	if _feedback == null or not is_instance_valid(_feedback):
+		return
+	if _burn_left > 0.0:
+		_feedback.call("update_status", "灼烧", Color("ffa468"), "burn", -1.0)
+	elif _slow_left > 0.0:
+		_feedback.call("update_status", "减速", Color("ffcf8a"), "sticky", -1.0)
+	else:
+		_feedback.call("update_status", "", Color.WHITE)
 
 
 ## 冰沙打在糖浆上：被一起封进琥珀。停手、停脚，下一次受击吃 1.5 倍后碎开。
@@ -163,6 +223,8 @@ func _physics_process(delta: float) -> void:
 	_melee_timer = maxf(0.0, _melee_timer - delta)
 	_amber_left = maxf(0.0, _amber_left - delta)
 	_tick_burn(delta)
+	_tick_slow(delta)
+	_update_feedback()
 	if hp <= 0.0:
 		return
 	if _amber_left > 0.0:

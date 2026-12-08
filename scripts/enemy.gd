@@ -17,6 +17,8 @@ const SPORE_WINDUP := 0.85
 const COOKING_UI_RANGE_SQ := 14.0 * 14.0
 ## 琥珀碎裂的那一记：1.5 倍，和「脆皮碎裂」同一档，玩家不用记两套数。
 const AMBER_BREAK_MULT := 1.5
+## 减速窗口：被减速的杂兵吃 ×1.2（两套敌人同一档，见方案 §3.6）
+const SLOW_WINDOW_MULT := 1.2
 # 按当前四个 GLB 的本地网格包围盒实测高度校准，保留状态图标与血条的净空。
 const COOKING_HEAD_TOP := {"toast": 1.90, "mushroom": 1.83, "swelling_dough": 1.56, "cargo_loader": 1.04}
 
@@ -381,6 +383,8 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 		return
 	# 琥珀只吃不挨：被封住的这一记重击翻倍，然后壳就碎了。
 	# 放在这里而不是各个 take_xxx_hit 里，锅、火圈、冰沙、翻炒四条路都吃得到。
+	# 琥珀碎裂这一击不再叠减速窗口：琥珀本身就会挂减速，乘起来是 1.8 倍，读不出来。
+	var window := 1.0 if _amber_left > 0.0 else damage_window_mult()
 	if _amber_left > 0.0:
 		amount *= AMBER_BREAK_MULT
 		_amber_left = 0.0
@@ -388,6 +392,8 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 	if is_boss and is_instance_valid(furnace_brain):
 		furnace_brain.begin()
 		amount *= furnace_brain.damage_multiplier()
+	# 减速窗口：泼过咖喱的杂兵这一整套连段都吃 ×1.2（Boss 走上面 furnace_brain 那套）
+	amount *= window
 	health -= amount
 	if _cooking_feedback != null:
 		_cooking_feedback.update_health(health / max_health)
@@ -435,6 +441,22 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 func apply_slow(strength: float, duration: float) -> void:
 	slow_multiplier = minf(slow_multiplier, 1.0 - clampf(strength, 0.0, 0.8))
 	slow_time = maxf(slow_time, duration)
+
+
+## 这一下能打进去多少倍（方案 §3.6）：被减速的杂兵 ×1.2。
+## 第一章的 Boss 用 furnace_brain.damage_multiplier() 那套窗口，不在这里叠。
+func damage_window_mult() -> float:
+	if is_boss:
+		return 1.0
+	return SLOW_WINDOW_MULT if slow_time > 0.0 else 1.0
+
+
+func is_burning() -> bool:
+	return _burn_left > 0.0
+
+
+func is_slowed() -> bool:
+	return slow_time > 0.0
 
 
 ## 灼烧：每秒 dps 点，持续 seconds 秒；重复挂取更高的一档，不叠层。
@@ -560,6 +582,10 @@ func _update_cooking_feedback() -> void:
 		_cooking_feedback.update_status("冲锋蓄力", Color("ffce8d"), "charge", windup_time / maxf(_windup_duration, 0.01))
 	elif enemy_type == "toast" and _wok_reaction_cooldown <= 0.0 and target.get("pan_heat") != null and target.pan_heat.has_wok_breath():
 		_cooking_feedback.update_status("锅气·可回香", Color("ffe0a0"), "wok")
+	elif _burn_left > 0.0:
+		_cooking_feedback.update_status("灼烧", Color("ffa468"), "burn")
+	elif slow_time > 0.0:
+		_cooking_feedback.update_status("减速·可追击", Color("ffcf8a"), "sticky")
 	else:
 		_cooking_feedback.update_status("", Color.WHITE)
 

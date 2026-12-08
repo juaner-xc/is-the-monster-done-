@@ -509,12 +509,82 @@ func _run() -> void:
 		var at := item.global_position
 		buckets["%d_%d" % [roundi(at.x / 12.0), roundi(at.z / 12.0)]] = true
 	_check(seen.size() == 12, "十二样火山食材都在场景里（%d）" % seen.size())
+	# 面包 / 奶酪各允许两处：仓库冷藏箱 + 厨房灶边。
+	# 理由：披萨（面包 + 奶酪）是远程弹药，必须能在「有灶的地方」做出来，
+	# 否则玩家要跑到仓库台地 B 拿料、再折回厨房的灶，远程路线实际走不通。
+	var double_ok := {"bread": 2, "cheese": 2}
 	var duplicated: Array[String] = []
 	for id in seen:
-		if int(seen[id]) != 1:
-			duplicated.append(String(id))
-	_check(duplicated.is_empty(), "每样只摆一处（%s）" % ", ".join(duplicated))
+		var want := int(double_ok.get(String(id), 1))
+		if int(seen[id]) != want:
+			duplicated.append("%s×%d（应为 %d）" % [String(id), int(seen[id]), want])
+	_check(duplicated.is_empty(), "食材摆放处数正确（%s）" % ", ".join(duplicated))
 	_check(buckets.size() >= 4, "分散在四个站点以上（%d 处）" % buckets.size())
+
+	# 21) M4：敌人 / Boss 联动——硬直窗口、减速窗口、tag 化的过载增伤、灼烧状态图标
+	var BossScript := load("res://scripts/chapter2/ch02_boss.gd")
+	var boss = null
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(node) and bool(node.get("is_boss")) and node.get_script() == BossScript:
+			boss = node
+			break
+	_check(boss != null, "场景里有千席宴炉")
+	if boss != null:
+		player.timed.erase("dish_lava_candy")
+		boss.set("state", BossScript.State.IDLE)
+		await _pump(1)
+		_check(is_equal_approx(float(boss.call("damage_window_mult")), 1.0), "炉子平时不增伤")
+		boss.set("state", BossScript.State.STAGGER)
+		await _pump(1)
+		_check(is_equal_approx(float(boss.call("damage_window_mult")), 2.0), "炉子硬直时这一下 ×2")
+		boss.set("state", BossScript.State.OVERLOAD)
+		await _pump(1)
+		_check(is_equal_approx(float(boss.call("damage_window_mult")), 1.0), "过载但没带菜时不增伤")
+		player.timed["dish_lava_candy"] = 5.0
+		await _pump(1)
+		_check(is_equal_approx(float(boss.call("damage_window_mult")), 1.5), "过载 + 熔岩硬糖 ×1.5")
+		_check(player.has_active_tag("overload_bonus"), "玩家能按 tag 报出 overload_bonus")
+		_check(FoodData.has_tag("dish_lava_candy", "overload_bonus"), "熔岩硬糖挂着 overload_bonus tag")
+		_check(not FoodData.has_tag("dish_kebab", "overload_bonus"), "没挂 tag 的菜不会被误判")
+		boss.set("state", BossScript.State.IDLE)
+		player.timed.erase("dish_lava_candy")
+		var boss_hp: float = float(boss.get("hp"))
+		boss.call("apply_burn", 12.0, 1.6)
+		_check(bool(boss.call("is_burning")), "炉子能被挂上灼烧")
+		await _pump(45)
+		var boss_mid: float = float(boss.get("hp"))
+		_check(boss_mid < boss_hp - 2.0, "炉子在 0.75 秒里被烧掉 %.1f 点" % (boss_hp - boss_mid))
+		boss.set("hp", float(boss.get("max_hp")))
+
+	# 杂兵：减速窗口 ×1.2 + 头顶状态图标（compact，不挂血条）
+	var slowed = _spawn_foe(Vector3(2.0, 0.0, 0.0))
+	slowed.set("move_speed", 0.0)
+	slowed.set("_base_speed", 0.0)
+	await _pump(1)
+	_check(is_equal_approx(float(slowed.call("damage_window_mult")), 1.0), "杂兵没减速时不吃窗口倍率")
+	slowed.call("apply_slow", 0.3, 2.0)
+	await _pump(1)
+	_check(is_equal_approx(float(slowed.call("damage_window_mult")), 1.2), "减速中的杂兵 ×1.2")
+	var feedback = slowed.get("_feedback")
+	_check(feedback != null and String(feedback.get("_status_kind")) == "sticky", "头顶亮出减速图标")
+	var slow_hp: float = float(slowed.get("hp"))
+	slowed.call("take_damage", 10.0)
+	_check(absf((slow_hp - float(slowed.get("hp"))) - 12.0) <= 0.2,
+			"减速时这一下打 12 点（10 ×1.2）")
+	if feedback != null:
+		slowed.call("apply_burn", 3.0, 2.0)
+		await _pump(2)
+		_check(String(feedback.get("_status_kind")) == "burn", "灼烧时头顶换成火苗图标")
+
+	# 第一章那套敌人同一档（仓库搬运机、第三章都走它）
+	var ch1 = load("res://scripts/enemy.gd").new()
+	_check(is_equal_approx(float(ch1.call("damage_window_mult")), 1.0), "第一章敌人平时不增伤")
+	ch1.set("slow_time", 2.0)
+	_check(is_equal_approx(float(ch1.call("damage_window_mult")), 1.2), "第一章敌人被减速也 ×1.2")
+	ch1.set("is_boss", true)
+	_check(is_equal_approx(float(ch1.call("damage_window_mult")), 1.0), "第一章 Boss 不吃杂兵的减速倍率")
+	ch1.free()
+	_clear_foes()
 
 	# 收尾：把测试写进去的存档改回去，免得污染别的自检
 	RunState.guards = []

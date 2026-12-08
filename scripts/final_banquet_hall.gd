@@ -27,6 +27,18 @@ const DEFENSE_MAGIC_REQUIRED := 5
 const REPAIR_MAGIC_REQUIRED := 4
 const MOXI_SHIELD := preload("res://addons/nojoule-energy-shield/shield_sphere.tscn")
 const BOSS_FLOORS := [225.0, 100.0, 30.0]
+## 白纸反转里要「认」的第二章事实：顺序即优先级，最多取 REVERSAL_MAX 条。
+## 哪个事实算数由 Ch02State.reversal() 决定，这里只管顺序和文案。
+const REVERSAL_NOTES := [
+	["ch02.fuel_delivered", "你答应陶陶把应急燃料接上，接上了。"],
+	["ch02.helped_after", "主炉停下之后，你选择了留下。"],
+	["ch02.valve_shift", "千席宴炉的热，是你亲手切的。"],
+	["ch02.side_warehouse_record", "旧仓那份退货底单，也是你翻出来的。"],
+	["ch02.return_line_verified", "你还让那辆车，沿着旧线又走了一趟。"],
+	["player_has_golden_fragment", "返程空车底下那一页，是你亲手抽出来的。"],
+	["ch02.side_warehouse_gold_page", "旧仓货架上那页金边配方，也是。"],
+]
+const REVERSAL_MAX := 3
 const PANTRY := {"bread": "焦面包边", "water": "雪水"}
 const SEAT_X := 2.65
 const GUEST_SEAT := Vector3(SEAT_X, 0, -9)
@@ -1223,6 +1235,21 @@ func _choose_shutdown() -> void:
 	_set_phase(Phase.SHUTDOWN)
 
 
+## 从第二章事实里挑出要念的几条，按 REVERSAL_NOTES 的顺序，最多 REVERSAL_MAX 条。
+## 没有可念的事实时返回空数组，对白就还是原来那四句。
+func _reversal_lines() -> Array:
+	var facts := Ch02State.reversal()
+	var notes := PackedStringArray()
+	for entry in REVERSAL_NOTES:
+		if notes.size() >= REVERSAL_MAX:
+			break
+		if facts.has(String(entry[0])):
+			notes.append(String(entry[1]))
+	if notes.is_empty():
+		return []
+	return [["旁白", " ".join(notes)]]
+
+
 func _offer_shutdown() -> void:
 	if phase != Phase.SHUTDOWN or shutdown_turns >= 3:
 		return
@@ -1242,7 +1269,7 @@ func _offer_shutdown() -> void:
 		["一页白纸", "末席按照约定，将食谱后半页交给奶蛙。那是一张白纸。"],
 		["末席", "你看看。"],
 		["末席", "你为了这么一张东西，都做了些什么？"]
-	], func():
+	] + _reversal_lines(), func():
 		_light_named_seats()
 		_start_rebuild())
 

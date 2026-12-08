@@ -269,7 +269,11 @@ func revolution() -> void:
 		hall.button("F  继续",advance,true),true)
 
 func gold() -> void:
-	hall.show_panel("黄金食谱的真相","通过比对发现，拓片与奶蛙一路收集的食谱残页具有完全相同的缺口。\n\n所有残页，都来自这里。")
+	var line := "奶蛙把手里那页金边配方压在拓片上。缺口完全吻合。\n\n所有残页，都来自这里。"
+	if not Ch02State.has("player_has_golden_fragment"):
+		# 旧档 / 调试跳章兜底：人没拿着页，只能现场比对
+		line = "通过比对发现，拓片与奶蛙一路收集的食谱残页具有完全相同的缺口。\n\n所有残页，都来自这里。"
+	hall.show_panel("黄金食谱的真相", line)
 	hall.button("F  继续",func():
 		hall._dialogue([
 			["末席","终于发现了？"],

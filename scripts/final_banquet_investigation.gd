@@ -112,13 +112,25 @@ func records() -> void:
 func press() -> void:
 	clues["pages"] = true
 	hall.show_panel("物证 · 黄金印版",
-		"印版的三个铸印：\n圆环＝入库；交弧＝返程；三角＝销毁。\n\n印版下压着一张修补便笺：旧纸修复三段式：软化封蜡 35–45 度；显现原稿 50–60 度；冷却定墨 20–30 度。切忌明火。\n返程票背面刻着食堂照片上的签名。")
+		"印版的三个铸印：\n圆环＝入库；交弧＝返程；三角＝销毁。\n\n印版下压着一张修补便笺：旧纸修复三段式：软化封蜡 35–45 度；显现原稿 50–60 度；冷却定墨 20–30 度。切忌明火。\n返程票背面刻着食堂照片上的签名。" + page_callback())
 	hall.button("压出印样", func():
 		var motion: Tween = hall.create_tween()
 		motion.tween_property(hall.press_handle, "position:y", 1.07, 0.18)
 		motion.tween_property(hall.press_handle, "position:y", 1.24, 0.28)
 		hall.close_panel(), true)
 	hall._update_status()
+
+## 玩家手里带着第二章拿到的残页时，印版这一眼要认出来——
+## 第二章那两张页（返程车底 / 旧退货仓）在第三章此前一次都没被点过名。
+func page_callback() -> String:
+	var lines := PackedStringArray()
+	if Ch02State.has("player_has_golden_fragment"):
+		lines.append("印版左下角有一道裂纹。奶蛙把返程车底那页金边配方摊在旁边，缺口对上了。")
+	if RunState.has_item("ch02_warehouse_gold_page"):
+		lines.append("旧退货仓捡到的那页也在，金边一样，缺角也一样。")
+	if lines.is_empty():
+		return ""
+	return "\n\n" + "\n".join(lines)
 
 func cargo() -> void:
 	clues["cart"] = true

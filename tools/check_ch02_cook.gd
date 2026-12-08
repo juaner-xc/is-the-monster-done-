@@ -282,6 +282,38 @@ func _run() -> void:
 				"吃了乳酱，Boss 喷出来的焦块变钝（%.1f → %.1f）" % [plain_shot, greased_shot])
 		player.timed.erase("dish_smooth_sauce")
 
+	# 13) 糖浆 + 冰：踩在糖浆上的敌人被一起封进琥珀，下一击 ×1.5
+	#     这是糖浆唯一的对敌价值，之前只有「自己变成可踩的板」。
+	var syrup = load("res://scripts/cooking_syrup.gd").new()
+	scene.add_child(syrup)
+	syrup.global_position = player.global_position + Vector3(0.0, 0.02, 0.0)
+	var foe = load("res://scripts/chapter2/ch02_enemy.gd").new()
+	scene.add_child(foe)
+	foe.global_position = syrup.global_position
+	_check(not bool(foe.call("amber_active")), "糖浆还是液体时，敌人没被封住")
+	syrup.call("receive_ice_hit", syrup.global_position)
+	_check(bool(foe.call("amber_active")), "冰打在糖浆上，踩在上面的敌人被琥珀封住")
+	var amber_hp: float = foe.get("hp")
+	foe.call("take_damage", 10.0)
+	var amber_hit := amber_hp - float(foe.get("hp"))
+	_check(is_equal_approx(amber_hit, 15.0), "琥珀碎裂那一击是 ×1.5（实际 %.1f）" % amber_hit)
+	_check(not bool(foe.call("amber_active")), "敲过就碎了，不能连着吃")
+	# 章二这类杂兵走 ch02_enemy.gd；仓库搬运机和第三章杂兵走 scenes/enemy.tscn，
+	# 两条脚本都要有琥珀，这里把另一条也验一遍，免得只修了其中一半。
+	var shared = load("res://scenes/enemy.tscn").instantiate()
+	scene.add_child(shared)
+	shared.call("setup", player, 60.0, 3.0, "cargo_loader")
+	shared.global_position = syrup.global_position
+	shared.call("apply_amber", 3.5, 0.6)
+	_check(bool(shared.call("amber_active")), "enemy.tscn 那套敌人同样吃琥珀")
+	var shared_hp: float = shared.get("health")
+	shared.call("take_damage", 10.0)
+	var shared_hit := shared_hp - float(shared.get("health"))
+	_check(is_equal_approx(shared_hit, 15.0), "两套敌人的琥珀增伤一致（%.1f）" % shared_hit)
+	shared.queue_free()
+	foe.queue_free()
+	syrup.queue_free()
+
 
 func _check(ok: bool, label: String) -> void:
 	if ok:

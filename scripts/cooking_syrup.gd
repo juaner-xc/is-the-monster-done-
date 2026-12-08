@@ -8,6 +8,9 @@ const WIDTH := 2.7
 const LENGTH := 3.8
 const LIQUID_TIME := 16.0
 const SOLID_TIME := 24.0
+## 琥珀：冰打在糖浆上，把踩在里面的敌人一起封住。3.5 秒够补一记重击，不够站着白打。
+const AMBER_TIME := 3.5
+const AMBER_SLOW := 0.6
 
 static func pour(hero: CharacterBody3D) -> void:
 	if not hero.is_on_floor():
@@ -189,6 +192,29 @@ func receive_ice_hit(_at: Vector3) -> void:
 	_time_left = SOLID_TIME
 	_update_state()
 	_show_reaction("硬糖板 · 可踩踏")
+	_freeze_overlapping_enemies()
+
+
+## 冰打糖浆＝把踩在上面的东西一起封进琥珀。
+## 以前这一下只把糖浆自己变成「可踩的板」，对敌人没有任何意义；
+## 现在它是一次范围控制 + 一颗待引爆的重击，糖浆才真正有战斗价值。
+func _freeze_overlapping_enemies() -> void:
+	var caught := 0
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if not enemy is CharacterBody3D or enemy.is_queued_for_deletion():
+			continue
+		var at := to_local(enemy.global_position)
+		if absf(at.y) > 0.65:
+			continue
+		if Vector2(at.x / (WIDTH * 0.5), at.z / (LENGTH * 0.5)).length_squared() > 1.0:
+			continue
+		if not enemy.has_method("apply_amber"):
+			continue
+		enemy.call("apply_amber", AMBER_TIME, AMBER_SLOW)
+		caught += 1
+	if caught > 0:
+		_show_reaction("琥珀冻结 · %d" % caught)
+		_scatter_shards()
 
 
 func receive_fire_ring() -> void:

@@ -15,6 +15,8 @@ const COOKING_NAMES := {
 }
 const SPORE_WINDUP := 0.85
 const COOKING_UI_RANGE_SQ := 14.0 * 14.0
+## 琥珀碎裂的那一记：1.5 倍，和「脆皮碎裂」同一档，玩家不用记两套数。
+const AMBER_BREAK_MULT := 1.5
 # 按当前四个 GLB 的本地网格包围盒实测高度校准，保留状态图标与血条的净空。
 const COOKING_HEAD_TOP := {"toast": 1.90, "mushroom": 1.83, "swelling_dough": 1.56, "cargo_loader": 1.04}
 
@@ -80,6 +82,8 @@ var furnace_brain: Node3D
 var _cooking_feedback: CookingFeedback
 var _frozen_left := 0.0
 var _stagger_left := 0.0
+## 琥珀：踩在糖浆上被冰封住的敌人。不行动、吃亏一记重击，是糖浆唯一的对敌价值。
+var _amber_left := 0.0
 var _spore_windup_left := 0.0
 var _wok_reaction_cooldown := 0.0
 
@@ -165,6 +169,7 @@ func _physics_process(delta: float) -> void:
 	special_cooldown = maxf(0.0, special_cooldown - delta)
 	_frozen_left = maxf(0.0, _frozen_left - delta)
 	_stagger_left = maxf(0.0, _stagger_left - delta)
+	_amber_left = maxf(0.0, _amber_left - delta)
 	_wok_reaction_cooldown = maxf(0.0, _wok_reaction_cooldown - delta)
 	if slow_time > 0.0:
 		slow_time -= delta
@@ -368,6 +373,12 @@ var furnace_damage_gate := Callable()
 func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 	if dead or (furnace_damage_gate.is_valid() and not furnace_damage_gate.call()):
 		return
+	# 琥珀只吃不挨：被封住的这一记重击翻倍，然后壳就碎了。
+	# 放在这里而不是各个 take_xxx_hit 里，锅、火圈、冰沙、翻炒四条路都吃得到。
+	if _amber_left > 0.0:
+		amount *= AMBER_BREAK_MULT
+		_amber_left = 0.0
+		_show_cooking_reaction("琥珀碎裂")
 	if is_boss and is_instance_valid(furnace_brain):
 		furnace_brain.begin()
 		amount *= furnace_brain.damage_multiplier()
@@ -418,6 +429,22 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 func apply_slow(strength: float, duration: float) -> void:
 	slow_multiplier = minf(slow_multiplier, 1.0 - clampf(strength, 0.0, 0.8))
 	slow_time = maxf(slow_time, duration)
+
+
+## 冰沙打在糖浆上：站在糖浆里的东西被一起封进琥珀。
+## 冻结期间挪不动，且**下一次**受击吃 1.5 倍并被敲碎（见 take_damage）。
+## 只给一次机会，所以玩家要么马上补刀，要么等它自己化开。
+func apply_amber(duration: float, strength := 0.6) -> void:
+	if dead:
+		return
+	_amber_left = maxf(_amber_left, duration)
+	apply_slow(strength, duration)
+	_stagger_left = maxf(_stagger_left, 0.55)
+	_show_cooking_reaction("琥珀脆壳")
+
+
+func amber_active() -> bool:
+	return _amber_left > 0.0
 
 
 func try_break_sugar_plate() -> bool:
@@ -493,7 +520,9 @@ func _update_cooking_feedback() -> void:
 	)
 	if not _cooking_feedback.visible:
 		return
-	if _frozen_left > 0.0:
+	if _amber_left > 0.0:
+		_cooking_feedback.update_status("琥珀·下一击碎裂", Color("ffcf7a"), "shatter", _amber_left / 3.5)
+	elif _frozen_left > 0.0:
 		_cooking_feedback.update_status("冰冻·可碎裂", Color("b7eaff"), "ice", _frozen_left / 2.5)
 	elif _spore_windup_left > 0.0:
 		_cooking_feedback.update_status("蓄孢中", Color("e8b9ff"), "spore", _spore_windup_left / SPORE_WINDUP)

@@ -11,6 +11,8 @@ signal died
 enum FoodKind { DEFAULT, PUDDING, POPCORN, FLATBREAD }
 
 const GROUP := "enemies"
+## 和 scenes/enemy.tscn 那套保持同一档，玩家不用记两个数。
+const AMBER_BREAK_MULT := 1.5
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 const PUDDING_MODEL := preload("res://assets/story_enemies/lava_pudding.glb")
 const POPCORN_MODEL := preload("res://assets/story_enemies/caramel_popcorn.glb")
@@ -44,6 +46,8 @@ var _rush_left := 0.0
 var _rush_direction := Vector3.ZERO
 var _rush_hit := false
 var _hop_phase := 0.0
+## 琥珀：被冰封在糖浆里的敌人。下一次受击 ×1.5，然后壳碎。
+var _amber_left := 0.0
 
 
 func _ready() -> void:
@@ -68,6 +72,10 @@ func configure_bounds(rect: Rect2) -> void:
 func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 	if hp <= 0.0:
 		return
+	if _amber_left > 0.0:
+		amount *= AMBER_BREAK_MULT
+		_amber_left = 0.0
+		_sfx("ice_crack")
 	hp -= amount
 	_sfx("slime_hit")
 	if hp <= 0.0:
@@ -96,8 +104,46 @@ func apply_slow(strength: float, duration: float) -> void:
 		move_speed = _base_speed
 
 
+## 冰沙打在糖浆上：被一起封进琥珀。停手、停脚，下一次受击吃 1.5 倍后碎开。
+## 章二的杂兵走的是这套脚本，不是 scenes/enemy.tscn，所以两边都要实现，
+## 否则糖浆在仓库和返程线上等于没有对敌效果。
+func apply_amber(duration: float, strength := 0.6) -> void:
+	if hp <= 0.0:
+		return
+	_amber_left = maxf(_amber_left, duration)
+	_windup_left = 0.0
+	_rush_left = 0.0
+	apply_slow(strength, duration)
+	_sfx("ice_crack")
+	_flash_amber()
+
+
+func amber_active() -> bool:
+	return _amber_left > 0.0
+
+
+func _flash_amber() -> void:
+	if not is_instance_valid(_food_visual):
+		return
+	var tween := create_tween()
+	_food_visual.scale = Vector3.ONE * 1.06
+	tween.tween_property(_food_visual, "scale", Vector3.ONE, 0.22)
+
+
 func _physics_process(delta: float) -> void:
 	_melee_timer = maxf(0.0, _melee_timer - delta)
+	_amber_left = maxf(0.0, _amber_left - delta)
+	if _amber_left > 0.0:
+		# 被琥珀封住：只受重力，不追、不转、不出手。交给玩家来敲。
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if not is_on_floor():
+			velocity.y -= 18.0 * delta
+		else:
+			velocity.y = 0.0
+		move_and_slide()
+		_keep_in_bounds()
+		return
 	if _player == null or not is_instance_valid(_player):
 		_find_player()
 		return

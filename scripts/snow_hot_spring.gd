@@ -8,6 +8,9 @@ const SFX := preload("res://scripts/ui_sfx.gd")
 const SURFACE_Y := -0.13
 const HARVEST_FLAG := "_snow_hot_spring_frostberries"
 const REACH := 1.65
+const VENT_REACH := 0.93
+const EFFECT_RANGE := 35.0
+const RIPPLE_LIFETIME := 2.4
 
 var host
 var _water: ShaderMaterial
@@ -61,8 +64,9 @@ func _ready() -> void:
 	_water.set_shader_parameter("ripples", _ripples)
 
 	# The low sheet, rising wisps and jet have separate launch heights and drift.
-	_vapour.append(_steam_at(Vector3(0, -0.04, 0), 18, 4.1, Vector3(3.35, 0.045, 1.82), Vector2(3.5, 1.3), 0.42, Vector3(0.69, 0.18, 0.13)))
-	_vapour.append(_steam_at(Vector3(0.9, 0.03, -1.35), 10, 3.5, Vector3(1.22, 0.07, 0.58), Vector2(2.2, 1.75), 0.48, Vector3(0.32, 0.65, 0.10)))
+	_vapour.append(_steam_at(Vector3(-0.4, -0.07, -0.3), 16, 4.4, Vector3(2.90, 0.045, 1.57), Vector2(3.4, 1.08), 0.31, Vector3(0.62, 0.13, 0.15)))
+	_vapour.append(_steam_at(Vector3(0.65, 0.03, -1.05), 11, 3.65, Vector3(1.12, 0.07, 0.55), Vector2(2.15, 1.8), 0.50, Vector3(0.30, 0.66, 0.14)))
+	_vapour.append(_steam_at(_shelf.position, 5, 1.8, Vector3(0.16, 0.025, 0.16), Vector2(0.52, 0.84), 0.39, Vector3(0.15, 0.42, 0.08)))
 	_vapour.append(_steam_at(_vent.position + Vector3.UP * 0.15, 9, 1.95, Vector3(0.23, 0.03, 0.19), Vector2(1.05, 1.40), 0.64, Vector3(0.39, 0.94, 0.1)))
 	_vent_puff = _steam_at(_vent.position + Vector3.UP * 0.13, 13, 1.25, Vector3(0.21, 0.05, 0.18), Vector2(1.65, 1.62), 0.78, Vector3(0.34, 1.0, 0.13))
 	_vent_puff.one_shot = true
@@ -87,7 +91,7 @@ func surface_height() -> float:
 
 
 func depth_at(point: Vector3) -> float:
-	var offset := point - global_position
+	var offset := to_local(point)
 	if absf(offset.x) > 5.7 or absf(offset.z) > 3.9:
 		return -1.0
 	var p := Vector2(offset.x / 4.75, offset.z / 3.10)
@@ -99,8 +103,21 @@ func depth_at(point: Vector3) -> float:
 
 func ripple(point: Vector3, strength: float) -> void:
 	var local := to_local(point)
-	_ripples[_ripple_slot] = Vector4(local.x, local.z, 0.0, strength)
-	_ripple_slot = (_ripple_slot + 1) % _ripples.size()
+	# Quiet bubbles must not overwrite the entry splash or a swimming wake.
+	var slot := _ripple_slot
+	for i in _ripples.size():
+		var candidate := (_ripple_slot + i) % _ripples.size()
+		var active := _ripples[candidate]
+		var remaining_strength := active.w * (1.0 - active.z / RIPPLE_LIFETIME)
+		if remaining_strength <= strength:
+			_ripples[candidate] = Vector4(local.x, local.z, 0.0, strength)
+			_ripple_slot = (candidate + 1) % _ripples.size()
+			return
+		if active.z > _ripples[slot].z:
+			slot = candidate
+	if strength >= 0.28:
+		_ripples[slot] = Vector4(local.x, local.z, 0.0, strength)
+		_ripple_slot = (slot + 1) % _ripples.size()
 
 
 func enter_water(point: Vector3, vertical_speed: float) -> void:
@@ -130,7 +147,7 @@ func wake(point: Vector3, speed: float, delta: float) -> void:
 
 
 func launch_at(point: Vector3) -> bool:
-	if _jump_lock > 0.0 or not _is_near(point, _vent, 0.93):
+	if _jump_lock > 0.0 or not _is_near(point, _vent, VENT_REACH):
 		return false
 	_jump_lock = 1.35
 	_vent_puff.restart()
@@ -142,7 +159,7 @@ func launch_at(point: Vector3) -> bool:
 func _process(delta: float) -> void:
 	_jump_lock = maxf(0.0, _jump_lock - delta)
 	var camera := get_viewport().get_camera_3d()
-	var near := camera != null and camera.global_position.distance_squared_to(global_position) < 50.0 * 50.0
+	var near := camera != null and camera.global_position.distance_squared_to(global_position) < EFFECT_RANGE * EFFECT_RANGE
 	if near != _near_camera:
 		_near_camera = near
 		for cloud in _vapour:
@@ -152,7 +169,7 @@ func _process(delta: float) -> void:
 		_prompt.hide()
 		return
 	for i in _ripples.size():
-		_ripples[i].z += delta
+		_ripples[i].z = minf(_ripples[i].z + delta, RIPPLE_LIFETIME)
 	_water.set_shader_parameter("ripples", _ripples)
 	_update_bubbles(delta)
 	_update_prompt()
@@ -170,7 +187,7 @@ func _current_target() -> Marker3D:
 	if host.snow_town.in_town or player.has_meta("opening_combat") or player.cooking or player.health <= 0.0:
 		return null
 	var at := player.global_position
-	if _is_near(at, _vent, 0.93):
+	if _is_near(at, _vent, VENT_REACH):
 		return _vent
 	if _berry_splash.visible and _is_near(at, _bush, REACH):
 		return _bush
@@ -186,9 +203,9 @@ func _update_prompt() -> void:
 	if target == _bush:
 		_prompt.text = "F  采摘霜冻浆果"
 	elif target == _shelf:
-		_prompt.text = "地热温泉\nF  解冻食材与温热料理"
+		_prompt.text = "F  使用暖石台"
 	else:
-		_prompt.text = "空格  蒸汽弹跳"
+		_prompt.text = "空格  蒸汽弹跳" if _jump_lock <= 0.0 else "地热喷口蓄压中"
 
 
 func interact() -> bool:
@@ -205,6 +222,7 @@ func interact() -> bool:
 				host.hud.show_notice("采摘进度未保存，请重试。")
 				return true
 			_berry_splash.hide()
+			_update_prompt()
 			SFX.play_pickup(self)
 			host.hud.show_notice("霜冻浆果 ×4 · 到池边暖石台解冻")
 			return true
@@ -357,7 +375,7 @@ func _build_berries() -> void:
 
 func _build_vent_stones() -> void:
 	var stone := _material(Color("5d6767"), 0.87)
-	var mineral := _material(Color("9bab80"), 0.92)
+	var mineral := _material(Color("738376"), 0.92)
 	for i in 7:
 		var a := float(i) * TAU / 7.0
 		var at := _vent.position + Vector3(cos(a) * 0.37, -0.02, sin(a) * 0.30)

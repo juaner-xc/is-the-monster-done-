@@ -661,6 +661,7 @@ func _update_hot_spring(movement: Vector3, delta: float) -> bool:
 		velocity.y = 12.8
 		_jumping = true
 		move_and_slide()
+		_update_locomotion()
 		camera_shake_requested.emit(0.12, 0.17)
 		return true
 	if _spring_launch_time > 0.0 or not touching_water:
@@ -688,7 +689,10 @@ func _update_hot_spring(movement: Vector3, delta: float) -> bool:
 	var speed := 2.65 if depth > 0.2 else 3.05
 	velocity.x = move_toward(velocity.x, movement.x * speed, 12.0 * delta)
 	velocity.z = move_toward(velocity.z, movement.z * speed, 12.0 * delta)
-	var floating_y := surface - maxf(0.035, depth) + sin(_spring_swim_time * 3.2) * 0.035
+	# Leave clearance above the stone bed while holding the waterline at the waist.
+	var immersion := clampf(depth - 0.10, 0.025, 0.70)
+	var bob := sin(_spring_swim_time * 3.2) * minf(0.042, depth * 0.12)
+	var floating_y := surface - immersion + bob
 	velocity.y = lerpf(velocity.y, clampf((floating_y - global_position.y) * 7.2, -3.3, 2.9), minf(delta * 8.0, 1.0))
 	move_and_slide()
 	_update_facing(movement, delta)

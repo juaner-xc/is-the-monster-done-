@@ -40,26 +40,27 @@ void fragment() {
 
 	float screen_depth = view_depth(SCREEN_UV, texture(depth_tex, SCREEN_UV).r, INV_PROJECTION_MATRIX);
 	float pool_depth = max(0.0, screen_depth + VERTEX.z);
-	vec2 warped_uv = clamp(SCREEN_UV + drift * min(pool_depth, 0.74) * 0.016, vec2(0.001), vec2(0.999));
+	vec2 warped_uv = clamp(SCREEN_UV + drift * min(pool_depth, 0.74) * 0.012, vec2(0.001), vec2(0.999));
 	float warped_depth = view_depth(warped_uv, texture(depth_tex, warped_uv).r, INV_PROJECTION_MATRIX);
 	if (warped_depth + VERTEX.z < 0.014) {
 		warped_uv = SCREEN_UV;
 	}
 	vec3 floor_tint = texture(screen_tex, warped_uv).rgb;
 	float deep = 1.0 - exp(-pool_depth * 1.42);
-	vec3 mineral = mix(vec3(0.32, 0.68, 0.63), vec3(0.065, 0.43, 0.43), deep);
+	vec3 mineral = mix(vec3(0.32, 0.68, 0.63), vec3(0.075, 0.39, 0.37), deep);
 	vec3 surface = mix(floor_tint, mineral, 0.18 + deep * 0.44);
 
 	vec3 wave_normal = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(drift.x * 0.23, 0.0, drift.y * 0.23));
 	float fresnel = pow(1.0 - max(0.0, dot(wave_normal, VIEW)), 3.0);
 	float caustic = 1.0 - smoothstep(0.05, 0.20, abs(sin(p.x * 7.1 + p.y * 4.2 + sin(p.y * 4.7 + t) * 0.83)
 		+ sin(p.y * 7.7 - p.x * 2.7 - t * 0.67)));
-	surface += vec3(0.18, 0.36, 0.30) * caustic * deep * (1.0 - deep) * 0.56;
+	surface += vec3(0.18, 0.32, 0.25) * caustic * deep * (1.0 - deep) * 0.40;
 	surface = mix(surface, vec3(0.65, 0.84, 0.84), fresnel * 0.44);
 	float shoreline = (1.0 - smoothstep(0.10, 0.24, pool_depth)) * smoothstep(0.013, 0.065, pool_depth);
-	float edge_detail = smoothstep(0.18, 0.81, sin(p.x * 9.5 + p.y * 9.1 + t * 0.92) * 0.5 + 0.5);
-	surface = mix(surface, vec3(0.80, 0.94, 0.90), shoreline * (0.14 + edge_detail * 0.34));
-	surface += vec3(0.47, 0.73, 0.69) * whitewater * 0.31;
+	float edge_grain = sin(p.x * 8.1 + p.y * 9.1 + t * 0.92) * sin(p.y * 11.6 - p.x * 3.4 - t * 0.76);
+	float edge_detail = smoothstep(-0.12, 0.84, edge_grain);
+	surface = mix(surface, vec3(0.80, 0.94, 0.90), shoreline * (0.10 + edge_detail * 0.37));
+	surface += vec3(0.47, 0.73, 0.69) * whitewater * 0.39;
 	float warm_reflection = exp(-length((p - vec2(-2.8, 2.55)) * vec2(2.1, 0.74)));
 	surface += vec3(0.36, 0.23, 0.082) * warm_reflection * (0.53 + 0.47 * sin(p.y * 21.0 + drift.x * 8.0));
 	ALBEDO = surface;

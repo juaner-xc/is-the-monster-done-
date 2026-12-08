@@ -30,7 +30,7 @@ void fragment() {
 		float facet = grain(site.xz * 5.9 + site.y * vec2(3.7, 1.2));
 		float strata = grain(site.xz * 1.55 + site.y * vec2(0.8, 0.3));
 		float seam = sin(site.y * 19.5 + site.x * 2.5 + site.z * 1.45 + strata * 4.4);
-		float band = mix(0.89, 1.075, smoothstep(-0.72, 0.84, seam));
+		float band = mix(0.95, 1.04, smoothstep(-0.72, 0.84, seam));
 		float damp = smoothstep(-0.22, 0.19, site.y);
 		ALBEDO = stone_color.rgb * mix(0.77, 1.07, damp) * band * mix(0.85, 1.16, facet);
 		ROUGHNESS = mix(0.54, 0.91, damp);
@@ -40,9 +40,12 @@ void fragment() {
 		float large = grain(p * 1.75);
 		float small = grain(p * 12.0);
 		float speckle = grain(p * 34.0);
-		float rim = length(p / vec2(4.75, 3.10));
+		vec2 ellipse = p / vec2(4.75, 3.10);
+		float angle = atan(ellipse.y, ellipse.x);
+		float contour = 1.0 + 0.105 * cos(3.0 * angle + 0.55) + 0.062 * sin(5.0 * angle - 0.42) + 0.038 * sin(2.0 * angle);
+		float rim = length(ellipse) / contour;
 		float beach = max(-0.14, site.y);
-		float snow_edge = 1.15 + (large - 0.5) * 0.20 + (small - 0.5) * 0.09;
+		float snow_edge = 1.04 + (large - 0.5) * 0.19 + (small - 0.5) * 0.085;
 		float frost = smoothstep(snow_edge, snow_edge + 0.18, rim) * smoothstep(-0.095, 0.012, beach);
 		float dry = smoothstep(-0.50, 0.09, site.y);
 		vec3 bed = mix(vec3(0.21, 0.31, 0.29), vec3(0.38, 0.40, 0.35), dry);

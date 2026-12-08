@@ -315,6 +315,44 @@ func _run() -> void:
 	foe.queue_free()
 	syrup.queue_free()
 
+	# 14) 炉压取火口：过载那 7.5 秒里能把炉压借出来热锅、多出一份料理；
+	#     代价是这段时间人站在炉边、不在侧阀旁边 —— 窗口一收口就不能再借。
+	var tap = scene.find_child("OverloadTap", true, false)
+	_check(tap != null, "千席宴炉侧面接了炉压取火口")
+	if tap != null and boss != null:
+		player.pan_dish = "dish_lava_candy"
+		player.pan_heat.value = 10.0
+		boss.set("state", 0)  # IDLE
+		await get_tree().process_frame
+		_check(not tap.call("get_prompt").contains("借炉压"), "炉子没憋气时取火口不给借火")
+
+		boss.set("state", 5)  # State.OVERLOAD
+		await get_tree().process_frame
+		_check(int(tap.get("uses_left")) == 1, "进入过载，取火口的机会回到 1 次")
+		_check(tap.call("get_prompt").contains("借炉压"), "过载期间提示可以借炉压")
+
+		var borrowed_before := inventory.dish_count("dish_lava_candy")
+		tap.call("interact", player)
+		_check(inventory.dish_count("dish_lava_candy") == borrowed_before + 1, "借一次炉压多出一份料理")
+		_check(player.pan_heat.value > 10.0, "借火的同时锅真的热了（%.0f）" % player.pan_heat.value)
+		_check(int(tap.get("uses_left")) == 0, "同一轮过载只能借一次")
+		tap.call("interact", player)
+		_check(inventory.dish_count("dish_lava_candy") == borrowed_before + 1, "再按一次拿不到第二份")
+
+		# 锅本来就烫的时候再灌炉压会直接糊 —— 那不是奖励，是坑
+		tap.call("reset_window")
+		player.pan_heat.value = 95.0
+		var hot_before := inventory.dish_count("dish_lava_candy")
+		tap.call("interact", player)
+		_check(inventory.dish_count("dish_lava_candy") == hot_before, "锅太烫时不让借，免得把锅烧穿")
+		player.pan_heat.value = 10.0
+
+		boss.set("state", 6)  # STAGGER：关阀把它打断了
+		await get_tree().process_frame
+		_check(not tap.call("get_prompt").contains("借炉压"), "关阀打断后窗口关闭，取火口熄灭")
+		boss.set("state", 0)  # 回到 IDLE
+		player.pan_dish = ""
+
 
 func _check(ok: bool, label: String) -> void:
 	if ok:

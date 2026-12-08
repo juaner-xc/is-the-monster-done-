@@ -11,10 +11,15 @@ const RECORD_FLAG := "ch02.side_warehouse_record"
 const DOUGH_MODEL := preload("res://assets/story_enemies/swelling_dough.glb")
 const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 const SYRUP_SUPPLY_FLAG := "ch02.side_warehouse_syrup_supply"
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 class IceTarget extends StaticBody3D:
 	var on_cool: Callable
-	func receive_ice_hit(_at: Vector3) -> void:
+	var on_hit: Callable
+	func receive_ice_hit(at: Vector3) -> void:
+		# 命中音在世界坐标上播，波形按命中点衰减，冰靶在墙后也听得出方位
+		if on_hit.is_valid():
+			on_hit.call(at)
 		on_cool.call_deferred()
 
 class HeatTarget extends Node3D:
@@ -222,6 +227,8 @@ func _build_approach() -> void:
 			stock.add_dish("ice_shot", 4)
 			stock.add_dish("fire_ring", 2)
 			RunState.save_progress()
+			# 开箱：铁扣弹开的短响，位置取箱体世界坐标（queue_free 前算好）
+			AUDIO.play_3d(self, "clank", supply.global_position, -12.0, 16.0)
 			supply.queue_free()
 			_notice("料理补给已入包 · Tab 装备焦香糖油，右键泼向断轨")
 
@@ -266,6 +273,8 @@ func _build_channel() -> void:
 func _build_ice_target(at: Vector3, title: String, on_cool: Callable) -> StaticBody3D:
 	var body := IceTarget.new()
 	body.on_cool = on_cool
+	body.on_hit = func(hit_at: Vector3) -> void:
+		AUDIO.play_3d(self, "ice_crack", hit_at, -6.0, 28.0)
 	body.add_to_group("ch02_warehouse_ice_targets")
 	body.name = title
 	body.position = at
@@ -301,6 +310,8 @@ func freeze_channel() -> void:
 	for i in _ice_nodes.size():
 		var body := _ice_nodes[i]
 		_set_bridge(body, true)
+	# 整条桥一次凝起来：在桥中段播一记，靠距离衰减让远端听着也像同一块冰
+	AUDIO.play_3d(self, "ice_crack", to_global(Vector3(-5.0, 0.3, 0.0)), -5.0, 32.0)
 	_notice("熔岩凝成冰岩桥 · 13 秒内通过")
 
 func _build_dough_route() -> void:
@@ -498,7 +509,9 @@ func _build_rewards() -> void:
 		ingredient.flag_key = "ch02.side_warehouse_ingredient_" + str(spec[0])
 		ingredient.position = spec[1]
 		add_child(ingredient)
-		ingredient.picked_up.connect(func(id: String): _notice("拾取 " + FoodData.ingredient_name(id)))
+		ingredient.picked_up.connect(func(id: String):
+			AUDIO.play_3d(self, "plate_clink", ingredient.global_position, -11.0, 14.0)
+			_notice("拾取 " + FoodData.ingredient_name(id)))
 	var paper := _glow(Color("dfc78f"), Color("9a672f"), 0.23)
 	var gold := _glow(Color("f5cb65"), Color("ebae37"), 0.65)
 	_make_document(Vector3(-24.4, 0.98, -0.5), "拾取黄金食谱残页", GOLD_FLAG, gold, [
@@ -523,6 +536,8 @@ func _make_document(at: Vector3, title: String, flag: String, mat: Material, lin
 	point.action = func(who: Node):
 		var first := not Ch02State.has(flag)
 		Ch02State.set_flag(flag, true)
+		# 纸在手里被抽起来的那一下，回看时也放，玩家才知道自己又翻了一遍
+		AUDIO.play_3d(self, "paper_take", point.global_position, -9.0, 18.0)
 		var item_id := "ch02_warehouse_gold_page" if flag == GOLD_FLAG else "ch02_warehouse_w_c073"
 		if not RunState.has_item(item_id):
 			RunState.give_item(item_id)
@@ -568,6 +583,9 @@ func _process(delta: float) -> void:
 		loader.position = Vector3(-19.4, 0.25, 0.0)
 		loader.setup(player, 60.0, 2.4, "cargo_loader")
 		loader.set_home()
+		# 搬运机倒下时铁壳砸地；用信号里的死亡坐标，不依赖节点还活着
+		loader.killed.connect(func(_exp: int, at: Vector3, _boss: bool) -> void:
+			AUDIO.play_3d(self, "clank", at, -8.0, 30.0))
 	if _ice_left > 0.0:
 		_ice_left = maxf(0.0, _ice_left - delta)
 		if _ice_left <= 0.0:
@@ -659,6 +677,9 @@ func _cool_fountain() -> void:
 	_set_bridge(_fountain_ore, false)
 	_fountain_ore.remove_from_group("ch02_warehouse_ice_targets")
 	_lift_brake_heat.add_to_group("ch02_terrain_heat_targets")
+	# 熔岩被抽停：低频倒吸 + 一记冰裂收尾
+	AUDIO.play_3d(self, "pipe_suck", to_global(Vector3(-22.8, 1.6, 14.7)), -7.0, 30.0)
+	AUDIO.play_3d(self, "ice_crack", to_global(Vector3(-22.15, 0.96, 15.95)), -6.0, 24.0)
 	_notice("熔岩喷泉停止了，岩壁后的卸货通道可以通行")
 
 func _build_frozen_lift() -> void:
@@ -718,12 +739,17 @@ func _build_frozen_lift() -> void:
 	supplies.flag_key = "ch02.hidden_lift_butter"
 	supplies.position = Vector3(-32.5, 4.13, 14.7)
 	add_child(supplies)
-	supplies.picked_up.connect(func(id: String): _notice("拾取 " + FoodData.ingredient_name(id)))
+	supplies.picked_up.connect(func(id: String):
+		AUDIO.play_3d(self, "plate_clink", supplies.global_position, -11.0, 14.0)
+		_notice("拾取 " + FoodData.ingredient_name(id)))
 
 func _thaw_lift() -> void:
 	_lift_ice.hide()
 	_lift_switch.add_to_group("interactable")
 	_lift_call.add_to_group("interactable")
+	var brake := to_global(Vector3(-25.18, 0.85, 16.3))
+	AUDIO.play_3d(self, "ice_crack", brake, -6.0, 26.0)
+	AUDIO.play_3d(self, "valve_turn", brake, -10.0, 20.0)
 	_notice("制动器解冻了。走上平台，按 F 升降")
 
 func _ride_lift(who: Node) -> void:
@@ -746,9 +772,12 @@ func _call_lift(_who: Node) -> void:
 func _move_lift() -> void:
 	_lift_moving = true
 	var height := 0.09 if _lift_up else 3.62
+	# 齿链从头转到尾：0.78s 的样本按 2.7s 行程放慢播放，听着才是被拖上去的
+	AUDIO.play_3d(self, "lift_motor", _lift.global_position + Vector3(0, 0.6, 0), -8.0, 34.0)
 	var ride := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	ride.tween_property(_lift, "position:y", height, 2.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	ride.finished.connect(func():
 		_lift_up = not _lift_up
 		_lift_moving = false
+		AUDIO.play_3d(self, "clank", _lift.global_position, -9.0, 30.0)
 	)

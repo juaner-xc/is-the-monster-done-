@@ -10,6 +10,7 @@ extends Node3D
 const LINES := preload("res://scripts/chapter2/ch02_lines.gd")
 const DIALOGUE_SCRIPT := preload("res://scripts/chapter2/ch02_dialogue.gd")
 const CHAPTER3_SCENE := "res://scenes/final_banquet_hall.tscn"
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 @export var interact_range := 2.6
 
@@ -131,6 +132,9 @@ func _check() -> void:
 	var dialogue := _ensure_dialogue()
 	if dialogue == null:
 		return
+	# 台词第二句就是「里面盖不严的锅盖响，磕了两下，在左边」——
+	# 让声音先出来，玩家才信这堵墙后面真有人在做饭
+	AUDIO.play_3d(self, "lid_knock", _crack.global_position, -6.0, 22.0)
 	dialogue.connect("finished", _on_checked, CONNECT_ONE_SHOT)
 	dialogue.call("play", LINES.rift_check())
 

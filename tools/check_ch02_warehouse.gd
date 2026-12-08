@@ -60,12 +60,22 @@ func _run() -> void:
 	var far_ore := warehouse.get_node_or_null("FarCoolingOre")
 	_check(near_ore != null and far_ore != null, "近/远两处冷却矿脉都已生成")
 
-	# 冰靶命中 → on_cool.call_deferred() → freeze_channel
+	# 冰靶命中 → on_cool.call_deferred() → _cool_ore。两处矿脉是联锁：
+	# 只打一处桥不凝（这里有断言），两处都冷下来才放下整条桥。
 	if near_ore != null:
 		near_ore.call("receive_ice_hit", (near_ore as Node3D).global_position)
 		await get_tree().process_frame
+	_check(float(warehouse.get("_ice_left")) <= 0.0, "只打冷一处矿脉时桥不凝（%.2f）" % float(warehouse.get("_ice_left")))
+	var half_solid := 0
+	for body in ice_nodes:
+		if int((body as StaticBody3D).collision_layer) == 1:
+			half_solid += 1
+	_check(half_solid == 0, "半锁状态下没有落脚面（%d/3）" % half_solid)
+	if far_ore != null:
+		far_ore.call("receive_ice_hit", (far_ore as Node3D).global_position)
+		await get_tree().process_frame
 	var ice_left := float(warehouse.get("_ice_left"))
-	_check(absf(ice_left - 13.0) < 0.6, "冰靶命中后冰桥进入 13 秒冷却（当前 %.2f）" % ice_left)
+	_check(absf(ice_left - 13.0) < 0.6, "两处矿脉都冷下来后冰桥进入 13 秒冷却（当前 %.2f）" % ice_left)
 	var solid := 0
 	for body in ice_nodes:
 		if int((body as StaticBody3D).collision_layer) == 1:
@@ -81,6 +91,15 @@ func _run() -> void:
 		if int((body as StaticBody3D).collision_layer) == 1:
 			inflated += 1
 	_check(inflated == 3, "火圈唤醒后三块面团都能站（%d/3）" % inflated)
+	# 反向：冰沙打中任意一块，整排菌落一起冻缩，6 秒内踩不了
+	(dough[1] as Node3D).call("receive_ice_hit", (dough[1] as Node3D).global_position)
+	var chilled := 0
+	for body in dough:
+		if int((body as StaticBody3D).collision_layer) == 0:
+			chilled += 1
+	_check(chilled == 3, "冰沙打中一块，整排面团都冻缩（%d/3）" % chilled)
+	_check(absf(float(warehouse.get("_dough_chill_left")) - 6.0) < 0.1,
+			"冻缩计时是 6 秒（%.2f）" % float(warehouse.get("_dough_chill_left")))
 
 	# ---------------------------------------------------------- 货运升降台
 	var lift := warehouse.get("_lift") as Node3D

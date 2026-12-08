@@ -31,7 +31,8 @@ func _process(_delta: float) -> void:
 	if frames < 30:
 		return
 	done = true
-	_run()
+	# 和 check_ch02_warehouse 一样：_run 一旦有 await，不等它就会提前 quit
+	await _run()
 	_finish()
 
 

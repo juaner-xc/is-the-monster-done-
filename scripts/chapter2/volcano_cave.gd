@@ -78,6 +78,8 @@ var cart_rider_height := 0.6
 ## 滑出隧道的时间：慢起步、匀速、收尾，给「洞口那点光逐渐铺开成大厅」留出节奏
 const RIDE_SECONDS := 5.4
 var _ride_tween: Tween
+## 滑行期间的车轮声：一段循环播到底，车停稳后淡出
+var _cart_roll: AudioStreamPlayer3D
 var _ride_hint: PanelContainer
 var _fade_rect: ColorRect
 
@@ -1367,6 +1369,13 @@ func _process(delta: float) -> void:
 		player.global_position = minecart.global_position + Vector3.UP * cart_rider_height
 		if Input.is_action_just_pressed("dodge"):
 			_dismount_from_cart()
+	# 车轮声跟着车走：中途跳车时车还在滑，声音该留在车上而不是留在玩家身上
+	if _cart_roll != null and is_instance_valid(_cart_roll):
+		if minecart != null and is_instance_valid(minecart):
+			_cart_roll.global_position = minecart.global_position
+		# 滑行被外部打断（自检会直接 kill 掉 tween）时不留下一条永远响的循环
+		if _ride_tween == null or not _ride_tween.is_running():
+			_stop_cart_roll(0.2)
 	if game_camera != null and player != null:
 		game_camera.follow(player, delta, player.shake)
 	# 「去过」按距离记，和地图有没有摊开无关：先逛一圈再打开地图，也该认识走过的那些地方。
@@ -1582,6 +1591,39 @@ func _begin_minecart_ride() -> void:
 	_ride_tween.tween_property(minecart, "global_position",
 			minecart.global_position + cart_forward * cave_entrance.coast_distance, RIDE_SECONDS) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# 车一停就收声：滑行是 5.4 秒，之前整段是哑的
+	_ride_tween.tween_callback(_on_cart_arrived)
+	_start_cart_roll()
+
+
+## 车轮压过碎石：一段 1.2 秒的波形改成循环播满整段滑行。
+## 用循环而不是反复重播，是因为重播会在每次接缝处掉进波形自带的淡出尾巴里，
+## 听感变成「车走一步、停一下」。
+func _start_cart_roll() -> void:
+	if minecart == null:
+		return
+	_stop_cart_roll()
+	_cart_roll = AUDIO.play_3d_loop(self, "cart_roll", minecart.global_position, -11.0, 24.0)
+
+
+func _stop_cart_roll(fade := 0.35) -> void:
+	var p := _cart_roll
+	_cart_roll = null
+	if p == null or not is_instance_valid(p):
+		return
+	if fade <= 0.0:
+		p.queue_free()
+		return
+	var t := create_tween()
+	t.tween_property(p, "volume_db", -60.0, fade)
+	t.tween_callback(p.queue_free)
+
+
+## 车到站：轮子收声，补一记闷响当作车头抵住止挡
+func _on_cart_arrived() -> void:
+	_stop_cart_roll(0.5)
+	if minecart != null and is_instance_valid(minecart):
+		AUDIO.play_3d(self, "clank", minecart.global_position, -12.0, 26.0)
 
 
 ## 从影片切进来（正式流程）：陶陶初遇的末帧还压在最上层，这里直接把它溶掉，

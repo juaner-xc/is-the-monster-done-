@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, world_vertex_coords, shadows_disabled, diffuse_lambert_wrap, specular_disabled;
 
 #include "res://addons/nimblux_fx/shaders/nimblux_common.gdshaderinc"
+#include "res://addons/nimblux_fx/shaders/nimblux_rain_shelter.gdshaderinc"
 
 uniform int mode = 0;
 uniform int seed = 1;
@@ -52,9 +53,13 @@ void vertex() {
 		}
 		v_alpha = fade;
 	}
+	rain_world_position = VERTEX;
 }
 
 void fragment() {
+	if (rain_is_sheltered()) {
+		discard;
+	}
 	float a = 0.0;
 	float ph = v_phase;
 	if (mode == 0) {

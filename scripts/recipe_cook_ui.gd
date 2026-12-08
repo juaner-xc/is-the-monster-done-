@@ -10,6 +10,7 @@ const Book := preload("res://scripts/book_ui.gd")
 const Recipes := preload("res://scripts/recipe_system.gd")
 
 var choose_dish_directly := false
+var at_hot_spring := false
 var _shell: ColorRect
 var _body: VBoxContainer
 var _scroll: ScrollContainer
@@ -82,6 +83,9 @@ func _refresh() -> void:
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.queue_free()
+	if at_hot_spring:
+		_show_spring_recipes()
+		return
 	if choose_dish_directly:
 		_show_stove_recipes()
 		return
@@ -109,6 +113,79 @@ func _cook_button(title: String, action: Callable, enabled := true) -> void:
 	b.disabled = not enabled
 	b.pressed.connect(action)
 	_body.add_child(b)
+
+
+func _show_spring_recipes() -> void:
+	_body.add_child(Book.label("温泉暖石台", 32, Book.GOLD))
+	var status := "蒸汽可以解冻浆果，也可以温热雪顶奶霜。" if _result.is_empty() else _result
+	_body.add_child(Book.paragraph(status, 18, Book.MUTED if _result.is_empty() else Book.GOLD))
+	var inv := RunState.cooking_inventory
+	var berries := inv.ingredient_count(FoodData.FROZEN_SPRING_BERRIES)
+	_cook_button("解冻霜冻浆果  ·  %d/1" % berries, _thaw_berry, berries > 0)
+	for recipe in FoodData.HOT_SPRING_RECIPES:
+		var a: String = recipe[2]
+		var b: String = recipe[3]
+		var label := "%s  ·  %s %d/1 + %s %d/1" % [
+			FoodData.dish_name(recipe[1]), FoodData.ingredient_name(a), inv.ingredient_count(a),
+			FoodData.ingredient_name(b), inv.ingredient_count(b),
+		]
+		_cook_button(label, _cook_with_steam.bind(recipe), inv.has_ingredient(a) and inv.has_ingredient(b))
+	var chilled := inv.dish_count("dish_sweet_cream")
+	_cook_button("温热雪顶奶霜  ·  %d/1 → 温雪奶霜" % chilled, _warm_cream, chilled > 0)
+	_cook_button("返回温泉", close)
+
+
+func _thaw_berry() -> void:
+	if not _opened:
+		return
+	var inv := RunState.cooking_inventory
+	var previous := inv.ingredients.duplicate()
+	if inv.take_ingredient(FoodData.FROZEN_SPRING_BERRIES):
+		inv.add_ingredient(FoodData.THAWED_SPRING_BERRIES)
+		if RunState.save_progress() == OK:
+			_result = "解冻浆果 ×1 已放入背包"
+		else:
+			inv.ingredients = previous
+			inv.changed.emit()
+			_result = "保存失败，请重试。"
+	_refresh()
+
+
+func _cook_with_steam(recipe: Array) -> void:
+	if not _opened:
+		return
+	var inv := RunState.cooking_inventory
+	var previous_ingredients := inv.ingredients.duplicate()
+	if inv.take_pair(recipe[2], recipe[3]):
+		_finish_steam_dish(recipe[0], recipe[1], previous_ingredients, inv.dishes.duplicate())
+	_refresh()
+
+
+func _warm_cream() -> void:
+	if not _opened:
+		return
+	var inv := RunState.cooking_inventory
+	if inv.dish_count("dish_sweet_cream") == 0:
+		return
+	var previous_dishes := inv.dishes.duplicate()
+	inv.dishes["dish_sweet_cream"] -= 1
+	if inv.dishes["dish_sweet_cream"] == 0:
+		inv.dishes.erase("dish_sweet_cream")
+	_finish_steam_dish("warmed_snow_cream", FoodData.WARMED_SNOW_CREAM, inv.ingredients.duplicate(), previous_dishes)
+	_refresh()
+
+
+func _finish_steam_dish(recipe: String, dish: String, ingredients_before: Dictionary, dishes_before: Dictionary) -> void:
+	var inv := RunState.cooking_inventory
+	inv.add_dish(dish)
+	var error := RunState.save_progress() if RunState.cooking_journal.has(recipe) else RunState.record_cooked_recipe(recipe)
+	if error == OK:
+		_result = FoodData.dish_name(dish) + " ×1 已放入背包"
+	else:
+		inv.ingredients = ingredients_before
+		inv.dishes = dishes_before
+		inv.changed.emit()
+		_result = "保存失败，请重试。"
 
 
 func _show_stove_recipes() -> void:

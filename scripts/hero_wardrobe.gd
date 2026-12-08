@@ -79,7 +79,7 @@ func _build_sprout(parent: Node3D) -> void:
 
 func update(clip: StringName, moving: bool) -> void:
 	var has_leaf: bool = not hide_adventure_gear and RunState.has_gear(LEAF)
-	var at_table := clip in [&"BenchRest", &"BenchTaste", &"PianoRest", &"PianoLeft", &"PianoRight"]
+	var at_table := clip in [&"BenchRest", &"BenchTaste", &"PianoRest", &"PianoLeft", &"PianoRight", &"SpringFloat", &"SpringPaddle"]
 	var in_hand := clip in [&"Idle", &"ReceiveGift", &"Wave"] and not moving
 	if combat_mode != "":
 		in_hand = combat_mode == "staff"

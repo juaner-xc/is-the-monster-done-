@@ -30,12 +30,20 @@ const DOOR_H := 9.4             # 门洞高
 const DOOR_Z := 14.9            # 门扇所在深度（门楼前表面）
 const WALL_T := 1.5             # 大厅外墙厚度
 const HALL_FLOOR := 1.2         # 大厅地面（基座顶）
+const RAIN_SHELTER := AABB(Vector3(-KEEP_W * 0.5, -0.25, -KEEP_D * 0.5),
+	Vector3(KEEP_W, KEEP_H + 0.25, KEEP_D))
+const GATE_SHELTER := AABB(Vector3(-DOOR_HALF_W, -0.25, KEEP_D * 0.5),
+	Vector3(DOOR_HALF_W * 2.0, DOOR_H + 0.25, DOOR_Z - KEEP_D * 0.5 + 0.1))
 
 
 func contains_hall_point(point: Vector3) -> bool:
 	var local := to_local(point)
 	return absf(local.x) < KEEP_W * 0.5 and local.z > -KEEP_D * 0.5 \
 		and local.z <= DOOR_Z and local.y >= HALL_FLOOR - 0.2 and local.y < KEEP_H
+
+
+func shelter_rain(rain: NimbluxRain3D) -> void:
+	rain.set_shelter(global_transform.affine_inverse(), RAIN_SHELTER, GATE_SHELTER)
 
 ## 4 座塔：左右主塔 + 中央最高塔 + 后侧小塔（略不对称，贴近参考图）
 const TOWERS := [
@@ -507,15 +515,10 @@ func _build_interior(inner: Material, trim: Material, floor_mat: Material,
 		_sphere(g, "GapSpikeBall%d" % j, Vector3(0.12, 0.12, 0.12),
 			ch + Vector3(cos(ja) * 1.1, -1.3, sin(ja) * 1.1), win)
 
-	_light(g, "HallLight", Vector3(0, 13.0, 7.0), Color(0.90, 0.96, 1.0), 2.8, 34.0)
-	_light(g, "EntryLight", Vector3(0, 8.0, 9.0), Color(0.86, 0.94, 1.0), 1.2, 22.0)
-	_light(g, "WindowLight", Vector3(0, 11.0, -5.0), Color(0.92, 0.97, 1.0), 1.4, 24.0)
-	# 参考图是明亮通透的冰蓝大厅，两侧各补一盏冷白光把长桌与卡座打亮，
-	# 再加两盏墙灯专门照亮挂画
-	_light(g, "BanquetFillL", Vector3(-8.0, 5.0, 1.0), Color(0.93, 0.97, 1.0), 1.6, 18.0)
-	_light(g, "BanquetFillR", Vector3(8.0, 5.0, 1.0), Color(0.93, 0.97, 1.0), 1.6, 18.0)
-	_light(g, "WallGlowL", Vector3(-17.5, 6.5, 0.2), Color(0.95, 0.97, 1.0), 0.9, 14.0)
-	_light(g, "WallGlowR", Vector3(17.5, 6.5, 0.2), Color(0.95, 0.97, 1.0), 0.9, 14.0)
+	_light(g, "HallLight", Vector3(0, 10.0, 7.0), Color(0.90, 0.96, 1.0), 2.8, 34.0)
+	# 吊灯、喷泉和两盏侧灯共用四个实时光源，符合兼容渲染的单物体光源上限。
+	_light(g, "BanquetFillL", Vector3(-11.5, 5.2, 1.0), Color(1.0, 0.94, 0.86), 1.75, 19.0)
+	_light(g, "BanquetFillR", Vector3(11.5, 5.2, 1.0), Color(1.0, 0.94, 0.86), 1.75, 19.0)
 	add_child(body)
 
 
@@ -607,8 +610,6 @@ func _interior_furniture(g: Node3D, body: StaticBody3D, white: Material, ice: Ma
 				var pdv: float = pd
 				_cyl(g, "Plate%s%d_%d" % [tag, k, int(pdv * 100.0)], 0.30, 0.30, 0.04,
 					Vector3(tx + pdv, top_y + 0.11, pz + 1.2), silver, 14)
-			_light(g, "TableGlow%s%d" % [tag, k],
-				Vector3(tx, top_y + 1.1, pz), Color(1.0, 0.84, 0.58), 0.45, 6.5)
 
 		# 碰撞与视觉摆位一致，不再把桌/卡座焊成整堵墙。
 		# 桌与卡座之间有 1.8m 过道、桌北端与圆柱之间有 1.55m 横向通道，
@@ -1071,13 +1072,6 @@ func _candelabra(g: Node3D, nm: String, base: Vector3, mat: Material,
 		_beam(g, "%sArm%d" % [nm, k], base + Vector3(0, 1.5, 0), tip, 0.09, mat)
 		_sphere(g, "%sFlame%d" % [nm, k], Vector3(0.13, 0.20, 0.13),
 			tip + Vector3(0, 0.16, 0), flame)
-	var l := OmniLight3D.new()
-	l.name = nm + "Glow"
-	l.position = base + Vector3(0, 2.0, 0)
-	l.light_color = Color(0.86, 0.94, 1.0)
-	l.light_energy = 0.35
-	l.omni_range = 7.0
-	g.add_child(l)
 
 
 func _build_door(door: Material, trim: Material, metal: Material) -> void:

@@ -18,6 +18,8 @@ var prompt: Label3D
 var _right_snowman: Node3D
 var _right_nose: Node3D
 var _nose_hole: MeshInstance3D
+var _detail_sphere: SphereMesh
+const NOSE_TILT := Vector3(-0.27, -0.37, 0.08)
 const UiSfx := preload("res://scripts/ui_sfx.gd")
 const NOSE_NOTE := "欠隔壁雪人一根鼻子。钱已经攒够了，但我还是觉得戴歪一点好看。——左边那个"
 
@@ -73,69 +75,220 @@ func _stocking(x: float, cloth: Material, tilt: float) -> Node3D:
 
 
 func _build_coin_stocking() -> void:
-	var stand := Vector3(0.14, 0.0, -3.65)
 	var rack := Node3D.new()
-	rack.position = stand
-	rack.rotation.y = PI
+	rack.name = "StockingStand"
+	rack.position = Vector3(0.05, 0, -3.96)
+	rack.rotation.y = PI - 0.45
 	add_child(rack)
-	_cylinder(rack, Vector3.UP * 0.06, 0.20, 0.28, 0.12, ginger)
-	_cylinder(rack, Vector3.UP * 0.85, 0.071, 0.106, 1.62, ginger)
-	_box(rack, Vector3(0, 1.60, 0.19), Vector3(0.12, 0.12, 0.49), ginger)
-	coin_stocking = _stocking(0, red, -0.08)
+	var wood := _material(Color("#704737"))
+	_cylinder(rack, Vector3.UP * 0.07, 0.29, 0.36, 0.14, wood)
+	_cylinder(rack, Vector3.UP * 0.92, 0.082, 0.115, 1.68, wood)
+	_cylinder(rack, Vector3.UP * 1.72, 0.11, 0.11, 0.12, brass)
+	_twig(rack, Vector3(0, 1.67, 0), Vector3(0, 1.67, 0.51), 0.062, 0.054, wood)
+	_twig(rack, Vector3(0, 1.31, 0), Vector3(0, 1.62, 0.41), 0.042, 0.035, wood)
+
+	coin_stocking = Node3D.new()
 	coin_stocking.name = "CoinStocking"
-	coin_stocking.reparent(rack, false)
-	coin_stocking.position = Vector3(0, 1.54, 0.44)
-	coin_stocking.scale = Vector3(1.45, 1.45, 2.0)
+	coin_stocking.position = Vector3(-0.12, 1.49, 0.44)
+	coin_stocking.rotation.z = -0.08
+	rack.add_child(coin_stocking)
+	var velvet := _material(Color("#a6293d"))
+	var heel := _material(Color("#742437"))
+	var lining := _material(Color("#502630"))
+	var stitches := _material(Color("#f0d6a1"))
+	_mesh(coin_stocking, _stocking_mesh(), Vector3.ZERO, null)
+	var cuff := _ellipse(coin_stocking, Vector3(0, -0.03, 0), Vector3(0.66, 0.20, 0.45), cream)
+	cuff.name = "FleeceCuff"
+	_ellipse(coin_stocking, Vector3(0, 0.064, 0), Vector3(0.52, 0.018, 0.34), lining)
+	for x: float in [-0.24, -0.16, -0.08, 0.0, 0.08, 0.16, 0.24]:
+		var z := sqrt(1.0 - pow(x / 0.33, 2.0)) * 0.219
+		_ellipse(coin_stocking, Vector3(x, -0.024, z), Vector3(0.039, 0.118, 0.038), cream)
+	var loop := TorusMesh.new()
+	loop.inner_radius = 0.068
+	loop.outer_radius = 0.093
+	loop.rings = 16
+	loop.ring_segments = 8
+	var hanger := _mesh(coin_stocking, loop, Vector3(-0.19, 0.13, -0.12), heel)
+	hanger.rotation.x = PI * 0.5
+
+	# Threadwork is raised off the fabric so the snowflake reads at gameplay distance.
+	var center := Vector3(-0.014, -0.405, 0.213)
+	for ray in 6:
+		var angle := TAU * ray / 6.0
+		var direction := Vector3(cos(angle), sin(angle), 0)
+		var tip := center + direction * 0.135
+		_twig(coin_stocking, center, tip, 0.012, 0.010, stitches)
+		for side: float in [-1.0, 1.0]:
+			var branch := direction.rotated(Vector3.BACK, side * 0.64)
+			_twig(coin_stocking, tip - direction * 0.024, tip - direction * 0.024 - branch * 0.042,
+				0.010, 0.008, stitches)
+	var tag := _box(coin_stocking, Vector3(0.272, -0.172, 0.119), Vector3(0.16, 0.23, 0.031), cream)
+	tag.rotation.z = 0.26
+	_ellipse(tag, Vector3(0, 0.057, 0.018), Vector3(0.048, 0.048, 0.013), brass)
+
 	var flap := Node3D.new()
 	flap.name = "Flap"
+	flap.position = Vector3(0, 0.075, -0.151)
 	coin_stocking.add_child(flap)
-	_box(flap, Vector3(0, 0.01, 0.046), Vector3(0.257, 0.045, 0.135), red)
+	_ellipse(flap, Vector3(0, 0, 0.145), Vector3(0.51, 0.047, 0.34), velvet)
 	var coins := Node3D.new()
 	coins.name = "Coins"
 	coin_stocking.add_child(coins)
 	for index in 5:
-		var piece := _cylinder(coins, Vector3((index - 2) * 0.036, 0.039 + 0.014 * (index % 2), 0.052), 0.031, 0.031, 0.010, brass)
+		var piece := _cylinder(coins, Vector3((index - 2) * 0.074, 0.079 + 0.021 * (index % 2), 0.065),
+			0.060, 0.060, 0.015, brass)
 		piece.rotation_degrees = Vector3(70, 0, index * 9)
 
 
+func _stocking_mesh() -> ArrayMesh:
+	const SIDES := 24
+	# Each slice stores its center and the radii across and through the fabric.
+	var profile: Array[Vector4] = [
+		Vector4(0, 0.01, 0.27, 0.18), Vector4(0, -0.14, 0.275, 0.195),
+		Vector4(-0.015, -0.39, 0.245, 0.206), Vector4(-0.043, -0.68, 0.264, 0.212),
+		Vector4(-0.002, -0.91, 0.277, 0.213), Vector4(0.19, -1.035, 0.245, 0.201),
+		Vector4(0.42, -1.04, 0.206, 0.195), Vector4(0.59, -1.045, 0.160, 0.156),
+		Vector4(0.68, -1.036, 0.106, 0.101), Vector4(0.72, -1.031, 0.003, 0.003),
+	]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var fabric := _material(Color.WHITE)
+	fabric.vertex_color_use_as_albedo = true
+	fabric.vertex_color_is_srgb = true
+	surface.set_material(fabric)
+	for row in profile.size():
+		var slice := profile[row]
+		var before := profile[maxi(0, row - 1)]
+		var after := profile[mini(row + 1, profile.size() - 1)]
+		var direction := Vector2(after.x - before.x, after.y - before.y).normalized()
+		var across := Vector2(-direction.y, direction.x)
+		for column in SIDES:
+			var angle := TAU * column / SIDES
+			var fold := 1.0 + 0.026 * sin(angle * 5.0 + row * 0.77)
+			var xy := Vector2(slice.x, slice.y) + across * (cos(angle) * slice.z * fold)
+			var patch := maxf(smoothstep(5.8, 7.9, row), smoothstep(0.32, 0.88, -cos(angle))
+				* maxf(0.0, 1.0 - absf(row - 4.0) * 0.57))
+			surface.set_color(Color("#ab2c44").lerp(Color("#702235"), patch))
+			surface.add_vertex(Vector3(xy.x, xy.y, sin(angle) * slice.w * fold))
+	for row in profile.size() - 1:
+		for column in SIDES:
+			var a := row * SIDES + column
+			var b := row * SIDES + (column + 1) % SIDES
+			for index in [a, a + SIDES, b, b, a + SIDES, b + SIDES]:
+				surface.add_index(index)
+	surface.generate_normals()
+	return surface.commit()
+
+
 func _build_snowmen() -> void:
-	var snow := _material(Color("#e4eef0"))
-	var coal := _material(Color("#302b30"))
+	var snow := _material(Color("#cbdfe7"))
+	var powder := _material(Color("#e1edf0"))
+	var coal := _material(Color("#393440"))
+	var bark := _material(Color("#6c4d3b"))
 	for side: float in [-1.0, 1.0]:
 		var figure := Node3D.new()
-		figure.position = Vector3(side * 1.56, 0.0, -4.18)
-		figure.rotation.y = PI
+		figure.name = "SnowmanMissingNose" if side < 0.0 else "SnowmanWithCarrot"
+		figure.position = Vector3(side * 1.65, 0, -4.19 + side * 0.11)
+		figure.rotation.y = PI - 0.42 + side * 0.16
+		figure.scale = Vector3.ONE * (1.10 if side < 0.0 else 1.0)
 		add_child(figure)
-		_snow_ball(figure, Vector3.UP * 0.43, 0.45, snow)
-		_snow_ball(figure, Vector3.UP * 0.99, 0.33, snow)
-		_snow_ball(figure, Vector3.UP * 1.45, 0.26, snow)
-		_cylinder(figure, Vector3.UP * 1.23, 0.27, 0.28, 0.115, green if side < 0 else red)
-		_cylinder(figure, Vector3.UP * 1.64, 0.30, 0.30, 0.06, coal)
-		_cylinder(figure, Vector3.UP * 1.75, 0.17, 0.19, 0.20, coal)
-		for eye in [-0.09, 0.09]:
-			_snow_ball(figure, Vector3(eye, 1.51, 0.231), 0.036, coal)
-		for y in [0.87, 1.03]:
-			_snow_ball(figure, Vector3(0, y, 0.30), 0.036, coal)
+		var scarf := red if side < 0.0 else green
+		_ellipse(figure, Vector3(0, 0.072, 0), Vector3(1.34, 0.18, 0.98), powder)
+		_ellipse(figure, Vector3(0.01, 0.47, 0), Vector3(1.04, 0.93, 0.90), snow).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_ellipse(figure, Vector3(-0.025, 1.09, 0.008), Vector3(0.81, 0.73, 0.69), snow).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_ellipse(figure, Vector3(0.027, 1.59, 0.022), Vector3(0.69, 0.64, 0.59), powder).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		_ellipse(figure, Vector3(0.019, 1.33, 0.031), Vector3(0.75, 0.20, 0.70), scarf)
+		_ellipse(figure, Vector3(0.018, 1.376, 0.033), Vector3(0.754, 0.036, 0.708), cream)
+		_ellipse(figure, Vector3(0.22 * side, 1.29, 0.312), Vector3(0.205, 0.167, 0.139), scarf)
+		_scarf_tail(figure, side, scarf)
+		_snowman_hat(figure, side, scarf, coal, powder)
+		for eye: float in [-1.0, 1.0]:
+			_ellipse(figure, Vector3(0.027 + eye * 0.116, 1.659, 0.293),
+				Vector3(0.081, 0.084, 0.058), coal)
+			_ellipse(figure, Vector3(0.016 + eye * 0.116, 1.672, 0.320),
+				Vector3(0.021, 0.021, 0.013), powder)
+		for i in 5:
+			var x := (i - 2) * 0.048
+			_ellipse(figure, Vector3(0.027 + x, 1.48 + x * x * 2.8, 0.300 - absf(x) * 0.15),
+				Vector3(0.034, 0.029, 0.027), coal)
+		for button in [Vector3(0.0, 1.13, 0.35), Vector3(-0.01, 0.94, 0.325), Vector3(0.02, 0.68, 0.407)]:
+			_ellipse(figure, button, Vector3(0.096, 0.089, 0.052), coal)
+			_ellipse(figure, button + Vector3(-0.012, 0.012, 0.027), Vector3.ONE * 0.019, brass)
+		for arm: float in [-1.0, 1.0]:
+			var elbow := Vector3(arm * 0.55, 1.21, -0.069)
+			var tip := Vector3(arm * 0.74, 1.45 + arm * side * 0.10, -0.017)
+			_twig(figure, Vector3(arm * 0.34, 1.07, -0.10), elbow, 0.042, 0.030, bark)
+			_twig(figure, elbow, tip, 0.030, 0.014, bark)
+			_twig(figure, elbow.lerp(tip, 0.58), tip + Vector3(arm * 0.12, -0.08, 0.041),
+				0.022, 0.010, bark)
+
 		var nose := Node3D.new()
-		nose.position = Vector3(0, 1.43, 0.245)
-		nose.rotation = Vector3(-0.51, 0.25 * side, 0)
+		nose.position = Vector3(0.027, 1.565, 0.281)
+		nose.rotation = NOSE_TILT if side < 0.0 else Vector3(-0.11, 0.22, 0)
 		figure.add_child(nose)
-		_cylinder(nose, Vector3(0, 0, 0.13), 0.012, 0.073, 0.28, orange).rotation.x = PI * 0.5
+		_twig(nose, Vector3.ZERO, Vector3(0, 0.02, 0.30), 0.075, 0.012, orange)
+		for i in 3:
+			var line := _ellipse(nose, Vector3(0.007, 0.055 - i * 0.008, 0.068 + i * 0.054),
+				Vector3(0.073 - i * 0.016, 0.011, 0.013), ginger)
+			line.rotation.y = -0.21
 		if side < 0.0:
 			_right_snowman = figure
 			_right_nose = nose
-			_right_nose.hide()
-			_nose_hole = _snow_ball(figure, nose.position, 0.054, coal)
-			_nose_hole.scale.z = 0.27
+			nose.hide()
+			_nose_hole = _ellipse(figure, nose.position + Vector3(0, 0, 0.027),
+				Vector3(0.091, 0.079, 0.018), coal)
 
 
-func _snow_ball(parent: Node3D, at: Vector3, radius: float, material: Material) -> MeshInstance3D:
-	var shape := SphereMesh.new()
-	shape.radius = radius
-	shape.height = radius * 2.0
-	shape.radial_segments = 16
-	shape.rings = 8
-	return _mesh(parent, shape, at, material)
+func _scarf_tail(figure: Node3D, side: float, scarf: Material) -> void:
+	var tail := Node3D.new()
+	tail.position = Vector3(side * 0.218, 1.22, 0.358)
+	tail.rotation.z = side * 0.25
+	figure.add_child(tail)
+	_ellipse(tail, Vector3(0, -0.18, 0), Vector3(0.19, 0.48, 0.084), scarf)
+	for i in 2:
+		_box(tail, Vector3(0, -0.28 - i * 0.054, 0.029), Vector3(0.143, 0.024, 0.027), cream)
+	for i in 5:
+		var x := (i - 2) * 0.031
+		_twig(tail, Vector3(x, -0.35, 0), Vector3(x * 1.13, -0.43 + 0.014 * (i % 2), 0.014),
+			0.013, 0.010, scarf)
+
+
+func _snowman_hat(figure: Node3D, side: float, scarf: Material, coal: Material, powder: Material) -> void:
+	var hat := Node3D.new()
+	hat.position = Vector3(0.03, 1.84, 0.015)
+	hat.rotation.z = side * 0.15
+	figure.add_child(hat)
+	if side < 0.0:
+		_cylinder(hat, Vector3(0, 0.026, 0), 0.379, 0.392, 0.076, coal)
+		_cylinder(hat, Vector3(0, 0.176, 0), 0.245, 0.228, 0.284, coal)
+		_cylinder(hat, Vector3(0, 0.109, 0), 0.237, 0.234, 0.080, scarf)
+		_ellipse(hat, Vector3(0.161, 0.137, 0.204), Vector3(0.105, 0.081, 0.042), brass)
+		_ellipse(hat, Vector3(-0.137, 0.311, 0.048), Vector3(0.167, 0.023, 0.152), powder)
+	else:
+		_ellipse(hat, Vector3(0, 0.094, 0), Vector3(0.624, 0.43, 0.574), scarf)
+		_ellipse(hat, Vector3(0, 0.022, 0), Vector3(0.687, 0.139, 0.631), scarf)
+		for i in 16:
+			var angle := TAU * i / 16.0
+			_ellipse(hat, Vector3(cos(angle) * 0.329, 0.028, sin(angle) * 0.305),
+				Vector3(0.045, 0.080, 0.045), cream)
+		_ellipse(hat, Vector3(-0.055, 0.325, 0.015), Vector3(0.160, 0.161, 0.161), powder)
+
+
+func _ellipse(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	if _detail_sphere == null:
+		_detail_sphere = SphereMesh.new()
+		_detail_sphere.radius = 0.5
+		_detail_sphere.height = 1.0
+		_detail_sphere.radial_segments = 20
+		_detail_sphere.rings = 12
+	var model := _mesh(parent, _detail_sphere, at, material)
+	model.scale = size
+	return model
+
+
+func _twig(parent: Node3D, a: Vector3, b: Vector3, base: float, tip: float, material: Material) -> void:
+	var limb := _cylinder(parent, a.lerp(b, 0.5), tip, base, a.distance_to(b), material)
+	limb.quaternion = Quaternion(Vector3.UP, (b - a).normalized())
 
 
 func _build_prompt() -> void:
@@ -162,10 +315,10 @@ func _process(_delta: float) -> void:
 	var height := 0.86
 	prompt.text = "F  打开礼物盒"
 	if target == coin_stocking:
-		height = 0.28
+		height = 0.55
 		prompt.text = "F  再读欠条" if RunState.holiday_coins_claimed else "F  打开红绒袜"
 	elif target == _right_snowman:
-		height = 1.94
+		height = 2.55
 		prompt.text = "F  给雪人装上鼻子"
 	prompt.global_position = target.global_position + Vector3.UP * height
 	prompt.show()
@@ -197,7 +350,7 @@ func open_nearest(point: Vector3, hud: CanvasLayer) -> bool:
 			_nose_hole.hide()
 			_right_nose.rotation = Vector3.ZERO
 			_right_nose.show()
-			create_tween().tween_property(_right_nose, "rotation", Vector3(-0.51, -0.25, 0), 0.55).set_delay(0.25).set_trans(Tween.TRANS_BACK)
+			create_tween().tween_property(_right_nose, "rotation", NOSE_TILT, 0.55).set_delay(0.25).set_trans(Tween.TRANS_BACK)
 			hud.show_notice("「这样看，他那根确实挺好看的。」", "右边的雪人")
 		else:
 			hud.show_notice("雪人摸了摸脸上的洞。再试一次吧。")

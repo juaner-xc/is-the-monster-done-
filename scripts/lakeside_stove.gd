@@ -19,11 +19,6 @@ func setup(game, lake: WaterZone, fish_position: Vector3) -> void:
 	# Keep the stove on dry land, beyond the fish's interaction range.
 	global_position = fish_position + shore_direction.normalized() * 9.9
 	global_position.y = 0.0
-	var streamer := get_parent().get_node_or_null("TreeStreamer")
-	if streamer != null:
-		var reserved: Array = streamer.no_spawn_zones
-		for point in [global_position, global_position + WOODS_OFFSET]:
-			reserved.append(Vector3(point.x, point.z, 3.3))
 	_build_stove()
 	_wood = Node3D.new()
 	_wood.name = "WoodlandFirewood"

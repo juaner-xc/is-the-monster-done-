@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://assets/shaders/snow_frost_rock.gdshader" id="1_frost"]
+
+[sub_resource type="ShaderMaterial" id="FrostedIce"]
+shader = ExtResource("1_frost")
+
+[sub_resource type="SphereMesh" id="RockMesh"]
+material = SubResource("FrostedIce")
+radius = 0.5
+height = 1.0
+radial_segments = 28
+rings = 14
+
+[sub_resource type="ConvexPolygonShape3D" id="MainRockShape"]
+points = PackedVector3Array(-0.83, 0.04, -0.30, -0.47, 0.04, -0.59, 0.54, 0.04, -0.51, 0.83, 0.04, -0.19, 0.79, 0.04, 0.32, 0.30, 0.04, 0.55, -0.59, 0.04, 0.48, -0.87, 0.04, 0.13, -0.52, 0.73, -0.29, 0.38, 0.75, -0.33, 0.61, 0.65, 0.17, -0.44, 0.71, 0.32, 0.06, 0.90, 0.03)
+
+[node name="Boulder" type="Node3D"]
+
+[node name="SnowCappedRock" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.36, 0)
+rotation = Vector3(-0.08, 0.19, 0.10)
+scale = Vector3(1.92, 1.04, 1.29)
+mesh = SubResource("RockMesh")
+extra_cull_margin = 0.10
+
+[node name="IceAtFoot" type="MeshInstance3D" parent="."]
+position = Vector3(-0.90, 0.11, 0.22)
+rotation = Vector3(0, -0.64, 0.14)
+scale = Vector3(0.66, 0.36, 0.59)
+mesh = SubResource("RockMesh")
+extra_cull_margin = 0.06
+
+[node name="SnowAtFoot" type="MeshInstance3D" parent="."]
+position = Vector3(0.75, 0.075, -0.54)
+rotation = Vector3(0.06, 0.43, -0.10)
+scale = Vector3(0.55, 0.22, 0.39)
+mesh = SubResource("RockMesh")
+extra_cull_margin = 0.06
+
+[node name="Collision" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Collision"]
+shape = SubResource("MainRockShape")

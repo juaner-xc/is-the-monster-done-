@@ -313,6 +313,10 @@ func _draw() -> void:
 		_draw_name(Vector2(SnowRoute.HALL.x, SnowRoute.HALL.z), "雪原礼堂", Vector2(-86, 4))
 		_draw_name(Vector2(SnowRoute.WHEEL.x, SnowRoute.WHEEL.z), "摩天轮")
 		_draw_name(PASS_POINT, "山口 · 旧运输道", Vector2(12, 4))
+		if not board_display and RunState.has_item("_snow_hot_spring_frostberries"):
+			var spring := Vector2(32, 27)
+			draw_circle(project(spring), 4.5, Color("467d76"), true, -1.0, true)
+			_draw_name(spring, "地热温泉", Vector2(10, 4))
 		if not board_display and RunState.has_snow_hall_route_clue() and not RunState.snow_route_unlocked:
 			var cart := Vector2(SnowRoute.KEY.x + 5.5, SnowRoute.KEY.z + 3.4)
 			draw_circle(project(cart), 5.0, Color("d6a85a"))

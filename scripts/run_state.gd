@@ -3,6 +3,7 @@ extends Node
 const SAVE_PATH := "user://adventure.cfg"
 const PERSIST_PROGRESS := false
 const LAKESIDE_FIREWOOD := "lakeside_firewood"
+const LIGHTNING_WOOD := "lightning_wood"
 const LAKESIDE_STOVE_LIT := "_lakeside_stove_lit"
 const MILKFISH_STOVE_HINT := "_milkfish_stove_hint"
 const TOWN_PERFORMANCE_TIP := 6

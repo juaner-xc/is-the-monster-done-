@@ -69,6 +69,7 @@ var terrain_detail_noise := FastNoiseLite.new()
 var debug_report_position := false
 var debug_pass_access := false
 var snow_world_active := false
+var snow_hot_spring: Node3D
 var last_result_won := false
 var returning_to_title := false
 var cinematic_entry := false
@@ -107,6 +108,7 @@ func _ready() -> void:
 		_setup_lamps()
 		_setup_day_night()
 	_start_run()
+	player.hot_spring = snow_hot_spring
 	furnace_encounter = FurnaceEncounter.new()
 	furnace_encounter.name = "SnowPassEncounter"
 	furnace_encounter.configure(self)
@@ -295,6 +297,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact") and not event.is_echo():
 		if snow_exploration_chests.interact() \
 				or (is_instance_valid(snow_coin_activities) and snow_coin_activities.interact()) \
+				or (is_instance_valid(snow_hot_spring) and snow_hot_spring.interact()) \
 				or (is_holiday_interaction_available() and holiday_presents.open_nearest(player.global_position, hud)):
 			get_viewport().set_input_as_handled()
 			return
@@ -888,12 +891,13 @@ func _show_snow_route_objective() -> void:
 			hud.show_snow_objective("山口的炉铃", "沿旧运输线前往山口（M 查看地图）")
 
 
-func open_recipe_cook(at_lakeside_stove := false) -> void:
-	if not (RunState.magic_recipe_received or RunState.snow_pass_recipe_taught) or recipe_compose_active:
+func open_recipe_cook(at_lakeside_stove := false, at_hot_spring := false) -> void:
+	if recipe_compose_active or (not at_hot_spring and not (RunState.magic_recipe_received or RunState.snow_pass_recipe_taught)):
 		return
 	recipe_compose_active = true
 	recipe_cook_ui = preload("res://scripts/recipe_cook_ui.gd").new()
 	recipe_cook_ui.choose_dish_directly = at_lakeside_stove
+	recipe_cook_ui.at_hot_spring = at_hot_spring
 	add_child(recipe_cook_ui)
 	recipe_cook_ui.closed.connect(func():
 		recipe_compose_active = false
@@ -987,12 +991,6 @@ func _place_lake_balloon(parent: Node3D) -> void:
 	parent.add_child(ride)
 	ride.global_position = Vector3(150.0, 0.0, -8.0)
 	ride.rotation.y = -0.55
-	# 动态树不要刷进气球
-	var streamer := parent.get_node_or_null("TreeStreamer")
-	if streamer != null:
-		var zones: Array = streamer.get("no_spawn_zones")
-		zones.append(Vector3(150.0, -8.0, 10.0))
-		streamer.set("no_spawn_zones", zones)
 
 
 func _build_world() -> void:
@@ -1000,6 +998,8 @@ func _build_world() -> void:
 	snow_world.name = "SnowWorld"
 	add_child(snow_world)
 	snow_world_active = true
+	snow_hot_spring = snow_world.get_node("SnowHotSpring")
+	snow_hot_spring.host = self
 	holiday_presents = snow_world.get_node("KendeqiChristmasTree/HolidayPresents")
 	holiday_presents.host = self
 	# 冰堡门口雪橇：模型车头在局部 +Z，旋转 180° 后朝向城堡大门（世界 -Z）。
@@ -1014,11 +1014,6 @@ func _build_world() -> void:
 	skateboard.position = Vector3(16.5, 0.0, 14.2)
 	skateboard.rotation.y = -0.25
 	snow_world.add_child(skateboard)
-	var board_streamer := snow_world.get_node_or_null("TreeStreamer")
-	if board_streamer != null:
-		var board_zones: Array = board_streamer.get("no_spawn_zones")
-		board_zones.append(Vector3(16.5, 14.2, 5.0))
-		board_streamer.set("no_spawn_zones", board_zones)
 	# 复活点木屋外墙的传送阵：开局就挂到朝出生点的西侧墙，正面朝西。
 	var wall_portal := WallPortalScript.new()
 	wall_portal.name = "StarterCabinWallPortal"
@@ -1137,6 +1132,7 @@ func _setup_lamps() -> void:
 func _setup_day_night() -> void:
 	day_night = DayNightCycle.new()
 	day_night.name = "DayNight"
+	day_night.snow_world = get_node_or_null("SnowWorld")
 	add_child(day_night)
 	_spawn_fireflies()
 

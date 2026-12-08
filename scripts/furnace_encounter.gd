@@ -35,7 +35,6 @@ func configure(owner_game: Node) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_reserve_arena()
 	_build_pass()
 	_build_overlay()
 	boss = game._spawn_furnace(PASS + Vector3.UP * 0.2)
@@ -43,16 +42,6 @@ func _ready() -> void:
 	boss.furnace_damage_gate = _route_accessible
 	boss.furnace_brain.engaged.connect(_begin_combat)
 	game.boss_spawned = true
-
-func _reserve_arena() -> void:
-	var streamer = game.get_node_or_null("SnowWorld/TreeStreamer")
-	if streamer != null: streamer.no_spawn_zones.append(Vector3(PASS.x, PASS.z, 30))
-	for path in ["SnowWorld/Trees", "SnowWorld/TreeStreamer"]:
-		var forest = game.get_node_or_null(path)
-		if forest == null: continue
-		for tree in forest.get_children():
-			var p = tree.global_position
-			if Vector2(p.x - PASS.x, p.z - PASS.z).length() < 28.0: tree.queue_free()
 
 func _process(delta: float) -> void:
 	if get_tree().paused or game.cinematic_entry or game.recipe_arrival_active or game.finished or game.snow_town.in_town:

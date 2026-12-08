@@ -8,7 +8,18 @@ const BURNT := "burnt_scraps"
 ## 帐篷那锅汤：不在配方表里，是剧情做出来的第一道菜，只发一次
 const TENT_SOUP := "dish_tent_soup"
 # 食材：shape 用于没有模型时程序化生成外观（bar/block/can/crystals）
+const FROZEN_SPRING_BERRIES := "frozen_spring_berries"
+const THAWED_SPRING_BERRIES := "thawed_spring_berries"
+const HOT_SPRING_TEA := "dish_hot_spring_tea"
+const HOT_SPRING_CREAM := "dish_hot_spring_cream"
+const WARMED_SNOW_CREAM := "dish_warmed_snow_cream"
+const HOT_SPRING_RECIPES := [
+	["hot_spring_tea", HOT_SPRING_TEA, THAWED_SPRING_BERRIES, "sugar"],
+	["hot_spring_cream", HOT_SPRING_CREAM, THAWED_SPRING_BERRIES, "cream"],
+]
 const INGREDIENTS := {
+	FROZEN_SPRING_BERRIES: {"name": "霜冻浆果", "color": "ab86ab", "shape": "crystals", "desc": "果皮结着一层硬霜。带到温泉暖石台解冻。"},
+	THAWED_SPRING_BERRIES: {"name": "解冻浆果", "color": "c26b9d", "shape": "crystals", "desc": "解冻后用温泉蒸汽烹制，可配糖泡茶，或与奶油做成热羹。"},
 	"frost_spore": {"name": "霜晶孢菇", "color": "b7dbfa", "shape": "crystals", "desc": "冰封喷孢蘑菇留下的稀有食材，可与奶油试做奶油菌卫。"},
 	"snow_cream": {
 		"name": "雪绒奶油",
@@ -117,6 +128,9 @@ const RECIPES := [
 ]
 
 const DISHES := {
+	HOT_SPRING_TEA: {"name": "地热浆果茶", "color": "d8779c"},
+	HOT_SPRING_CREAM: {"name": "暖泉莓乳羹", "color": "efc0b5"},
+	WARMED_SNOW_CREAM: {"name": "温雪奶霜", "color": "f9e7c7"},
 	"dish_snow_night_honey_milk": {"name": "雪夜蜜乳", "color": "e9c58b"},
 	"dish_lava_pudding": {"name": "熔岩甜羹", "color": "ff9a52"},
 	"dish_caramel_oil": {"name": "焦香糖油", "color": "e8b23a"},

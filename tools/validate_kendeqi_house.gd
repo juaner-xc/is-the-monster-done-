@@ -81,13 +81,11 @@ func run() -> void:
 	check(game.player.health < hp,"outside combat damage is restored")
 	var query := PhysicsRayQueryParameters3D.create(house.position+Vector3(0,1,4.6),house.position+Vector3(0,1,5.4),16)
 	check(not house.get_world_3d().direct_space_state.intersect_ray(query).is_empty(),"separate enemy doorway barrier exists")
-	# Tree streaming respects the enlarged footprint and existing map exclusions.
-	var streamer: Node = game.get_node("SnowWorld/TreeStreamer")
+	var forest := game.get_node("SnowWorld/Trees")
 	var clear := true
-	for cell in streamer._cells.values():
-		for tree in cell:
-			if Vector2(tree.position.x-8.0,tree.position.z).length() < 11.0:
-				clear = false
-	check(clear,"streamed trees do not grow inside the expanded house")
+	for tree in forest.get_children():
+		if Vector2(tree.position.x - 8.0, tree.position.z).length() < 11.0:
+			clear = false
+	check(clear, "authored trees leave the expanded house clear")
 	print("KENDEQI_HOUSE_CHECKS=",checks," FAILED=",failed)
 	quit(0 if failed == 0 else 1)

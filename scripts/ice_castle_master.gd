@@ -7,12 +7,14 @@ extends Node3D
 ##  · 食谱解锁后回到门房，保留可选买火柴支线。
 ##  · 普通对话面板样式同食堂肯德齐，F/Enter 逐句推进，对话期间暂停游戏
 const INTERACT_RANGE := 3.4
+const WALK_SPEED := 1.65
+const STRIDE_LENGTH := 0.93
+const WALK_SHADER := preload("res://assets/shaders/dounai_walk.gdshader")
 
 var _player_near := false
 var _prompt: Label3D
-var _body: Node3D
-var _body_base_y := 0.0
-var _castle: Node
+var _walk_material: ShaderMaterial
+var _castle: Node3D
 
 # 对话 UI（与 snow_dining_house 同款样式）
 var _overlay: CanvasLayer
@@ -31,6 +33,7 @@ var _after_key := false
 var _walking := false
 var _waypoints: Array[Vector3] = []   # 世界坐标路径点（含各自目标高度）
 var _wp_index := 0
+var _walk_distance := 0.0
 var _walk_done := false
 var _dialogue_kind := ""
 var _choices: HBoxContainer
@@ -49,14 +52,11 @@ const PORTRAIT_STAND_LOCAL := Vector3(-2.1, 0.0, -1.5)
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_after_key = RunState.ice_castle_keys_returned
-	_doorway = position
+	_doorway = global_position
 	if _after_key and not RunState.magic_recipe_received:
 		_restore_portrait_position.call_deferred()
 	_build_door_hearth.call_deferred()
-	_body = get_node_or_null("Body")
-	# Body 的抬升让脚底对齐根原点，行走时以它为基准。
-	if _body != null:
-		_body_base_y = _body.position.y
+	_setup_walk_material()
 	_build_prompt()
 	_build_ui()
 	var area := Area3D.new()
@@ -68,6 +68,19 @@ func _ready() -> void:
 	area.body_entered.connect(_on_body_entered)
 	area.body_exited.connect(_on_body_exited)
 	add_child(area)
+
+
+func _setup_walk_material() -> void:
+	var body := $Body as MeshInstance3D
+	var surface := body.material_override as StandardMaterial3D
+	_walk_material = ShaderMaterial.new()
+	_walk_material.shader = WALK_SHADER
+	_walk_material.set_shader_parameter("coat_color", surface.albedo_texture)
+	_walk_material.set_shader_parameter("coat_normal", surface.normal_texture)
+	_walk_material.set_shader_parameter("coat_roughness", surface.roughness_texture)
+	_walk_material.set_shader_parameter("coat_metalness", surface.metallic_texture)
+	body.material_override = _walk_material
+	body.extra_cull_margin = 0.2
 
 
 func _restore_portrait_position() -> void:
@@ -82,7 +95,7 @@ func _build_prompt() -> void:
 	_prompt.text = "按 F 与冰堡主人交谈"
 	_prompt.font_size = 48
 	_prompt.pixel_size = 0.012
-	_prompt.position = Vector3(0, 2.35, 0)
+	_prompt.position = Vector3(0, 2.44, 0)
 	_prompt.modulate = Color(0.85, 0.95, 1.0)
 	_prompt.visible = false
 	add_child(_prompt)
@@ -149,7 +162,7 @@ func _build_ui() -> void:
 
 func _resolve_castle() -> void:
 	if _castle == null or not is_instance_valid(_castle):
-		_castle = get_tree().get_first_node_in_group("ice_castle")
+		_castle = get_tree().get_first_node_in_group("ice_castle") as Node3D
 
 
 func _on_body_entered(b: Node3D) -> void:
@@ -168,8 +181,8 @@ func _process(delta: float) -> void:
 		if _reward_clock > 22.0 or (_reward_clock > 4.0 and _reward_video.stream_position < 0.01):
 			_finish_recipe_video()
 	_update_prompts()
-	if _walking:
-		_glide(delta)
+	if _walking and not get_tree().paused:
+		_advance_walk(delta)
 
 
 func task_target() -> Vector3:
@@ -192,23 +205,21 @@ func head_to_door() -> void:
 	_resolve_castle()
 	if not is_instance_valid(_castle):
 		return
-	var castle_origin: Vector3 = _castle.global_position
 	_waypoints = [
-		castle_origin + Vector3(0, 1.2, 5.0),
-		castle_origin + Vector3(0, 1.2, 14.9),
-		castle_origin + Vector3(0, 1.2, 18.5),
-		castle_origin + Vector3(0, 0.6, 21.0),
+		_castle.to_global(Vector3(0, 1.2, 5.0)),
+		_castle.to_global(Vector3(0, 1.2, 14.9)),
+		_castle.to_global(Vector3(0, 1.2, 19.78)),
+		_castle.to_global(Vector3(0, 0.6, 20.22)),
+		_castle.to_global(Vector3(0, 0.6, 21.0)),
 		_doorway,
 	]
-	_wp_index = 0
-	_walking = true
-	_walk_done = false
+	_start_walk()
 
 
 func _build_door_hearth() -> void:
 	var hearth := Node3D.new()
-	hearth.position = _doorway + Vector3(4.3, 0, 1)
 	get_parent().add_child(hearth)
+	hearth.global_position = _doorway + Vector3(4.3, 0, 1)
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(1.18, 1.04, 0.82)
 	var base := MeshInstance3D.new()
@@ -240,37 +251,33 @@ func _build_door_hearth() -> void:
 	_hearth_fire.set_meta("ember", ember)
 
 
-func _glide(delta: float) -> void:
-	if _wp_index >= _waypoints.size():
-		_walking = false
-		_walk_done = true
-		if _body != null:
-			_body.position.y = _body_base_y
-		return
+func _start_walk() -> void:
+	_wp_index = 0
+	_walk_distance = 0.0
+	_walk_done = false
+	_walking = true
+
+
+func _advance_walk(delta: float) -> void:
 	var target := _waypoints[_wp_index]
-	var step := 2.2 * delta
-	var off := target - global_position
-	off.y = 0.0
-	# 高度单独缓动（门外地面 → 门前台阶 → 大厅地板），不再半截入土
-	global_position.y = move_toward(global_position.y, target.y, 1.6 * delta)
-	if off.length() <= step:
-		global_position.x = target.x
-		global_position.z = target.z
+	var offset := target - global_position
+	var distance := Vector2(offset.x, offset.z).length()
+	var step_distance := minf(WALK_SPEED * delta, distance)
+	if distance > 0.0001:
+		# 导入后的模型面向本地 -X。
+		global_rotation.y = rotate_toward(global_rotation.y, atan2(offset.z, -offset.x), delta * 8.0)
+		global_position += offset * (step_distance / distance)
+	_walk_distance += step_distance
+	var weight := smoothstep(0.0, 0.23, _walk_distance)
+	if _wp_index == _waypoints.size() - 1:
+		weight *= smoothstep(0.0, 0.28, distance - step_distance)
+	_walk_material.set_shader_parameter("gait_weight", weight)
+	_walk_material.set_shader_parameter("gait_phase", fposmod(_walk_distance / STRIDE_LENGTH, 1.0))
+	if step_distance >= distance:
+		global_position = target
 		_wp_index += 1
-		if _wp_index >= _waypoints.size():
-			_walking = false
-			_walk_done = true
-			if _body != null:
-				_body.position.y = _body_base_y
-	else:
-		var dir := off.normalized()
-		# 面向行进方向（模型前方为 -Z），每段路自动转身
-		global_rotation.y = atan2(-dir.x, -dir.z)
-		global_position.x += dir.x * step
-		global_position.z += dir.z * step
-	# 整体上下颠簸伪步行（无骨骼），叠加在原始抬升之上
-	if _body != null and _walking:
-		_body.position.y = _body_base_y + sin(Time.get_ticks_msec() * 0.006) * 0.04
+		_walking = _wp_index < _waypoints.size()
+		_walk_done = not _walking
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -617,21 +624,20 @@ func _begin_after_key_walk() -> void:
 	_after_key = true
 	_resolve_castle()
 	if _castle != null and is_instance_valid(_castle):
-		var o: Vector3 = _castle.global_position
 		_waypoints = [
-			o + Vector3(0.0, 0.6, 21.0),     # 门前台阶上对正（FrontStep 顶 y=0.6）
-			o + Vector3(0.0, 1.2, 18.5),     # 踏上基座顶（与大厅地板同高）
-			o + Vector3(0.0, 1.2, 14.9),     # 过门洞（DOOR_Z）
-			o + Vector3(0.0, 1.2, 5.0),      # 厅中央
-			o + PORTRAIT_STAND_LOCAL + Vector3(0.0, 1.2, 0.0),  # 喷泉/画像前站位
+			_castle.to_global(Vector3(0.0, 0.6, 21.0)),
+			_castle.to_global(Vector3(0.0, 0.6, 20.22)),
+			_castle.to_global(Vector3(0.0, 1.2, 19.78)),
+			_castle.to_global(Vector3(0.0, 1.2, 14.9)),
+			_castle.to_global(Vector3(0.0, 1.2, 5.0)),
+			_castle.to_global(PORTRAIT_STAND_LOCAL + Vector3.UP * 1.2),
 		]
 	else:
 		_waypoints = [
 			global_position + Vector3(0.0, 0.0, -4.0),
 			global_position + Vector3(0.0, 0.0, -10.0),
 		]
-	_wp_index = 0
-	_walking = true
+	_start_walk()
 
 
 func _exit_tree() -> void:

@@ -1,0 +1,13 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+CURIO_SCRIPT_OK res://scripts/town_level.gd
+CURIO_SCRIPT_OK res://scripts/town_curio_shop.gd
+CURIO_SCRIPT_OK res://scripts/player.gd
+CURIO_OLD_TENT_FOUND true
+CURIO_ASSET_OK snow_night_curio_shop meshes=1
+CURIO_ASSET_OK chestnut_shopkeeper meshes=1
+CURIO_ASSET_OK spring_frog_boots meshes=1
+CURIO_ASSET_OK caramel_clockwork_deer meshes=1
+CURIO_ASSET_OK windward_flying_pan meshes=1
+CURIO_UI_OK
+CURIO_VERIFY_COMPLETE errors=0

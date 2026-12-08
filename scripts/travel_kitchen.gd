@@ -31,6 +31,9 @@ var backpack := Backpack.new()
 var backdrop := ColorRect.new()
 
 const DISH_DESCRIPTIONS := {
+	FoodData.HOT_SPRING_TEA: ["pudding", "饮用后立刻恢复 15% 最大生命。"],
+	FoodData.HOT_SPRING_CREAM: ["pudding", "食用后立刻恢复 28% 最大生命。"],
+	FoodData.WARMED_SNOW_CREAM: ["pudding", "食用后立刻恢复 22% 最大生命。"],
 	"fire_ring": ["fire_ring", "锅模式下右键释放，对周围敌人造成范围伤害。"],
 	"ice_shot": ["ice_shot", "滚轮向上切法杖，按住右键瞄准，左键发射。命中后使敌人减速。"],
 	"cream_guard": ["cream_guard", "装备后提高 8 点生命上限，每秒恢复 0.35 点生命。"],
@@ -255,6 +258,7 @@ func _refresh_backpack(focus_category: int = -1) -> void:
 
 const QUEST_ART := {
 	RunState.LAKESIDE_FIREWOOD: ["湖边干柴","干柴","从湖西岸旁的小树林拾来的干柴，可以用来点燃湖边的旧灶台。","fuel"],
+	RunState.LIGHTNING_WOOD: ["雷击木","雷击木","雪原的树被落雷劈断后掉下的木枝。焦黑的裂纹间还留着一点蓝光。","fuel"],
 	"lucky_scale": ["幸运鳞片","幸运鳞片","幸运女神奶鱼赠送的金色鳞片。下一次成功合成料理时，额外获得一份；失败不会消耗祝福。"],
 	"snow_freight_tag": ["第07线旧货签","旧货签","失控搬运机掉落的旧货签，记录第07运输线。可与礼堂收藏的线索比对。"],
 	"ice_castle_keys": ["冰堡钥匙","冰堡钥匙","从翻倒的运输车旁的车轮底下取出。钥匙柄上刻着一座小城堡。"],
@@ -627,6 +631,9 @@ func use_food(id: String) -> void:
 		"cold": hero.pan_heat.adjust(-30);hero.timed[id]=3.0
 		"crust": hero.crust_hits=2;hero.timed[id]=10.0
 		"spicy": hero.spicy_shots=3
+		FoodData.HOT_SPRING_TEA: hero.heal(hero.max_health * 0.15)
+		FoodData.HOT_SPRING_CREAM: hero.heal(hero.max_health * 0.28)
+		FoodData.WARMED_SNOW_CREAM: hero.heal(hero.max_health * 0.22)
 		"dish_snow_night_honey_milk": hero.heal(hero.max_health * 0.20)
 		"bitter","dish_lava_pudding": hero.timed[id]=4.0
 		"dish_tent_soup": hero.timed[id]=8.0

@@ -5,7 +5,7 @@ const Book := preload("res://scripts/book_ui.gd")
 const PRODUCTS := [
 	{"id":"spring_boots","name":"弹簧蛙靴","price":25,"desc":"黄铜魔法弹簧。装备后高跳，并可在空中再跳一次。可在小镇与雪原探索。镇门上方有一个旧礼盒。","file":"spring_frog_boots.glb"},
 	{"id":"clockwork_deer","name":"焦糖机械鹿","price":60,"desc":"木雕与黄铜结合的圣诞驯鹿。骑乘时可快速穿越雪地；接近山口烤炉时自动收回。摩天轮附近的旧路上有邮差遗落的行李。","file":"caramel_clockwork_deer.glb"},
-	{"id":"flying_pan","name":"逐风飞行锅","price":80,"desc":"内置一颗魔法炉心的锅形飞行器。可在小镇低空飞行。篝火广场上空漂着一个节日礼盒。","file":"windward_flying_pan.glb"},
+	{"id":"flying_pan","name":"逐风飞行锅","price":80,"desc":"热料理在锅底产生蒸汽，从四个黄铜喷口喷出。可在小镇低空飞行。篝火广场上空漂着一个节日礼盒。","file":"windward_flying_pan.glb"},
 ]
 var _player: CharacterBody3D
 var _prompt: Label3D
@@ -24,7 +24,7 @@ func _ready() -> void:
 	_model("chestnut_shopkeeper.glb", Vector3(2.1, 0.78, 2.08))
 	_model("spring_frog_boots.glb", Vector3(-0.65, 1.82, 3.12), 0.64)
 	_model("caramel_clockwork_deer.glb", Vector3(-9.35, 0.76, -1.45), 0.78)
-	_model("windward_flying_pan.glb", Vector3(9.35, 0.76, -1.45))
+	_model("windward_flying_pan.glb", Vector3(8.81, 0.752, -1.45), 1.0, -86.0)
 	_label("雪夜奇物当铺", Vector3(2.1, 4.42, 4.15), 0.0085)
 	_label("焦糖机械鹿 · 60金币", Vector3(-9.35, 0.90, 0.45), 0.0044)
 	_label("逐风飞行锅 · 80金币", Vector3(9.35, 0.90, 0.45), 0.0044)
@@ -52,13 +52,14 @@ func _ready() -> void:
 	_light(Vector3(4.8, 3.4, 4.3), 0.68, 5.5)
 	_light(Vector3(2.1, 3.2, 1.7), 0.92, 4.5)
 
-func _model(file: String, at: Vector3, factor := 1.0) -> void:
+func _model(file: String, at: Vector3, factor := 1.0, yaw_degrees := 0.0) -> void:
 	var resource := load(ART + file) as PackedScene
 	if resource == null:
 		push_error("Missing curio asset: " + file)
 		return
 	var item := resource.instantiate() as Node3D
 	item.position = at
+	item.rotation_degrees.y = yaw_degrees
 	item.scale = Vector3.ONE * factor
 	add_child(item)
 

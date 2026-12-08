@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, world_vertex_coords, shadows_disabled, diffuse_lambert_wrap, specular_disabled;
 
 #include "res://addons/nimblux_fx/shaders/nimblux_common.gdshaderinc"
+#include "res://addons/nimblux_fx/shaders/nimblux_rain_shelter.gdshaderinc"
 
 uniform int seed = 1;
 uniform vec3 area_center;
@@ -62,9 +63,13 @@ void vertex() {
 		VERTEX = mix(tail, p, UV.y) + side * (UV.x - 0.5) * w;
 		NORMAL = n;
 	}
+	rain_world_position = VERTEX;
 }
 
 void fragment() {
+	if (rain_is_sheltered()) {
+		discard;
+	}
 	float across = 1.0 - abs(v_uv.x * 2.0 - 1.0);
 	float a = across * smoothstep(0.0, 0.85, v_uv.y) * (1.0 - smoothstep(0.94, 1.0, v_uv.y));
 	if (!FRONT_FACING) {

@@ -1,0 +1,31 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+ERROR: Can't create shader cache folder, no shader caching will happen: user://
+   at: RasterizerGLES3 (drivers/gles3/rasterizer_gles3.cpp:345)
+OpenGL API 3.3.0 NVIDIA 617.42 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+TOWN_MATS_FIXED=35
+TOWN_SNOW_SWAPS=34
+TOWN_SNOWMEN_UPRIGHT=7
+TOWN_FLOATING_HIDDEN=160
+TOWN_COLLIDERS=202
+NATIVE_HINGE a01b35b0-7419-4f35-9272-1621a741fc6c center=(-41.92573, 0.003648, 146.1855) outward=(1.0, 0.0, 0.0) size=(2.422379, 2.25)
+NATIVE_HINGE 893f3ead-7640-4bfa-be81-ffdd4dcbfc89 center=(-32.1156, 0.0, 173.0485) outward=(0.707111, 0.0, -0.707103) size=(1.405164, 3.127205)
+NATIVE_HINGE bbea186d-092c-4708-9d10-2afcc9f1a6c5 center=(-21.29391, 0.0, 58.35229) outward=(0.499993, 0.0, 0.86603) size=(2.566671, 3.809112)
+NATIVE_HINGE 5f254460-3373-4388-83f3-e235a66bd0ab center=(11.6151, 0.0, 15.01887) outward=(-0.029874, 0.0, -0.999554) size=(2.757187, 2.838792)
+NATIVE_HINGE 6fa79905-a412-49f5-ad98-19f2fb47c391 center=(-5.727798, 0.0, 183.6222) outward=(0.0, 0.0, -1.0) size=(1.711383, 2.250048)
+NATIVE_HINGE b54bb732-a6ee-4b83-beee-140b84ab108d center=(119.8357, 0.112349, 82.24085) outward=(0.906313, 0.0, 0.422606) size=(1.383271, 2.41956)
+NATIVE_HINGE e784b820-72c0-4746-91da-0347ed013d86 center=(77.61488, 0.084144, 146.935) outward=(0.96583, 0.0, 0.259178) size=(1.34, 2.552784)
+NATIVE_HINGE 1239c116-510e-4786-860a-218fbaff3126 center=(36.11078, 0.474768, 180.8213) outward=(0.0, 0.0, -1.0) size=(1.34, 2.82984)
+NATIVE_HINGE fa7d7f51-4b07-4f71-8ead-8691117eb0ca center=(-53.69736, 0.0, 157.4357) outward=(0.866022, 0.0, -0.500007) size=(2.046688, 3.254688)
+NATIVE_HINGE 07e5c264-6f59-4779-9269-387c0eae8367 center=(61.02429, 0.188976, 52.78147) outward=(-0.573463, 0.0, 0.819231) size=(1.34, 2.778672)
+TOWN_OPENABLE_HOUSES=10
+WARNING: Subsurface scattering is only available when using the Forward+ renderer.
+   at: set_code (drivers/gles3/storage/material_storage.cpp:3167)
+   GDScript backtrace (most recent call first):
+       [0] _load_model (res://scripts/town_resident.gd:87)
+       [1] _ready (res://scripts/town_resident.gd:59)
+       [2] _spawn_residents (res://scripts/town_level.gd:333)
+       [3] build (res://scripts/town_level.gd:273)
+       [4] _verify (res://tools/preview_curio_town.gd:12)
+CURIO_TOWN_VIEW_SAVED
+CURIO_NEW_TOWN_LOCATION (-37.89045, 0.0, 144.0967) stage distance 37.8955459594727

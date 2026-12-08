@@ -104,12 +104,12 @@ func run():
 		var hit = game.player.get_slide_collision(i)
 		print("WALK_COLLIDER ", hit.get_collider().get_path(), " normal=", hit.get_normal())
 	check(game.player.global_position.z < pass_position.z - 8, "player physically crosses tunnel entrance without obstruction")
-	var streamer = game.get_node("SnowWorld/TreeStreamer")
+	var forest = game.get_node("SnowWorld/Trees")
 	var clear = true
-	for tree in streamer.get_children():
+	for tree in forest.get_children():
 		var p = tree.global_position - pass_position
 		if absf(p.x) < 6 and p.z < -7 and p.z > -32: clear = false
-	check(clear, "dynamic forest leaves transport corridor clear")
+	check(clear, "authored forest leaves transport corridor clear")
 	story.set_process(true)
 	game.player.global_position = pass_position + Vector3(0, 0.4, -12)
 	await process_frame

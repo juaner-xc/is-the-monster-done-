@@ -62,6 +62,16 @@ var _splashes: ShaderMaterial
 var _ground_y: float = 0.0
 
 
+func set_shelter(world_to_shelter: Transform3D, room: AABB, entrance: AABB) -> void:
+	for material: ShaderMaterial in [_drops, _ripples, _splashes]:
+		material.set_shader_parameter("shelter_enabled", true)
+		material.set_shader_parameter("world_to_shelter", world_to_shelter)
+		material.set_shader_parameter("shelter_room_min", room.position)
+		material.set_shader_parameter("shelter_room_max", room.end)
+		material.set_shader_parameter("shelter_entry_min", entrance.position)
+		material.set_shader_parameter("shelter_entry_max", entrance.end)
+
+
 func _class_defaults() -> Dictionary:
 	return {&"area_size": Vector3(24.0, 14.0, 24.0)}
 

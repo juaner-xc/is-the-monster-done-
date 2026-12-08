@@ -2,18 +2,6 @@ extends Node3D
 
 const NOTE_POSITION := Vector3(3.0, 1.55, -8.0)
 func _ready():
-	var tunnel_center := position + Vector3(0, 0, -19)
-	var streamer = get_parent().get_node_or_null("SnowWorld/TreeStreamer")
-	if streamer != null:
-		streamer.no_spawn_zones.append(Vector3(tunnel_center.x, tunnel_center.z, 20))
-	for path in ["SnowWorld/TreeStreamer", "SnowWorld/Trees"]:
-		var forest := get_parent().get_node_or_null(path)
-		if forest == null:
-			continue
-		for tree in forest.get_children():
-			var offset: Vector3 = tree.global_position - global_position
-			if absf(offset.x) < 8.0 and offset.z < -5.0 and offset.z > -38.0:
-				tree.queue_free()
 	var stone = StandardMaterial3D.new()
 	stone.albedo_color = Color("293940")
 	stone.roughness = 0.94

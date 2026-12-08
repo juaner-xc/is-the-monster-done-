@@ -22,6 +22,7 @@ func _ready() -> void:
 				_hiss_material = ShaderMaterial.new()
 				_hiss_material.shader = HISS_SHADER
 				_hiss_material.set_shader_parameter("face_mask", neutral.albedo_texture)
+				_hiss_material.set_shader_parameter("face_tint", neutral.albedo_color)
 				_hiss_material.set_shader_parameter("hiss_face", HISS_TEXTURE)
 
 	var hiss_stream := HISS_SOUND.duplicate() as AudioStreamWAV

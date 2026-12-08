@@ -8,6 +8,14 @@ extends Node3D
 const RainScript := preload("res://addons/nimblux_fx/nodes_3d/nimblux_rain_3d.gd")
 const BoltScript := preload("res://addons/arcflux_fx/nodes_3d/arcflux_bolt_3d.gd")
 const BluePalette := preload("res://addons/arcflux_fx/palettes/blue.tres")
+const LightningWood := preload("res://scenes/lightning_wood.tscn")
+const PickupSfx := preload("res://scripts/ui_sfx.gd")
+const TREE_RANGE := 55.0
+const PLAYER_STRIKE_CHANCE := 0.25
+const PLAYER_STRIKE_DAMAGE := 12.0
+const WARNING_TIME := 0.9
+const STRIKE_RADIUS := 1.55
+const PICKUP_REACH := 2.1
 
 @export var duration := 120.0  ## 每段时长（秒）：白天、变黑、变白各这么久
 @export var rain_max_drops := 4500
@@ -15,6 +23,7 @@ const BluePalette := preload("res://addons/arcflux_fx/palettes/blue.tres")
 @export var lightning_interval := 3.0
 @export var lightning_interval_jitter := 1.5
 
+var snow_world: Node3D
 var _t := 0.0
 var _found := false
 var _sun: DirectionalLight3D
@@ -28,6 +37,14 @@ var _bolt: ArcfluxBolt3D
 var _flash: DirectionalLight3D
 var _flash_rect: ColorRect
 var _lightning_timer := 0.0
+var _castle: Node3D
+var _warning: MeshInstance3D
+var _warning_left := 0.0
+var _warning_player_height := 0.0
+var _tree_tops: Dictionary[Node3D, Vector3] = {}
+var _wood_drops: Dictionary[Node3D, Node3D] = {}
+var _wood_prompt: Label3D
+var _nearby_wood: Node3D
 
 # 启动时抓取的“当前白天”基准，保证前 60s 与现在雪地完全一致
 var _day_top: Color
@@ -72,6 +89,8 @@ func _process(delta: float) -> void:
 	# _apply 用 0.5 表示白天、1.0 表示全黑，沿用原来的过渡配色。
 	_apply(0.5 + 0.5 * clampf(darkness, 0.0, 1.0))
 	_update_storm(clampf(darkness, 0.0, 1.0), delta)
+	if snow_world != null:
+		_update_wood_prompt()
 
 
 func _try_find() -> void:
@@ -97,7 +116,10 @@ func _try_find() -> void:
 		_found = true
 		_snapshot_day()
 		_apply(0.5)
+		_castle = get_tree().get_first_node_in_group("ice_castle") as Node3D
 		_setup_storm()
+		if snow_world != null:
+			_setup_snow_strikes()
 
 
 func _snapshot_day() -> void:
@@ -134,6 +156,8 @@ func _setup_storm() -> void:
 		_rain.ground_height = 0.0
 		_rain.emission = 0.35
 		add_child(_rain)
+		if is_instance_valid(_castle):
+			_castle.shelter_rain(_rain)
 
 	if _bolt == null:
 		_bolt = BoltScript.new() as ArcfluxBolt3D
@@ -176,14 +200,44 @@ func _update_storm(darkness: float, delta: float) -> void:
 	if _rain == null:
 		return
 	_rain.amount = darkness
+	var sheltered := _is_sheltered()
+	_bolt.visible = not sheltered
+	_flash.visible = not sheltered
+	_flash_rect.visible = not sheltered
+	if sheltered or (snow_world != null and not _can_target_snow_player()):
+		_cancel_warning()
+		# Leave any current strike time to expire while the player is under cover.
+		_lightning_timer = maxf(_lightning_timer - delta, 0.0)
+		return
 	if darkness < lightning_amount_threshold:
+		_cancel_warning()
 		_lightning_timer = 0.0
+		return
+	if _warning_left > 0.0:
+		_warning_left -= delta
+		if _warning_left <= 0.0:
+			_resolve_player_strike()
+		else:
+			var pulse := 0.65 + 0.35 * sin(_warning_left * 32.0)
+			_warning.material_override.albedo_color = Color(0.60, 0.83, 1.0, pulse)
 		return
 	_lightning_timer -= delta
 	if _lightning_timer > 0.0:
 		return
-	_strike_lightning()
+	if snow_world != null:
+		_choose_snow_strike()
+	else:
+		_strike_lightning()
 	_lightning_timer = lightning_interval + randf() * lightning_interval_jitter
+
+
+func _is_sheltered() -> bool:
+	if not is_instance_valid(_castle):
+		return false
+	var player := get_tree().get_first_node_in_group("Player") as Node3D
+	var camera := get_viewport().get_camera_3d()
+	return (player != null and _castle.contains_hall_point(player.global_position + Vector3.UP)) \
+		or (camera != null and _castle.contains_hall_point(camera.global_position))
 
 
 func _strike_lightning() -> void:
@@ -198,6 +252,10 @@ func _strike_lightning() -> void:
 	var side := right * randf_range(-6.0, 6.0)
 	var from := cam.global_position + Vector3.UP * 20.0 + ahead + side
 	var to := cam.global_position + ahead + side
+	_show_lightning(from, to)
+
+
+func _show_lightning(from: Vector3, to: Vector3) -> void:
 	_bolt.strike(from, to)
 
 	if _flash != null:
@@ -210,6 +268,178 @@ func _strike_lightning() -> void:
 		_flash_rect.color.a = 0.0
 		rect_tw.tween_property(_flash_rect, "color:a", 0.32, 0.02)
 		rect_tw.tween_property(_flash_rect, "color:a", 0.0, 0.28)
+
+
+func _setup_snow_strikes() -> void:
+	var trees := snow_world.get_node_or_null("Trees")
+	if trees != null:
+		for child_node in trees.get_children():
+			var tree := child_node as Node3D
+			if tree == null:
+				continue
+			var bounds := AABB()
+			for child in tree.find_children("*", "MeshInstance3D", true, false):
+				var mesh := child as MeshInstance3D
+				if mesh.mesh == null:
+					continue
+				var mesh_bounds: AABB = mesh.global_transform * mesh.get_aabb()
+				bounds = mesh_bounds if not bounds.has_volume() else bounds.merge(mesh_bounds)
+			if bounds.has_volume():
+				var top := bounds.get_center()
+				top.y = bounds.end.y - 0.15
+				_tree_tops[tree] = top
+
+	var ring := TorusMesh.new()
+	ring.inner_radius = STRIKE_RADIUS - 0.14
+	ring.outer_radius = STRIKE_RADIUS
+	ring.rings = 36
+	ring.ring_segments = 8
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(0.60, 0.83, 1.0, 0.9)
+	_warning = MeshInstance3D.new()
+	_warning.name = "LightningWarning"
+	_warning.mesh = ring
+	_warning.material_override = material
+	_warning.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_warning.hide()
+	add_child(_warning)
+
+	_wood_prompt = Label3D.new()
+	_wood_prompt.text = "F  拾取雷击木"
+	_wood_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_wood_prompt.font_size = 34
+	_wood_prompt.pixel_size = 0.007
+	_wood_prompt.outline_size = 7
+	_wood_prompt.outline_modulate = Color("14253d")
+	_wood_prompt.modulate = Color("cce9ff")
+	_wood_prompt.hide()
+	add_child(_wood_prompt)
+
+
+func _can_target_snow_player() -> bool:
+	var game := get_parent()
+	if not game.can_use_snow_side_activity() or game.is_snow_objective_obscured() or game.snow_town.in_town:
+		return false
+	var player: CharacterBody3D = game.player
+	return not player.has_meta("opening_combat") and not player.has_meta("snow_shelter") \
+		and not player.climbing and player.health > 0.0
+
+
+func _choose_snow_strike() -> void:
+	var player: CharacterBody3D = get_parent().player
+	var position_at := player.global_position
+	var candidates: Array[Node3D] = []
+	for tree in _tree_tops:
+		if tree.global_position.distance_squared_to(position_at) <= TREE_RANGE * TREE_RANGE:
+			candidates.append(tree)
+	if randf() < PLAYER_STRIKE_CHANCE:
+		var head := position_at + Vector3.UP * 1.1
+		var cover := _ray(head, head + Vector3.UP * 35.0, [player.get_rid()])
+		if cover.is_empty():
+			var ground := _ray(head, position_at - Vector3.UP * 6.0, [player.get_rid()])
+			_warning.global_position = ground.get("position", position_at - Vector3.UP * 0.8) + Vector3.UP * 0.08
+			_warning_player_height = position_at.y
+			_warning_left = WARNING_TIME
+			_warning.show()
+			return
+	candidates.shuffle()
+	for tree in candidates:
+		if not _wood_drops.has(tree) and _try_strike_tree(tree, position_at):
+			return
+
+
+func _cancel_warning() -> void:
+	if _warning != null:
+		_warning.hide()
+	_warning_left = 0.0
+
+
+func _resolve_player_strike() -> void:
+	_warning.hide()
+	var game := get_parent()
+	var player: CharacterBody3D = game.player
+	var spot := _warning.global_position
+	var offset := player.global_position - spot
+	var hit := Vector2(offset.x, offset.z).length_squared() <= STRIKE_RADIUS * STRIKE_RADIUS \
+		and absf(player.global_position.y - _warning_player_height) < 1.6
+	_show_snow_bolt(player.global_position + Vector3.UP if hit else spot)
+	if hit:
+		var health_before: float = player.health
+		player.take_damage(PLAYER_STRIKE_DAMAGE)
+		if player.health < health_before:
+			game.hud.show_notice("奶蛙被落雷击中了！")
+
+
+func _try_strike_tree(tree: Node3D, player_position: Vector3) -> bool:
+	var base := tree.global_position
+	var toward_player := Vector2(player_position.x - base.x, player_position.z - base.z).angle()
+	var lake := snow_world.get_node_or_null("WaterZone") as WaterZone
+	var floor_body := snow_world.get_node_or_null("Floor")
+	for angle_offset in [0.0, PI * 0.5, -PI * 0.5, PI]:
+		var direction := Vector2.from_angle(toward_player + angle_offset)
+		var spot := base + Vector3(direction.x, 0.0, direction.y) * 2.15
+		if lake != null and lake.shore_offset(spot) < 0.7:
+			continue
+		var ground := _ray(spot + Vector3.UP * 4.0, spot - Vector3.UP * 3.0)
+		if ground.is_empty() or ground["collider"] != floor_body:
+			continue
+		var drop := LightningWood.instantiate() as Node3D
+		add_child(drop)
+		drop.global_position = ground["position"]
+		drop.rotation.y = -direction.angle()
+		_wood_drops[tree] = drop
+		_show_snow_bolt(_tree_tops[tree])
+		return true
+	return false
+
+
+func _ray(from: Vector3, to: Vector3, exclude: Array[RID] = []) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1, exclude)
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
+func _show_snow_bolt(impact: Vector3) -> void:
+	var origin := impact + Vector3(randf_range(-4.0, 4.0), 24.0, randf_range(-4.0, 4.0))
+	_show_lightning(origin, impact)
+
+
+func _update_wood_prompt() -> void:
+	_nearby_wood = null
+	var game := get_parent()
+	if not _wood_drops.is_empty() and game.can_use_snow_side_activity() \
+			and not game.player.has_meta("opening_combat") and not _is_sheltered():
+		var distance_squared := PICKUP_REACH * PICKUP_REACH
+		for drop in _wood_drops.values():
+			var candidate_distance: float = game.player.global_position.distance_squared_to(drop.global_position)
+			if candidate_distance < distance_squared:
+				distance_squared = candidate_distance
+				_nearby_wood = drop
+	_wood_prompt.visible = _nearby_wood != null
+	if _nearby_wood != null:
+		_wood_prompt.global_position = _nearby_wood.global_position + Vector3.UP * 0.85
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _wood_prompt == null or not event.is_action_pressed("interact") or event.is_echo():
+		return
+	_update_wood_prompt()
+	if _nearby_wood == null:
+		return
+	get_viewport().set_input_as_handled()
+	var game := get_parent()
+	RunState.give_item(RunState.LIGHTNING_WOOD)
+	if RunState.save_progress() != OK:
+		RunState.take_item(RunState.LIGHTNING_WOOD)
+		game.hud.show_notice("雷击木拾取失败 · 按 F 重试")
+		return
+	_wood_drops.erase(_wood_drops.find_key(_nearby_wood))
+	_nearby_wood.queue_free()
+	_nearby_wood = null
+	_wood_prompt.hide()
+	PickupSfx.play_pickup(self)
+	game.hud.show_notice("获得雷击木 ×1")
 
 
 func _apply(k: float) -> void:

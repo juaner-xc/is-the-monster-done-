@@ -89,6 +89,10 @@ var locomotion_clip: StringName
 
 var water_zone: Node = null
 var in_water := false
+var hot_spring: Node3D
+var _spring_swimming := false
+var _spring_swim_time := 0.0
+var _spring_launch_time := 0.0
 var water_depth := 0.0
 var ripple_timer := 0.0
 var water_column: MeshInstance3D
@@ -145,6 +149,8 @@ func _physics_process(delta: float) -> void:
 	var recovery_allowed: bool = not cooking and (camera == null or not camera.get("cinematic_locked"))
 	if unstuck.tick(self, delta, is_on_floor() and not climbing and not in_water and dodge_time <= 0.0 and not is_on_wall(), recovery_allowed):
 		_clear_curio()
+		_end_spring_swim()
+		_spring_launch_time = 0.0
 		climbing = false
 		_ladder_lock = 0.8
 		_jumping = false
@@ -176,7 +182,10 @@ func _physics_process(delta: float) -> void:
 	if not _curio_mode.is_empty() and (not _curio_allowed(_curio_mode) or not RunState.curio_owned.has(_curio_mode)):
 		_clear_curio()
 	if _curio_mode in ["clockwork_deer", "flying_pan"]:
+		_end_spring_swim()
 		_curio_move(movement, delta)
+		return
+	if _update_hot_spring(movement, delta):
 		return
 	# ---- 爬梯 ----
 	if _ladder_lock > 0.0:
@@ -233,7 +242,7 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		_curio_air_jump = false
 	if Input.is_action_just_pressed("jump") and dodge_time <= 0.0:
-		if is_on_floor():
+		if is_on_floor() and _spring_launch_time <= 0.0:
 			velocity.y = 12.0 if _curio_mode == "spring_boots" else JUMP_SPEED
 			_jumping = true
 		elif _curio_mode == "spring_boots" and not _curio_air_jump:
@@ -638,6 +647,69 @@ func _update_facing(movement: Vector3, delta: float) -> void:
 		rotation.y = heading if attacking else lerp_angle(rotation.y, heading, 1.0 - exp(-14.0 * delta))
 
 
+func _update_hot_spring(movement: Vector3, delta: float) -> bool:
+	_spring_launch_time = maxf(0.0, _spring_launch_time - delta)
+	if not is_instance_valid(hot_spring) or climbing or cooking or has_meta("opening_combat"):
+		_end_spring_swim()
+		return false
+	var depth: float = hot_spring.depth_at(global_position)
+	var surface: float = hot_spring.surface_height()
+	var touching_water := depth >= 0.0 and global_position.y <= surface + 0.07
+	if Input.is_action_just_pressed("jump") and (is_on_floor() or touching_water) and hot_spring.launch_at(global_position):
+		_end_spring_swim()
+		_spring_launch_time = 0.28
+		velocity.y = 12.8
+		_jumping = true
+		move_and_slide()
+		camera_shake_requested.emit(0.12, 0.17)
+		return true
+	if _spring_launch_time > 0.0 or not touching_water:
+		_end_spring_swim()
+		return false
+	if not _spring_swimming:
+		_spring_swimming = true
+		_spring_swim_time = 0.0
+		hot_spring.enter_water(global_position, velocity.y)
+		if dodge_time > 0.0:
+			dodge_time = 0.0
+			dodge_presentation.cancel()
+			_finish_dodge(false)
+	if Input.is_action_just_pressed("jump"):
+		_end_spring_swim()
+		_spring_launch_time = 0.24
+		velocity.y = JUMP_SPEED
+		_jumping = true
+		move_and_slide()
+		return true
+	_spring_swim_time += delta
+	in_water = true
+	water_depth = depth
+	water_column.hide()
+	var speed := 2.65 if depth > 0.2 else 3.05
+	velocity.x = move_toward(velocity.x, movement.x * speed, 12.0 * delta)
+	velocity.z = move_toward(velocity.z, movement.z * speed, 12.0 * delta)
+	var floating_y := surface - maxf(0.035, depth) + sin(_spring_swim_time * 3.2) * 0.035
+	velocity.y = lerpf(velocity.y, clampf((floating_y - global_position.y) * 7.2, -3.3, 2.9), minf(delta * 8.0, 1.0))
+	move_and_slide()
+	_update_facing(movement, delta)
+	var planar_speed := Vector2(velocity.x, velocity.z).length()
+	if hero_motion != null:
+		hero_motion.swim(planar_speed)
+	hot_spring.wake(global_position, planar_speed, delta)
+	if travel_combat:
+		_tick_kitchen(delta)
+	_jumping = false
+	return true
+
+
+func _end_spring_swim() -> void:
+	if not _spring_swimming:
+		return
+	_spring_swimming = false
+	in_water = false
+	water_depth = 0.0
+
+
 func _update_locomotion() -> void:
 	if hero_motion != null:
 		var vertical := 0.0 if is_on_floor() else velocity.y
@@ -1034,9 +1106,15 @@ func _handle_climb(delta: float) -> void:
 	lp.x = 0.0
 	lp.z = 0.55
 	lp.y = clampf(lp.y + up_in * climb_speed * delta, 0.0, 13.4)
-	# 到顶：翻上坡顶面（雪垒坡面水平投影 2.5m，落点再越过边缘 0.7m，确保整个人站上顶面）
-	if lp.y >= 13.3:
-		global_position = Vector3(lnode.global_position.x, 13.15, lnode.global_position.z - 3.2)
+	# The station ladder ends at a marked, collision-backed point on the deck.
+	if lp.y >= 13.3 and up_in > 0.0:
+		var deck_exit := lnode.get_node_or_null("DeckExit") as Marker3D
+		if deck_exit != null:
+			global_position = deck_exit.global_position
+		else:
+			global_position = Vector3(lnode.global_position.x, 13.15, lnode.global_position.z - 3.2)
+		velocity = Vector3.ZERO
+		reset_physics_interpolation()
 		climbing = false
 		_ladder_lock = 0.8
 		return
@@ -1046,7 +1124,11 @@ func _handle_climb(delta: float) -> void:
 		return
 	global_position = lnode.global_transform * lp
 	velocity = Vector3.ZERO
+	# The ladder sets height directly, so ground snap must not undo the first rung.
+	var snap_length := floor_snap_length
+	floor_snap_length = 0.0
 	move_and_slide()
+	floor_snap_length = snap_length
 	rotation.y = 0.0  # 面朝梯子/坡面（背离镜头）
 	_update_locomotion()
 

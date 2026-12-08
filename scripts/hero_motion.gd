@@ -56,6 +56,14 @@ func update(speed: float, base_speed: float, vertical: float, climbing: bool) ->
 	player.speed_scale = clampf(speed / base_speed, 0.55, 1.38) if next == &"Run" else 1.0
 	wardrobe.update(next, _moving)
 
+func swim(speed: float) -> void:
+	action = &""
+	_moving = speed > 0.45
+	var clip := &"SpringPaddle" if _moving else &"SpringFloat"
+	_play(clip, 0.22)
+	wardrobe.update(clip, _moving)
+
+
 func perform(clip: StringName) -> bool:
 	if clip == &"PanSwing":
 		_swing_index += 1
@@ -104,6 +112,20 @@ func _build_clips() -> void:
 		climb.append(_frame(t, 0.012*s*s, Vector3(5,5*s,4*s), Vector3(-8,0,-4*s),
 			[Vector3(-0.43,c,0.74), Vector3(0.13,0.78,0.69), Vector3(0.43,-c,0.74), Vector3(-0.13,0.78,0.69)],
 			[Vector3(-0.22,-1,-c*0.48+0.55), Vector3(0,-1,0.15), Vector3(0.22,-1,c*0.48+0.55), Vector3(0,-1,0.15)]))
+	var float_keys: Array = []
+	var paddle_keys: Array = []
+	for i in 9:
+		var t := float(i) / 8.0
+		var sway := sin(t * TAU)
+		var breath := cos(t * TAU)
+		float_keys.append(_frame(t, 0.009 * breath, Vector3(-13 + 3 * breath, 0, 3 * sway), Vector3(8, 6 * sway, -3 * sway),
+			[Vector3(-0.57,-0.49,0.23), Vector3(-0.25,-0.26,0.73), Vector3(0.57,-0.49,0.23), Vector3(0.25,-0.26,0.73)],
+			[Vector3(-0.22,-0.6,0.56), Vector3(0,-0.87,0.22), Vector3(0.22,-0.6,0.56), Vector3(0,-0.87,0.22)]))
+		paddle_keys.append(_frame(t, 0.008 * breath, Vector3(10, 4 * sway, 4 * sway), Vector3(-7, -3 * sway, 0),
+			[Vector3(-0.72,-0.30,0.57 * sway), Vector3(-0.35,-0.20,0.77), Vector3(0.72,-0.30,-0.57 * sway), Vector3(0.35,-0.20,0.77)],
+			[Vector3(-0.20,-0.79,-0.44 * sway), Vector3(0,-0.89,-0.3), Vector3(0.20,-0.79,0.44 * sway), Vector3(0,-0.89,-0.3)]))
+	_add(library, "SpringFloat", 3.05, float_keys, true)
+	_add(library, "SpringPaddle", 0.93, paddle_keys, true)
 	_add(library, "Idle", 2.65, idle, true)
 	_add(library, "Run", 0.61, run, true)
 	_add(library, "Climb", 0.94, climb, true)

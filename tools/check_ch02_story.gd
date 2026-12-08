@@ -29,7 +29,9 @@ func _process(_delta: float) -> void:
 	if frames < 30:
 		return
 	done = true
-	_run()
+	# _run() 里有 await（等一帧看侧阀转轮复位），不 await 的话它会挂起，
+	# _finish() 立刻 quit，第 6 段后半和第 7 段就被静默跳过了——以前一直在漏跑。
+	await _run()
 	_finish()
 
 
@@ -105,7 +107,7 @@ func _run() -> void:
 
 	# 1b3) 音频：波形能出来、底噪带循环、场景常驻底噪已挂、铃真的接线了
 	var audio = preload("res://scripts/chapter2/ch02_audio.gd")
-	_check(audio.IDS.size() == 16, "音频配方共 16 条")
+	_check(audio.IDS.size() == 19, "音频配方共 19 条")
 	var bad_audio := 0
 	for id in audio.IDS:
 		var snd = audio.stream_for(String(id))
@@ -372,7 +374,12 @@ func _run() -> void:
 	var rift: Node3D = blocks_node.get("_rift") if blocks_node != null else null
 	_check(rift != null, "升降台后面有一道岩壁")
 	if rift != null:
-		_check(String(rift.call("get_prompt")).contains("检查"), "第一次看岩壁是「检查」")
+		# 前面的段落已经走完章末剧情，这两个旗标可能被写过；这条断言本意是
+		# 「第一次」看岩壁的提示，先清干净再问，否则测的是上一段的状态。
+		# 文案也换过一轮：旧断言认「检查」，2c390f4 之后是「调查旧线尽头的岩壁」。
+		state.call("set_flag", "ch02.return_line_verified", true)
+		state.call("set_flag", "ch02.rift_checked", false)
+		_check(String(rift.call("get_prompt")).contains("调查"), "第一次看岩壁是「调查旧线尽头的岩壁」")
 		state.call("set_flag", "ch02.rift_checked", true)
 		_check(String(rift.call("get_prompt")).contains("穿过岩缝"), "检查过之后才敢穿过去")
 		_check((rift as Node).get_node_or_null("RiftCrack") != null, "岩缝上有光")
@@ -392,6 +399,44 @@ func _run() -> void:
 		if map_view != null:
 			_check(not bool(map_view.call("is_open")), "摊地图不会抢全屏：玩家还在对话里")
 		hub.call("_on_line_shown", 0, {"fx": "bell", "text": "高处响了一声卸货铃。"})
+
+	# 8) 旧退货仓：地标不能画到熔岩沟外，heard 只在返程阶段亮
+	#    仓体原点 ORIGIN=(-65, .58, 20)，仓体占 x -67..-60：早先的地标带了个
+	#    Vector3(-19,0,0) 偏移，落点跑到 x≈-84 的熔岩沟外，玩家走到仓里也看不见。
+	var old_marker: Dictionary = {}
+	for m in scene.call("_ch02_map_markers"):
+		if String(m.get("id", "")) == "old_return_warehouse":
+			old_marker = m
+	_check(not old_marker.is_empty(), "路线图上有旧退货仓库这个地标")
+	if not old_marker.is_empty():
+		var op: Vector3 = old_marker.get("pos", Vector3.ZERO)
+		_check(op.x > -68.0 and op.x < -59.0 and absf(op.z - 20.0) < 4.0,
+			"旧仓地标落在仓体范围内（%.1f, %.1f）" % [op.x, op.z])
+	# 主线走到返程空车之前，玩家不该在图上看到这个名字
+	var keep := {}
+	for key in ["ch02.boss_down", "ch02.after_choice", "player_has_golden_fragment", "ch02.heard_old_return_warehouse"]:
+		keep[key] = state.call("get_flag", key, false)
+	state.call("set_flag", "ch02.heard_old_return_warehouse", false)
+	state.call("set_flag", "player_has_golden_fragment", false)
+	state.call("set_flag", "ch02.after_choice", false)
+	state.call("set_flag", "ch02.boss_down", false)
+	var early: Dictionary = _marker_by_id(scene.call("_ch02_map_markers"), "old_return_warehouse")
+	_check(not bool(early.get("heard", true)), "返程空车之前，旧仓在图上还是空白")
+	# 停炉 + 选过之后，任务卡进「返程空车」，这一刻才点亮
+	state.call("set_flag", "ch02.boss_down", true)
+	state.call("set_flag", "ch02.after_choice", true)
+	var late: Dictionary = _marker_by_id(scene.call("_ch02_map_markers"), "old_return_warehouse")
+	_check(bool(late.get("heard", false)), "任务进入「返程空车」后，旧仓变成「? 虚线」")
+	_check(not bool(late.get("known", false)), "只靠任务点名不算去过，还没写实名")
+	for key in keep:
+		state.call("set_flag", key, keep[key])
+
+
+func _marker_by_id(markers: Array, id: String) -> Dictionary:
+	for m in markers:
+		if String((m as Dictionary).get("id", "")) == id:
+			return m
+	return {}
 
 
 func _stop_dialogue(node: Node) -> void:

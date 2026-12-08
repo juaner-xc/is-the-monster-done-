@@ -14,6 +14,7 @@ const IDS := [
 	"bell", "bell_cart", "clank", "lid_knock", "plate_clink",
 	"pipe_suck", "valve_turn", "cart_roll", "slime_hit", "slime_die",
 	"player_hurt", "step", "boss_roar", "amb_lava", "pot_bubble", "cook_fail",
+	"ice_crack", "lift_motor", "paper_take",
 ]
 
 static var _cache: Dictionary = {}
@@ -36,7 +37,7 @@ static func prewarm() -> void:
 		stream_for(String(id))
 
 
-static func play_3d(host: Node, id: String, at: Vector3, db := -8.0, max_dist := 35.0) -> void:
+static func play_3d(host: Node, id: String, at: Vector3, db := -8.0, max_dist := 35.0, pitch := 1.0) -> void:
 	var stream := stream_for(id)
 	if stream == null or host == null or not is_instance_valid(host):
 		return
@@ -47,6 +48,8 @@ static func play_3d(host: Node, id: String, at: Vector3, db := -8.0, max_dist :=
 	p.volume_db = db
 	p.max_distance = max_dist
 	p.unit_size = 4.0
+	# 同一个波形靠变调区分对象：道岔比喷气阀更闷、更重
+	p.pitch_scale = pitch
 	p.global_position = at
 	p.play()
 
@@ -166,6 +169,27 @@ static func _make(id: String) -> AudioStreamWAV:
 		"cook_fail":
 			# 糊锅：一声闷下去的低频 + 底噪
 			return sweep(240.0, 70.0, 0.52, 6.0, 0.34, 0.55, 733)
+		"ice_crack":
+			# 冰靶被冰沙弹命中：玻璃质高频脆响，接一段细碎颗粒尾。
+			# 高频泛音比 plate_clink 更高更薄，避免和碗碟听成同一个东西。
+			return _concat([
+				tone([[2640.0, 1.0], [3960.0, 0.45], [5210.0, 0.18]], 0.20, 22.0, 0.30),
+				noise(0.26, 16.0, 0.22, 887, 0.62),
+			])
+		"lift_motor":
+			# 货运升降台的齿链运转：等距颗粒压一层低速电机底噪。
+			# period 比 valve_turn 密一倍、gain 更低，听感是「机器在转」而不是「人在扳」。
+			return _concat([
+				ratchet(0.78, 0.055, 0.24, 929),
+				sweep(118.0, 92.0, 0.34, 3.0, 0.20, 0.34, 931),
+			])
+		"paper_take":
+			# 抽起残页/单据：两下干纸声，中间留极短空档，没有金属尾音。
+			return _concat([
+				noise(0.16, 24.0, 0.20, 977, 0.72),
+				silence(0.04),
+				noise(0.20, 14.0, 0.16, 983, 0.68),
+			])
 	return null
 
 

@@ -53,6 +53,11 @@ func register_valve(valve: Node) -> void:
 	_valves.append(valve)
 
 
+## 过载窗口开着没有。炉压取火口靠这个判断能不能借火。
+func is_overload() -> bool:
+	return state == State.OVERLOAD
+
+
 func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 	if state == State.DEAD:
 		return

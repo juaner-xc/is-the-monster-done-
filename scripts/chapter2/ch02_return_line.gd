@@ -164,12 +164,15 @@ func _inspect_cart() -> void:
 			hub.call("_ask_after_boss")
 		return
 	if Ch02State.has("player_has_golden_fragment"):
+		AUDIO.play_3d(self, "plate_clink", _cart.global_position + Vector3(0, 0.3, 0), -12.0, 12.0)
 		_notice.call("黄铜槽口刻着「返程」，轮缘上留着一道灰白石粉。去程栏有一人跟车，回程栏只盖了空车印。")
 		return
 	Ch02State.set_flag("ch02.got_page", true)
 	Ch02State.set_flag("player_has_golden_fragment", true)
 	_page.hide()
 	AUDIO.play_3d(self, "bell", _cart.global_position, -13.0, 12.0)
+	# 车底夹着的那页金边配方被抽出来
+	AUDIO.play_3d(self, "paper_take", _cart.global_position + Vector3(0, 0.25, 0), -11.0, 14.0)
 	_notice.call("卡槽刻着「返程」。只有车回来了。车底还夹着一页金边配方。")
 
 
@@ -190,13 +193,19 @@ func _throw_switch() -> void:
 		_notice.call("先回备用小厨房接上答应陶陶的应急燃料。")
 		return
 	_moving = true
-	AUDIO.play_3d(self, "valve_turn", _lever.global_position, -8.0, 18.0)
+	# 道岔比关喷气阀更闷、更重：同一条棘轮降调用，别让玩家以为自己又关了个阀
+	AUDIO.play_3d(self, "valve_turn", _lever.global_position, -8.0, 18.0, 0.82)
+	# 尖轨砸到直股上，再扬手推车
+	AUDIO.play_3d(self, "clank", _lever.global_position + Vector3(0, -0.2, 0), -14.0, 14.0, 1.35)
 	var tween := create_tween().set_parallel()
 	tween.tween_property(_lever, "rotation:x", -0.58, 0.42).set_trans(Tween.TRANS_CUBIC)
 	tween.tween_property(_tongues, "rotation:y", 0.0, 0.42)
 	tween.tween_property(_cart, "position", _end, 2.05).set_delay(0.48).set_trans(Tween.TRANS_SINE)
 	for wheel in _cart.find_children("Wheel*", "Node3D", false, false):
 		tween.tween_property(wheel, "rotation:x", -15.45, 2.05).set_delay(0.48)
+	# 车轮压上旧轨：位移 0.48s 后起步，声音跟着一起走，别提前响
+	get_tree().create_timer(0.48).timeout.connect(func() -> void:
+		AUDIO.play_3d(self, "cart_roll", _cart.global_position, -11.0, 24.0))
 	await tween.finished
 	Ch02State.set_flag("ch02.return_line_verified", true)
 	_verified = true

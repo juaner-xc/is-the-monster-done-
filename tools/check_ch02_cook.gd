@@ -31,7 +31,8 @@ func _process(_delta: float) -> void:
 	if frames < 30:
 		return
 	done = true
-	_run()
+	# 和 check_ch02_warehouse 一样：_run 一旦有 await，不等它就会提前 quit
+	await _run()
 	_finish()
 
 
@@ -281,6 +282,76 @@ func _run() -> void:
 		_check(plain_shot > 0.0 and greased_shot < plain_shot - 0.5,
 				"吃了乳酱，Boss 喷出来的焦块变钝（%.1f → %.1f）" % [plain_shot, greased_shot])
 		player.timed.erase("dish_smooth_sauce")
+
+	# 13) 糖浆 + 冰：踩在糖浆上的敌人被一起封进琥珀，下一击 ×1.5
+	#     这是糖浆唯一的对敌价值，之前只有「自己变成可踩的板」。
+	var syrup = load("res://scripts/cooking_syrup.gd").new()
+	scene.add_child(syrup)
+	syrup.global_position = player.global_position + Vector3(0.0, 0.02, 0.0)
+	var foe = load("res://scripts/chapter2/ch02_enemy.gd").new()
+	scene.add_child(foe)
+	foe.global_position = syrup.global_position
+	_check(not bool(foe.call("amber_active")), "糖浆还是液体时，敌人没被封住")
+	syrup.call("receive_ice_hit", syrup.global_position)
+	_check(bool(foe.call("amber_active")), "冰打在糖浆上，踩在上面的敌人被琥珀封住")
+	var amber_hp: float = foe.get("hp")
+	foe.call("take_damage", 10.0)
+	var amber_hit := amber_hp - float(foe.get("hp"))
+	_check(is_equal_approx(amber_hit, 15.0), "琥珀碎裂那一击是 ×1.5（实际 %.1f）" % amber_hit)
+	_check(not bool(foe.call("amber_active")), "敲过就碎了，不能连着吃")
+	# 章二这类杂兵走 ch02_enemy.gd；仓库搬运机和第三章杂兵走 scenes/enemy.tscn，
+	# 两条脚本都要有琥珀，这里把另一条也验一遍，免得只修了其中一半。
+	var shared = load("res://scenes/enemy.tscn").instantiate()
+	scene.add_child(shared)
+	shared.call("setup", player, 60.0, 3.0, "cargo_loader")
+	shared.global_position = syrup.global_position
+	shared.call("apply_amber", 3.5, 0.6)
+	_check(bool(shared.call("amber_active")), "enemy.tscn 那套敌人同样吃琥珀")
+	var shared_hp: float = shared.get("health")
+	shared.call("take_damage", 10.0)
+	var shared_hit := shared_hp - float(shared.get("health"))
+	_check(is_equal_approx(shared_hit, 15.0), "两套敌人的琥珀增伤一致（%.1f）" % shared_hit)
+	shared.queue_free()
+	foe.queue_free()
+	syrup.queue_free()
+
+	# 14) 炉压取火口：过载那 7.5 秒里能把炉压借出来热锅、多出一份料理；
+	#     代价是这段时间人站在炉边、不在侧阀旁边 —— 窗口一收口就不能再借。
+	var tap = scene.find_child("OverloadTap", true, false)
+	_check(tap != null, "千席宴炉侧面接了炉压取火口")
+	if tap != null and boss != null:
+		player.pan_dish = "dish_lava_candy"
+		player.pan_heat.value = 10.0
+		boss.set("state", 0)  # IDLE
+		await get_tree().process_frame
+		_check(not tap.call("get_prompt").contains("借炉压"), "炉子没憋气时取火口不给借火")
+
+		boss.set("state", 5)  # State.OVERLOAD
+		await get_tree().process_frame
+		_check(int(tap.get("uses_left")) == 1, "进入过载，取火口的机会回到 1 次")
+		_check(tap.call("get_prompt").contains("借炉压"), "过载期间提示可以借炉压")
+
+		var borrowed_before := inventory.dish_count("dish_lava_candy")
+		tap.call("interact", player)
+		_check(inventory.dish_count("dish_lava_candy") == borrowed_before + 1, "借一次炉压多出一份料理")
+		_check(player.pan_heat.value > 10.0, "借火的同时锅真的热了（%.0f）" % player.pan_heat.value)
+		_check(int(tap.get("uses_left")) == 0, "同一轮过载只能借一次")
+		tap.call("interact", player)
+		_check(inventory.dish_count("dish_lava_candy") == borrowed_before + 1, "再按一次拿不到第二份")
+
+		# 锅本来就烫的时候再灌炉压会直接糊 —— 那不是奖励，是坑
+		tap.call("reset_window")
+		player.pan_heat.value = 95.0
+		var hot_before := inventory.dish_count("dish_lava_candy")
+		tap.call("interact", player)
+		_check(inventory.dish_count("dish_lava_candy") == hot_before, "锅太烫时不让借，免得把锅烧穿")
+		player.pan_heat.value = 10.0
+
+		boss.set("state", 6)  # STAGGER：关阀把它打断了
+		await get_tree().process_frame
+		_check(not tap.call("get_prompt").contains("借炉压"), "关阀打断后窗口关闭，取火口熄灭")
+		boss.set("state", 0)  # 回到 IDLE
+		player.pan_dish = ""
 
 
 func _check(ok: bool, label: String) -> void:

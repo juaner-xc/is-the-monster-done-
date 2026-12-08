@@ -16,6 +16,7 @@ const ENEMY_SCRIPT := preload("res://scripts/chapter2/ch02_enemy.gd")
 const VALVE_SCRIPT := preload("res://scripts/chapter2/ch02_valve.gd")
 const OBJECTIVE := preload("res://scripts/chapter2/ch02_objective.gd")
 const BOSS_SCRIPT := preload("res://scripts/chapter2/ch02_boss.gd")
+const TAP_SCRIPT := preload("res://scripts/chapter2/ch02_overload_tap.gd")
 const LAVA_SCRIPT := preload("res://scripts/chapter2/ch02_lava_zone.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
@@ -667,6 +668,15 @@ func _build_boss_arena() -> void:
 		valve.turned.connect(_boss.on_valve_turned)
 		_boss.register_valve(valve)
 		valve_index += 1
+
+	# 炉压取火口：贴在炉体朝场心那一侧。过载那 7.5 秒里它能借压力热锅出一份料理，
+	# 但你人站在炉子边上就没法去关侧阀 —— 拿回血换输出，是选择不是白送。
+	var tap := TAP_SCRIPT.new()
+	tap.name = "OverloadTap"
+	tap.position = center + Vector3(7.7, 0.0, -2.2)
+	tap.boss = _boss
+	tap.hint_target = self
+	_container.add_child(tap)
 
 	_build_elevator(center)
 	_build_rift(center)

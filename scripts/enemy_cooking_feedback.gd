@@ -11,6 +11,8 @@ const REACTIONS := {
 	"脆皮碎裂": {"icon":"shatter", "color":"bcf3ff", "detail":"伤害 +50%"},
 	"冷却卡轴": {"icon":"gear_ice", "color":"91d8ff", "detail":"冲锋中断"},
 	"冰封孢子": {"icon":"spore_ice", "color":"c2d9ff", "detail":"打断喷孢"},
+	"琥珀脆壳": {"icon":"shatter", "color":"ffcf7a", "detail":"下一击碎裂"},
+	"琥珀碎裂": {"icon":"shatter", "color":"ffcf7a", "detail":"重击 ×1.5"},
 }
 static var _bar_texture: ImageTexture
 static var _icon_cache: Dictionary = {}

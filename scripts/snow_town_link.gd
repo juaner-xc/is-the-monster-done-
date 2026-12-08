@@ -64,6 +64,25 @@ func lights_task_text() -> String:
 
 func _ready() -> void:
 	_game = get_parent()
+	var snow := _game.get_node("SnowWorld") as Node3D
+	var streamer := snow.get_node_or_null("TreeStreamer")
+	if streamer != null:
+		var town_clearance := TOWN_CENTER + TOWN_BASIS * Vector3(33, 0, 14)
+		streamer.no_spawn_zones.append(Vector3(town_clearance.x, town_clearance.z, 124))
+		streamer.no_spawn_zones.append(Vector3(HALL.x, HALL.z, 32))
+		streamer.no_spawn_zones.append(Vector3(WHEEL.x, WHEEL.z, 21))
+		streamer.no_spawn_zones.append(Vector3(KEY.x + 3.5, KEY.z + 2.5, 10.0))
+		var key_site: Node = _game.get_node_or_null("SnowWorld/KeyPickup")
+		if key_site != null:
+			var key_at: Vector3 = key_site.castle_key_target()
+			streamer.no_spawn_zones.append(Vector3(key_at.x, key_at.z, 5.0))
+		for path in [MAIN_PATH, PASS_PATH, TOWN_PATH, DINING_TOWN_PATH]:
+			for i in range(path.size() - 1):
+				var a: Vector3 = path[i]
+				var b: Vector3 = path[i + 1]
+				for step in range(ceili(a.distance_to(b) / 6.0) + 1):
+					var spot := a.lerp(b, clampf(step * 6.0 / a.distance_to(b), 0.0, 1.0))
+					streamer.no_spawn_zones.append(Vector3(spot.x, spot.z, 4.8))
 	_make_path(MAIN_PATH)
 	_make_path(PASS_PATH)
 	_sign(Vector3(29, 0, -17), "雪原礼堂 · 沿灯走")

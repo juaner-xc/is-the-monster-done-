@@ -6,15 +6,23 @@ const DIALOGUE := preload("res://scripts/chapter2/ch02_dialogue.gd")
 const ORIGIN := Vector3(-65.0, 0.58, 20.0)
 const LAVA_RECT := Rect2(-11.0, -7.4, 9.0, 15.5)
 const ICE_TIME := 13.0
+## 面团被冰封后冻缩的时长。给玩家一个「打错了要等」的实感，又不至于卡住。
+const DOUGH_CHILL_TIME := 6.0
+const DOUGH_FROZEN_SCALE := Vector3(0.39, 0.22, 0.39)
 const GOLD_FLAG := "ch02.side_warehouse_gold_page"
 const RECORD_FLAG := "ch02.side_warehouse_record"
 const DOUGH_MODEL := preload("res://assets/story_enemies/swelling_dough.glb")
 const ENEMY_SCENE := preload("res://scenes/enemy.tscn")
 const SYRUP_SUPPLY_FLAG := "ch02.side_warehouse_syrup_supply"
+const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 class IceTarget extends StaticBody3D:
 	var on_cool: Callable
-	func receive_ice_hit(_at: Vector3) -> void:
+	var on_hit: Callable
+	func receive_ice_hit(at: Vector3) -> void:
+		# 命中音在世界坐标上播，波形按命中点衰减，冰靶在墙后也听得出方位
+		if on_hit.is_valid():
+			on_hit.call(at)
 		on_cool.call_deferred()
 
 class HeatTarget extends Node3D:
@@ -26,6 +34,13 @@ class HeatTarget extends Node3D:
 			return
 		remove_from_group("ch02_terrain_heat_targets")
 		on_heat.call()
+
+## 面团台阶自己就是冰靶：不用另立一块石头，冰沙弹打上去就算打中菌落。
+class DoughStep extends StaticBody3D:
+	var on_ice: Callable
+	func receive_ice_hit(at: Vector3) -> void:
+		if on_ice.is_valid():
+			on_ice.call(at)
 
 class InspectPoint extends Node3D:
 	var interact_range := 2.15
@@ -55,6 +70,9 @@ var _dough_nodes: Array[StaticBody3D] = []
 var _dough_visuals: Array[Node3D] = []
 var _ice_left := 0.0
 var _dough_active := false
+var _dough_chill_left := 0.0
+## 冰桥是两处矿脉的联锁：任意一处都能冷却，但得两处都冷下来桥才凝。
+var _ores_cooled := {}
 var _cooldown := 0.0
 var _last_bank := Vector3(0.0, 0.16, 0.0)
 var _cue := false
@@ -91,8 +109,8 @@ func setup(game: Node3D, hero: CavePlayer) -> void:
 	_build_bypass()
 	_build_warehouse()
 	_build_rewards()
-	_build_ice_target(Vector3(-2.8, 0.66, -1.9), "NearCoolingOre", freeze_channel)
-	_build_ice_target(Vector3(-10.2, 0.66, -1.9), "FarCoolingOre", freeze_channel)
+	_build_ice_target(Vector3(-2.8, 0.66, -1.9), "NearCoolingOre", _cool_ore.bind("near", "近处矿脉"))
+	_build_ice_target(Vector3(-10.2, 0.66, -1.9), "FarCoolingOre", _cool_ore.bind("far", "远处矿脉"))
 	_build_hidden_loading_tunnel()
 	set_process(true)
 	set_physics_process(true)
@@ -222,6 +240,8 @@ func _build_approach() -> void:
 			stock.add_dish("ice_shot", 4)
 			stock.add_dish("fire_ring", 2)
 			RunState.save_progress()
+			# 开箱：铁扣弹开的短响，位置取箱体世界坐标（queue_free 前算好）
+			AUDIO.play_3d(self, "clank", supply.global_position, -12.0, 16.0)
 			supply.queue_free()
 			_notice("料理补给已入包 · Tab 装备焦香糖油，右键泼向断轨")
 
@@ -266,6 +286,8 @@ func _build_channel() -> void:
 func _build_ice_target(at: Vector3, title: String, on_cool: Callable) -> StaticBody3D:
 	var body := IceTarget.new()
 	body.on_cool = on_cool
+	body.on_hit = func(hit_at: Vector3) -> void:
+		AUDIO.play_3d(self, "ice_crack", hit_at, -6.0, 28.0)
 	body.add_to_group("ch02_warehouse_ice_targets")
 	body.name = title
 	body.position = at
@@ -301,7 +323,44 @@ func freeze_channel() -> void:
 	for i in _ice_nodes.size():
 		var body := _ice_nodes[i]
 		_set_bridge(body, true)
-	_notice("熔岩凝成冰岩桥 · 13 秒内通过")
+	# 整条桥一次凝起来：在桥中段播一记，靠距离衰减让远端听着也像同一块冰
+	AUDIO.play_3d(self, "ice_crack", to_global(Vector3(-5.0, 0.3, 0.0)), -5.0, 32.0)
+	_notice("两处矿脉都冷了 · 冰岩桥凝起 · 13 秒内通过")
+
+
+## 矿脉联锁：任意一处都能打冷，但只打一处桥凝不起来。
+## 以前两处靶子都直接调 freeze_channel，谁先被打中桥都是整条放下，第二处纯摆设。
+func _cool_ore(which: String, title: String) -> void:
+	var body := get_node_or_null("NearCoolingOre" if which == "near" else "FarCoolingOre") as Node3D
+	if _ice_left > 0.0:
+		return  # 桥已经在，重复命中不叠加
+	if bool(_ores_cooled.get(which, false)):
+		return
+	_ores_cooled[which] = true
+	_mark_ore(body, true)
+	if _ores_cooled.size() >= 2:
+		freeze_channel()
+		return
+	AUDIO.play_3d(self, "cook_fail", global_position + Vector3(0, 1.5, 0), -14.0, 18.0)
+	_notice("%s冷下来了 · 另一处还在冒热气" % title)
+
+
+func _mark_ore(body: Node3D, cooled: bool) -> void:
+	if body == null:
+		return
+	for child in body.get_children():
+		var label := child as Label3D
+		if label == null:
+			continue
+		label.text = "已冷却 1/2" if cooled else "瞄准右键 · 冰沙弹"
+		label.modulate = Color("8fe3ff") if cooled else Color("a5d7d8")
+
+
+## 桥化掉之后矿脉重新热起来，玩家可以再来一次。
+func _reheat_ores() -> void:
+	_ores_cooled.clear()
+	_mark_ore(get_node_or_null("NearCoolingOre"), false)
+	_mark_ore(get_node_or_null("FarCoolingOre"), false)
 
 func _build_dough_route() -> void:
 	# 同一个被遗弃的面团菌落沿货道生长。三块冻缩的面团必须被爆炒火圈唤醒。
@@ -313,8 +372,9 @@ func _build_dough_route() -> void:
 	for i in 3:
 		var x := -3.2 - i * 2.95
 		var top := 0.80 + i * 0.51
-		var body := StaticBody3D.new()
+		var body := DoughStep.new()
 		body.name = "DoughStep_%d" % i
+		body.on_ice = _chill_dough
 		body.position = Vector3(x, top - 0.26, 4.7)
 		body.collision_layer = 0
 		body.collision_mask = 0
@@ -372,11 +432,35 @@ func _strip_collisions(node: Node) -> void:
 func inflate_dough() -> void:
 	if _dough_active:
 		return
-	_dough_active = true
-	for i in _dough_nodes.size():
-		_dough_nodes[i].collision_layer = 1
-		create_tween().tween_property(_dough_visuals[i], "scale", Vector3.ONE, 0.55).set_delay(i * 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_set_dough(true)
 	_notice("面团膨胀了！沿三块面团跳上旧卸货台")
+
+
+func _set_dough(active: bool) -> void:
+	_dough_active = active
+	if active:
+		_dough_chill_left = 0.0
+	for i in _dough_nodes.size():
+		_dough_nodes[i].collision_layer = 1 if active else 0
+		var target := Vector3.ONE if active else DOUGH_FROZEN_SCALE
+		create_tween().tween_property(_dough_visuals[i], "scale", target, 0.55 if active else 0.35) \
+			.set_delay(i * 0.08).set_trans(Tween.TRANS_BACK if active else Tween.TRANS_SINE) \
+			.set_ease(Tween.EASE_OUT)
+
+
+## 冰沙打在面团上：菌落冻缩回去，6 秒内踩不了。
+## 火让它长、冰让它缩 —— 同一处机关两个方向，玩家得先想清楚现在要哪一头。
+## 已经站在上面的人会随台阶消失掉进熔岩，所以这条路线要「最后再打」。
+func _chill_dough(at: Vector3) -> void:
+	if _dough_chill_left > 0.0:
+		return  # 正在冻着，别重复播声音和提示
+	if not _dough_active:
+		_notice("面团本来就冻着 · 要用爆炒火圈才发得起来")
+		return
+	_dough_chill_left = DOUGH_CHILL_TIME
+	_set_dough(false)
+	AUDIO.play_3d(self, "cook_fail", at, -11.0, 20.0)
+	_notice("面团冻缩了 · 6 秒后重新发起来")
 
 func _build_bypass() -> void:
 	# 非消耗路线：顺着南边旧栈道绕过熔岩，连续落脚面不要求跳跃。
@@ -498,7 +582,9 @@ func _build_rewards() -> void:
 		ingredient.flag_key = "ch02.side_warehouse_ingredient_" + str(spec[0])
 		ingredient.position = spec[1]
 		add_child(ingredient)
-		ingredient.picked_up.connect(func(id: String): _notice("拾取 " + FoodData.ingredient_name(id)))
+		ingredient.picked_up.connect(func(id: String):
+			AUDIO.play_3d(self, "plate_clink", ingredient.global_position, -11.0, 14.0)
+			_notice("拾取 " + FoodData.ingredient_name(id)))
 	var paper := _glow(Color("dfc78f"), Color("9a672f"), 0.23)
 	var gold := _glow(Color("f5cb65"), Color("ebae37"), 0.65)
 	_make_document(Vector3(-24.4, 0.98, -0.5), "拾取黄金食谱残页", GOLD_FLAG, gold, [
@@ -523,6 +609,8 @@ func _make_document(at: Vector3, title: String, flag: String, mat: Material, lin
 	point.action = func(who: Node):
 		var first := not Ch02State.has(flag)
 		Ch02State.set_flag(flag, true)
+		# 纸在手里被抽起来的那一下，回看时也放，玩家才知道自己又翻了一遍
+		AUDIO.play_3d(self, "paper_take", point.global_position, -9.0, 18.0)
 		var item_id := "ch02_warehouse_gold_page" if flag == GOLD_FLAG else "ch02_warehouse_w_c073"
 		if not RunState.has_item(item_id):
 			RunState.give_item(item_id)
@@ -568,6 +656,9 @@ func _process(delta: float) -> void:
 		loader.position = Vector3(-19.4, 0.25, 0.0)
 		loader.setup(player, 60.0, 2.4, "cargo_loader")
 		loader.set_home()
+		# 搬运机倒下时铁壳砸地；用信号里的死亡坐标，不依赖节点还活着
+		loader.killed.connect(func(_exp: int, at: Vector3, _boss: bool) -> void:
+			AUDIO.play_3d(self, "clank", at, -8.0, 30.0))
 	if _ice_left > 0.0:
 		_ice_left = maxf(0.0, _ice_left - delta)
 		if _ice_left <= 0.0:
@@ -577,8 +668,16 @@ func _process(delta: float) -> void:
 			else:
 				for body in _ice_nodes:
 					_set_bridge(body, false)
+				_reheat_ores()
 				if to_local(player.global_position).length() < 20.0:
-					_notice("冰岩桥重新融化了")
+					_notice("冰岩桥重新融化了 · 矿脉又开始冒热气")
+	if _dough_chill_left > 0.0:
+		_dough_chill_left = maxf(0.0, _dough_chill_left - delta)
+		if _dough_chill_left <= 0.0:
+			_set_dough(true)
+			AUDIO.play_3d(self, "lid_knock", to_global(Vector3(-5.9, 1.2, 4.7)), -11.0, 22.0)
+			if to_local(player.global_position).length() < 20.0:
+				_notice("面团又发起来了")
 	if not _cue and to_local(player.global_position).distance_to(Vector3(1.5, 0.1, 0)) < 5.0:
 		_cue = true
 		_notice("旧退货仓库 · 冰沙弹能冷却矿脉，也能把断轨上的糖浆凝成落脚板")
@@ -659,6 +758,9 @@ func _cool_fountain() -> void:
 	_set_bridge(_fountain_ore, false)
 	_fountain_ore.remove_from_group("ch02_warehouse_ice_targets")
 	_lift_brake_heat.add_to_group("ch02_terrain_heat_targets")
+	# 熔岩被抽停：低频倒吸 + 一记冰裂收尾
+	AUDIO.play_3d(self, "pipe_suck", to_global(Vector3(-22.8, 1.6, 14.7)), -7.0, 30.0)
+	AUDIO.play_3d(self, "ice_crack", to_global(Vector3(-22.15, 0.96, 15.95)), -6.0, 24.0)
 	_notice("熔岩喷泉停止了，岩壁后的卸货通道可以通行")
 
 func _build_frozen_lift() -> void:
@@ -718,12 +820,17 @@ func _build_frozen_lift() -> void:
 	supplies.flag_key = "ch02.hidden_lift_butter"
 	supplies.position = Vector3(-32.5, 4.13, 14.7)
 	add_child(supplies)
-	supplies.picked_up.connect(func(id: String): _notice("拾取 " + FoodData.ingredient_name(id)))
+	supplies.picked_up.connect(func(id: String):
+		AUDIO.play_3d(self, "plate_clink", supplies.global_position, -11.0, 14.0)
+		_notice("拾取 " + FoodData.ingredient_name(id)))
 
 func _thaw_lift() -> void:
 	_lift_ice.hide()
 	_lift_switch.add_to_group("interactable")
 	_lift_call.add_to_group("interactable")
+	var brake := to_global(Vector3(-25.18, 0.85, 16.3))
+	AUDIO.play_3d(self, "ice_crack", brake, -6.0, 26.0)
+	AUDIO.play_3d(self, "valve_turn", brake, -10.0, 20.0)
 	_notice("制动器解冻了。走上平台，按 F 升降")
 
 func _ride_lift(who: Node) -> void:
@@ -746,9 +853,12 @@ func _call_lift(_who: Node) -> void:
 func _move_lift() -> void:
 	_lift_moving = true
 	var height := 0.09 if _lift_up else 3.62
+	# 齿链从头转到尾：0.78s 的样本按 2.7s 行程放慢播放，听着才是被拖上去的
+	AUDIO.play_3d(self, "lift_motor", _lift.global_position + Vector3(0, 0.6, 0), -8.0, 34.0)
 	var ride := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	ride.tween_property(_lift, "position:y", height, 2.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	ride.finished.connect(func():
 		_lift_up = not _lift_up
 		_lift_moving = false
+		AUDIO.play_3d(self, "clank", _lift.global_position, -9.0, 30.0)
 	)

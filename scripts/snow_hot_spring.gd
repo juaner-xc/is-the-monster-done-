@@ -152,7 +152,7 @@ func launch_at(point: Vector3) -> bool:
 	_jump_lock = 1.35
 	_vent_puff.restart()
 	_vent_puff.emitting = true
-	ripple(_vent.global_position - Vector3(0.34, 0.0, 0.8), 0.76)
+	ripple(to_global(_vent.position - Vector3(0.34, 0.0, 0.8)), 0.76)
 	return true
 
 

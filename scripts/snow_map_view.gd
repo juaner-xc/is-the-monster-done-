@@ -313,8 +313,9 @@ func _draw() -> void:
 		_draw_name(Vector2(SnowRoute.HALL.x, SnowRoute.HALL.z), "雪原礼堂", Vector2(-86, 4))
 		_draw_name(Vector2(SnowRoute.WHEEL.x, SnowRoute.WHEEL.z), "摩天轮")
 		_draw_name(PASS_POINT, "山口 · 旧运输道", Vector2(12, 4))
-		if not board_display:
-			var spring := Vector2(32, 27)
+		if not board_display and is_instance_valid(game) and is_instance_valid(game.snow_hot_spring):
+			var location: Vector3 = game.snow_hot_spring.global_position
+			var spring := Vector2(location.x, location.z)
 			draw_circle(project(spring), 4.5, Color("467d76"), true, -1.0, true)
 			_draw_name(spring, "地热温泉", Vector2(10, 4))
 		if not board_display and RunState.has_snow_hall_route_clue() and not RunState.snow_route_unlocked:

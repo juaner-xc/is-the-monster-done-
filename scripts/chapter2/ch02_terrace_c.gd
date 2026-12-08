@@ -1187,7 +1187,7 @@ func _add_herb_bundle(pos: Vector3, s: float) -> void:
 			mi.name = "Herb"
 
 
-func _add_pipe(from: Vector3, to: Vector3, r: float, mat: Material) -> void:
+func _add_pipe(from: Vector3, to: Vector3, r: float, mat: Material, parent: Node = null) -> void:
 	var d := to - from
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -1198,7 +1198,7 @@ func _add_pipe(from: Vector3, to: Vector3, r: float, mat: Material) -> void:
 	mi.position = (from + to) * 0.5
 	mi.material_override = mat
 	mi.quaternion = Quaternion(Vector3.UP, d.normalized())
-	add_child(mi)
+	(parent if parent != null else self).add_child(mi)
 
 
 func _add_banner(x: float, y: float, z: float, w: float, h: float, col: Color) -> void:
@@ -1259,11 +1259,16 @@ func _build_decor() -> void:
 	_deco_box(Vector3(8.4, 0.025, 2.6), Vector3(center.x + 8.3, center.y + 0.05, center.z), rug)
 	_deco_box(Vector3(8.4, 0.03, 3.1), Vector3(center.x, center.y + 0.055, center.z + 2.55), rug)
 	# 桌面吊灯：细铁环 + 八根辐条 + 黄铜烛杯，从屋顶垂链下来
+	# 全部零件挂在 Chandelier 节点下：它是「从屋顶吊下来的一件东西」，
+	# 和「头顶横着一块板」不是一回事，自检按这个名字把它排除掉。
 	var ring_y := center.y + 3.70
 	var gold := Ch02Materials.brass()
 	var iron := Ch02Materials.iron(Color(0.13, 0.12, 0.11))
 	var cx0 := center.x
 	var cz0 := center.z + 0.35
+	var chandelier := Node3D.new()
+	chandelier.name = "Chandelier"
+	add_child(chandelier)
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 1.46
@@ -1273,29 +1278,32 @@ func _build_decor() -> void:
 	ring.mesh = tm
 	ring.position = Vector3(cx0, ring_y, cz0)
 	ring.material_override = iron
-	add_child(ring)
-	_deco_cyl(0.20, 0.26, 0.22, Vector3(cx0, ring_y, cz0), gold)
-	_deco_sphere(0.16, Vector3(cx0, ring_y - 0.20, cz0), gold, Vector3(1.0, 0.8, 1.0))
-	_deco_cyl(0.02, 0.10, 0.30, Vector3(cx0, ring_y - 0.42, cz0), gold)
-	_deco_sphere(0.07, Vector3(cx0, ring_y - 0.58, cz0), gold)
+	chandelier.add_child(ring)
+	_deco_cyl(0.20, 0.26, 0.22, Vector3(cx0, ring_y, cz0), gold, Vector3.ZERO, chandelier)
+	_deco_sphere(0.16, Vector3(cx0, ring_y - 0.20, cz0), gold, Vector3(1.0, 0.8, 1.0), chandelier)
+	_deco_cyl(0.02, 0.10, 0.30, Vector3(cx0, ring_y - 0.42, cz0), gold, Vector3.ZERO, chandelier)
+	_deco_sphere(0.07, Vector3(cx0, ring_y - 0.58, cz0), gold, Vector3.ONE, chandelier)
 	for i in 8:
 			var a := TAU * float(i) / 8.0
 			var ex := cx0 + cos(a) * 1.48
 			var ez := cz0 + sin(a) * 1.48
 			_add_pipe(Vector3(cx0 + cos(a) * 0.22, ring_y, cz0 + sin(a) * 0.22),
-				Vector3(ex, ring_y, ez), 0.018, iron)
-			_deco_sphere(0.05, Vector3(cx0 + cos(a) * 0.95, ring_y + 0.03, cz0 + sin(a) * 0.95), gold)
-			_deco_cyl(0.10, 0.08, 0.05, Vector3(ex, ring_y + 0.06, ez), gold)
-			_deco_cyl(0.04, 0.05, 0.24, Vector3(ex, ring_y + 0.20, ez), _mat(Color(0.88, 0.84, 0.72), 0.5))
+				Vector3(ex, ring_y, ez), 0.018, iron, chandelier)
+			_deco_sphere(0.05, Vector3(cx0 + cos(a) * 0.95, ring_y + 0.03, cz0 + sin(a) * 0.95), gold,
+				Vector3.ONE, chandelier)
+			_deco_cyl(0.10, 0.08, 0.05, Vector3(ex, ring_y + 0.06, ez), gold, Vector3.ZERO, chandelier)
+			_deco_cyl(0.04, 0.05, 0.24, Vector3(ex, ring_y + 0.20, ez),
+				_mat(Color(0.88, 0.84, 0.72), 0.5), Vector3.ZERO, chandelier)
 			_deco_cyl(0.006, 0.03, 0.12, Vector3(ex, ring_y + 0.36, ez),
-				_emit(Color(1.0, 0.66, 0.28), 3.6, Color(1.0, 0.6, 0.2)))
+				_emit(Color(1.0, 0.66, 0.28), 3.6, Color(1.0, 0.6, 0.2)), Vector3.ZERO, chandelier)
 	# 三条吊链挂到屋顶
 	var ceiling_y := center.y + 8.30
 	for i in 3:
 			var a2 := TAU * float(i) / 3.0 + 0.52
 			_add_pipe(Vector3(cx0 + cos(a2) * 1.05, ring_y + 0.02, cz0 + sin(a2) * 1.05),
-				Vector3(cx0 + cos(a2) * 0.18, ceiling_y, cz0 + sin(a2) * 0.18), 0.012, iron)
-	_deco_cyl(0.16, 0.22, 0.06, Vector3(cx0, ceiling_y, cz0), gold)
+				Vector3(cx0 + cos(a2) * 0.18, ceiling_y, cz0 + sin(a2) * 0.18), 0.012, iron,
+				chandelier)
+	_deco_cyl(0.16, 0.22, 0.06, Vector3(cx0, ceiling_y, cz0), gold, Vector3.ZERO, chandelier)
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(center.x, ring_y + 0.35, center.z + 0.35)
 	lamp.light_color = Color(1.0, 0.72, 0.44)

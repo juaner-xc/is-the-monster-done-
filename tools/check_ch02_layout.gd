@@ -29,6 +29,7 @@ func _ready() -> void:
 	_check_centers()
 	_check_removed_old_pieces()
 	_check_no_ceilings()
+	_check_chandelier()
 	await _check_boss_flow()
 	await _check_route()
 	await _check_return_to_taotao()
@@ -96,7 +97,7 @@ func _check_no_ceilings() -> void:
 		var center: Vector3 = t.get("center")
 		var half := Vector2(10.0, 7.0) if key == "B" else Vector2(12.0, 9.0)
 		var rect := Rect2(center.x - half.x, center.z - half.y, half.x * 2.0, half.y * 2.0)
-		var found := false
+		var hits: Array[String] = []
 		for n in scene.find_children("*", "MeshInstance3D", true, false):
 			var mi := n as MeshInstance3D
 			if mi.mesh == null or not mi.is_visible_in_tree():
@@ -117,13 +118,40 @@ func _check_no_ceilings() -> void:
 			var aabb: AABB = mi.global_transform * mi.get_aabb()
 			if aabb.end.y < 7.5 or aabb.position.y > 9.6:
 				continue
-			if maxf(aabb.size.x, aabb.size.z) < 2.0:
+			# 只抓「横在头顶、能挡住抬头视野的一整片」。两个门槛缺一不可：
+			#   · 薄：厚过 0.6 米的东西是立着的（2.6 米冰柜、0.95 米货堆顶），不是吊顶；
+			#   · 跨度 ≥ 6 米：圈梁/吊顶至少要跨过房间的三分之一。
+			#     3 米铁环（吊灯）、2 米挂盘、4 米货箱堆都只是房间里的物件。
+			# 以前只按「水平尺寸 > 2 米」判，把吊灯和货堆全算成了天花板。
+			if aabb.size.y >= 0.6 or maxf(aabb.size.x, aabb.size.z) < 6.0:
 				continue
 			var xz := Rect2(aabb.position.x, aabb.position.z, aabb.size.x, aabb.size.z)
-			if rect.intersects(xz) and not String(mi.get_path()).contains("Topo_Support_Hub"):
-				found = true
-				print("  [ceiling] ", mi.get_path(), " ", aabb)
-		_check(not found, "%s 上方没有圈梁/天花板" % key)
+			if rect.intersects(xz) and not path.contains("Topo_Support_Hub"):
+				hits.append("%s %s" % [path, str(aabb)])
+		for hit in hits:
+			print("  [ceiling] ", hit)
+		_check(hits.is_empty(), "%s 上方没有圈梁/天花板" % key)
+
+
+## 反向断言：吊灯不是"被删掉才变绿"的。
+## 台地 B（厨房）那盏铁环吊灯必须真的挂在顶上——环、辐条、三道吊链一件都不能少。
+func _check_chandelier() -> void:
+	var chandelier := scene.find_child("Chandelier", true, false)
+	_check(chandelier != null, "厨房吊灯节点存在（Chandelier）")
+	if chandelier == null:
+		return
+	var meshes := chandelier.find_children("*", "MeshInstance3D", true, false)
+	_check(meshes.size() >= 20, "吊灯零件齐全（%d 个网格）" % meshes.size())
+	var has_ring := false
+	var top_y := -INF
+	for n in meshes:
+		var mi := n as MeshInstance3D
+		if mi.mesh is TorusMesh:
+			has_ring = true
+		top_y = maxf(top_y, (mi.global_transform * mi.get_aabb()).end.y)
+	_check(has_ring, "吊灯仍有铁环")
+	# 环挂在 5.23+3.70=8.93，顶盘在 5.23+8.30=13.53：顶到 12 米以上就是真吊着，不是浮在半空
+	_check(top_y > 12.0, "吊灯顶部够到屋顶（最高 %.2f 米）" % top_y)
 
 
 ## Boss 流程：三前置满足后 3F→4F 门打开；控制台打开 Boss 门；Boss 死亡后弹出能源选择。

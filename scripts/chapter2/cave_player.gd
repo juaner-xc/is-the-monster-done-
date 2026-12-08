@@ -4,11 +4,15 @@ extends CharacterBody3D
 const HeroInput = preload("res://scripts/hero_input.gd")
 const AUDIO = preload("res://scripts/chapter2/ch02_audio.gd")
 const Syrup = preload("res://scripts/cooking_syrup.gd")
+## 料理结算层（形状判定 / 倍率 / DoT / 防护）。这里只做转发，别把数值搬回玩家脚本。
+const DishRules = preload("res://scripts/chapter2/dish_combat.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var travel_combat := false
 var staff_mode := false
 var pan_dish := ""
+## 法杖里装的弹药。默认还是冰沙弹，火山篇的披萨 / 玉米饼装进来就换它。
+var ammo_dish := "ice_shot"
 var cooking := false
 var input_latch := false
 var timed: Dictionary = {}
@@ -247,7 +251,13 @@ func _physics_process(delta: float) -> void:
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("basic_attack") and attack_cooldown <= 0.0:
 		attack_cooldown = 0.48
 		if staff_mode:
-			if spend_dish("ice_shot"):
+			# 法杖：远程弹药按章二的配方表发，冰沙弹只是其中一种
+			if DishRules.is_ammo(ammo_dish):
+				if spend_dish(ammo_dish):
+					_fire_dish_ammo(ammo_dish)
+				elif Input.is_action_just_pressed("basic_attack"):
+					attack_dish_missing.emit(ammo_dish)
+			elif spend_dish("ice_shot"):
 				_fire_projectile(true)
 			elif Input.is_action_just_pressed("basic_attack"):
 				attack_dish_missing.emit("ice_shot")
@@ -272,6 +282,13 @@ func _physics_process(delta: float) -> void:
 		if pan_dish.is_empty():
 			if not _try_terrain_fire_ring() and skill_fresh:
 				attack_dish_missing.emit("")
+			return
+		# 近身料理：环（烤肉串）/ 扇形（咖喱饭），一份换一次
+		if DishRules.is_melee(pan_dish):
+			if spend_dish(pan_dish):
+				_cast_dish(pan_dish)
+			elif skill_fresh:
+				attack_dish_missing.emit(pan_dish)
 			return
 		# 装了一道本章还没接进战斗的菜：直接说出来，不要静默吞掉玩家这一下。
 		if skill_fresh:
@@ -393,6 +410,44 @@ func _cast_cooking_fire_ring() -> void:
 	wave.configure(global_position, basic_damage * meal_power(), 4.25, 0.45)
 	for target in _terrain_heat_targets():
 		target.receive_fire_ring()
+
+
+## 近身料理：判定与伤害全交给 dish_combat，这里只负责「挥出去」的表现。
+## 真正的四段特效（起手 / 命中 / 残留）留到 dish_fx，本轮先用一圈亮面把范围读出来。
+func _cast_dish(dish_id: String) -> void:
+	var entry := DishRules.spec(dish_id)
+	if entry.is_empty():
+		return
+	_play_pan_swing()
+	var result := DishRules.cast_melee(self, dish_id)
+	var ring := String(entry.get("shape", "ring")) == "ring"
+	var radius := float(entry.get("radius", 2.2))
+	var color := Color("e8663a") if ring else Color("d8a24a")
+	_spawn_action_flash(color, radius, 0.3, 0.0 if ring else -radius * 0.45)
+	var hits := int(result.get("hits", 0))
+	if hits > 0:
+		request_shake(minf(0.32, 0.12 + hits * 0.03), 0.16)
+
+
+## 远程料理：披萨一次三发、玉米饼一发穿透，弹道参数由 dish_combat 给。
+func _fire_dish_ammo(dish_id: String) -> void:
+	var info := DishRules.fire_ammo(self, dish_id)
+	if info.is_empty():
+		return
+	play_hero_action(&"Cast")
+	_spawn_action_flash(Color("f0d79a"), 0.6, 0.16, 0.0)
+	var muzzle := global_position + Vector3.UP * 0.75
+	var forward := _aim_direction()
+	var shots := int(info["shots"])
+	var spread := deg_to_rad(float(info["spread"]))
+	for i in shots:
+		var angle := 0.0 if shots <= 1 else spread * (float(i) - float(shots - 1) * 0.5)
+		var direction := forward.rotated(Vector3.UP, angle)
+		var projectile := PROJECTILE_SCENE.instantiate()
+		get_tree().current_scene.add_child(projectile)
+		projectile.configure(muzzle + direction * 0.9, direction, float(info["damage"]), float(info["slow"]), false)
+		if int(info["pierce"]) > 1 and projectile.has_method("set_pierce"):
+			projectile.set_pierce(int(info["pierce"]))
 
 
 func _fire_projectile(cooking_ice := false) -> void:
@@ -725,14 +780,18 @@ func _finish_dodge(landed: bool) -> void:
 		animation_player.play(idle_clip, 0.12)
 
 
-func _spawn_action_flash(color: Color, radius: float, duration: float) -> void:
+func _spawn_action_flash(color: Color, radius: float, duration: float, forward := NAN) -> void:
 	var flash := MeshInstance3D.new()
 	var disk := CylinderMesh.new()
 	disk.top_radius = radius
 	disk.bottom_radius = radius
 	disk.height = 0.035
 	flash.mesh = disk
-	flash.position = Vector3(0.0, 0.08, -0.75 if color.r > color.b else 0.0)
+	# 不传 forward 时沿用旧规则：偏暖色的圈往前挪 0.75 米（近战在身前），冷色的落在脚下
+	var offset := -0.75 if color.r > color.b else 0.0
+	if not is_nan(forward):
+		offset = forward
+	flash.position = Vector3(0.0, 0.08, offset)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -966,30 +1025,13 @@ func meal_power() -> float:
 func kitchen_status() -> String:
 	if cooking:
 		return "备餐中…"
-	var id := "ice_shot" if staff_mode else pan_dish
+	var id := ammo_dish if staff_mode else pan_dish
 	if id.is_empty():
 		return "空锅 · 右键只烧机关"
 	return "%s  × %d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
 
 func _tick_kitchen(delta: float) -> void:
-	if input_latch:
-		input_latch = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	for id in timed.keys():
-		var step := minf(delta, float(timed[id]))
-		if id == "dish_lava_pudding" or id == "bitter" or id == "dish_sweet_cream" or id == "dish_tent_soup":
-			heal(max_health * (0.05 if id != "bitter" else 0.0625) * step)
-		timed[id] -= step
-		if timed[id] <= 0:
-			timed.erase(id)
-			if id == "crust":
-				crust_hits = 0
-	var guards := RunState.guards
-	max_health = 100 + 8 * int("cream_guard" in guards) + 10 * int("baked_sweet_potato" in guards) - 8 * int("dark_dish" in guards)
-	health = minf(health, max_health)
-	health_regeneration = 0.35 if "cream_guard" in guards else 0.0
-	damage_reduction = 0.08 * (int("pastry_shield" in guards) + int("baked_sweet_potato" in guards)) + 0.2 * int(timed.has("dish_smooth_sauce"))
-	damage_multiplier = 1.0 + 0.28 * int("dark_dish" in guards) + 0.15 * int(timed.has("dish_lava_candy"))
-	move_speed = 6.2 * (1.15 if timed.has("dish_caramel_oil") or timed.has("dish_cocoa_butter") else 1.0) * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
+	DishRules.tick(self, delta)
 
 
 func _update_cooking_weapon(delta: float) -> void:

@@ -78,7 +78,13 @@ func _ready() -> void:
 
 func update_view(delta: float, position: Vector3, blocks: Node, riding: bool,
 		modal: bool, entering: bool, fade: float, show_objective: bool) -> void:
-	var boss: Ch02Boss = blocks.get("_boss") if is_instance_valid(blocks) else null
+	# blocks 里那个 _boss 可能已经被释放（换场景、自检里被清场），
+	# 直接塞进 Ch02Boss 类型的变量会每帧报「assign invalid previously freed instance」
+	var boss: Ch02Boss = null
+	if is_instance_valid(blocks):
+		var raw_boss = blocks.get("_boss")
+		if is_instance_valid(raw_boss):
+			boss = raw_boss
 	var boss_here := is_instance_valid(boss) and boss.is_engaged_at(position)
 	var fight := not riding and not modal and boss_here and _area_at(position) == "furnace"
 	_boss_panel.visible = fight

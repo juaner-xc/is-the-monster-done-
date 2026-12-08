@@ -5,11 +5,13 @@ const Book = preload("res://scripts/book_ui.gd")
 const Recipes = preload("res://scripts/recipe_system.gd")
 const PanHeat = preload("res://scripts/pan_heat.gd")
 const Syrup = preload("res://scripts/cooking_syrup.gd")
+const DishRules = preload("res://scripts/chapter2/dish_combat.gd")
 const DARK := {"black_salt":["dark_dish","黑盐焦糊锅"],"chili":["spicy","焦辣爆酱"],"caramel":["bitter","苦甜焦糖块"],"ice":["cold","冰渣冷羹"],"flour":["crust","焦皮脆饼"]}
 const GUIDE_PAGE := "锅气与快捷键"
 ## 滚轮一次只切一次武器：机械滚轮一格常连发两三个事件，不闩住会直接跳回原武器
 const WHEEL_LATCH := 0.25
-const GUARDS := ["cream_guard","pastry_shield","baked_sweet_potato","dark_dish"]
+const GUARDS := ["cream_guard","pastry_shield","baked_sweet_potato","dark_dish",
+	"dish_potato_stew","dish_corn_soup","dish_burger","dish_claypot_rice"]
 var host
 var hero
 var page := ""
@@ -52,6 +54,21 @@ const DISH_DESCRIPTIONS := {
 	"dish_cocoa_butter": ["sauce", "移动速度提高 15%，持续 10 秒。"],
 	"dish_sweet_cream": ["pudding", "4 秒内持续回血。"],
 	"dish_tent_soup": ["pudding", "喝一口就暖起来：8 秒内持续回血。"],
+	# ---- 火山篇 14 道 ----
+	"dish_kebab": ["stew", "装到锅右键。以自己为圆心 4 米的火圈，命中后还会烧一阵。"],
+	"dish_curry_rice": ["stew", "装到锅右键。身前 90° 的扇形，命中会把脚步黏住。"],
+	"dish_pizza": ["stew", "装到法杖左键。一次射出三发扇形弹药。"],
+	"dish_corn_tortilla": ["stew", "装到法杖左键。一发重弹，能打穿两个目标。"],
+	"dish_potato_stew": ["stew", "装进防护位：生命上限 +12，减伤 6%。"],
+	"dish_corn_soup": ["soup", "装进防护位：生命上限 +8，每秒回复 0.3。"],
+	"dish_burger": ["stew", "装进防护位：生命上限 +10，减伤 8%，移速略慢。"],
+	"dish_claypot_rice": ["stew", "装进防护位：生命上限 +12，站定一会儿会自己回血。"],
+	"dish_tomato_egg": ["soup", "吃一份：8 秒内回 18% 生命，期间略慢。"],
+	"dish_egg_fried_rice": ["stew", "吃一份：立刻回 20%，5 秒内锅升温更快。"],
+	"dish_borscht": ["soup", "吃一份：立刻回 22%，10 秒内减伤 8%。"],
+	"dish_jam_bread": ["stew", "吃一份：移速 +15%，锅散得更快，持续 8 秒。"],
+	"dish_cold_noodle": ["stew", "吃一份：6 秒内锅温升得慢，移速 +10%。"],
+	"dish_eight_treasure": ["pudding", "吃一份：回 30%，12 秒内伤害与减伤各 +10%。"],
 }
 
 func setup(game, chapter_number := 1) -> void:
@@ -366,7 +383,7 @@ func _meal_entries() -> Array[Dictionary]:
 			description += " 背包另有 %d 份。" % stock
 		var icon: String = id if id.begins_with("dish_") or id in ["cold","crust","spicy","bitter"] else data[0]
 		var entry := _item("meal_" + id, dish_name(id), icon, badge, description)
-		if chapter == 2:
+		if chapter == 2 and not DISH_DESCRIPTIONS.has(id):
 			entry.description = "在火山工坊的灶上做的。现在吃一份，能顶一阵。"
 		if id == Syrup.SYRUP_DISH:
 			entry.description = "装到锅上后右键向前泼洒。糖浆会黏住脚步，遇冷会泛起琥珀色的光。"
@@ -374,14 +391,20 @@ func _meal_entries() -> Array[Dictionary]:
 			entry.description = data[1]
 		if hero.pan_dish == id:
 			entry.badge = "锅右键 · ×%d" % stock
-		if not paused_before and not (chapter == 2 and id in GUARDS):
+		elif chapter == 2 and hero.ammo_dish == id:
+			entry.badge = "法杖左键 · ×%d" % stock
+		if not paused_before:
 			_set_meal_action(entry, id, equipped)
 		entries.append(entry)
 	return entries
 
 
 func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
-	if not hero.has_meta("opening_combat") and (id == Syrup.SYRUP_DISH or (id == "fire_ring" and (chapter == 2 or not hero.pan_dish.is_empty()))):
+	# 能装到锅上的：第一章是糖浆 / 火圈，火山篇再加两道近身料理
+	var can_pan: bool = id == Syrup.SYRUP_DISH \
+			or (id == "fire_ring" and (chapter == 2 or not hero.pan_dish.is_empty())) \
+			or (chapter == 2 and DishRules.is_melee(id))
+	if not hero.has_meta("opening_combat") and can_pan:
 		entry.action_label = "卸下锅料理" if hero.pan_dish == id else "装到锅右键"
 		entry.action = _select_pan_dish.bind(id)
 		if id == Syrup.SYRUP_DISH and chapter != 2 and inv.dish_count(id) > 0:
@@ -394,10 +417,20 @@ func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
 			entry.description += " 两个防护位已满。"
 		else:
 			entry.action = equip.bind(id)
+	elif chapter == 2 and DishRules.is_ammo(id):
+		entry.action_label = "装到法杖左键"
+		entry.action = _select_ammo_dish.bind(id)
 	elif id not in ["fire_ring", "ice_shot"]:
 		entry.action_label = "食用"
 		if id != "cold" or hero.pan_heat.wash_left <= 0:
 			entry.action = use_food.bind(id)
+
+
+func _select_ammo_dish(id: String) -> void:
+	hero.ammo_dish = id
+	hero.staff_mode = true
+	close()
+	notice("法杖左键 · " + dish_name(id))
 
 
 func _select_pan_dish(id: String) -> void:
@@ -628,7 +661,15 @@ func equip(id: String) -> void:
 
 func use_food(id: String) -> void:
 	if id=="cold" and hero.pan_heat.wash_left>0: return
+	if DishRules.is_supply(id) and float(hero.timed.get("supply_locked", 0.0)) > 0.0:
+		notice("刚吃太饱了，等一会儿再吃。")
+		return
 	if not hero.spend_dish(id): return
+	if DishRules.is_supply(id):
+		DishRules.use_supply(hero, id)
+		RunState.save_progress()
+		notice("吃了一份%s。" % FoodData.dish_name(id))
+		return
 	match id:
 		"cold": hero.pan_heat.adjust(-30);hero.timed[id]=3.0
 		"crust": hero.crust_hits=2;hero.timed[id]=10.0

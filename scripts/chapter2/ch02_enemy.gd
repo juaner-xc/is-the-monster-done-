@@ -48,6 +48,11 @@ var _rush_hit := false
 var _hop_phase := 0.0
 ## 琥珀：被冰封在糖浆里的敌人。下一次受击 ×1.5，然后壳碎。
 var _amber_left := 0.0
+## 灼烧：烤肉串这类料理挂上来的持续伤害。按 0.5 秒一跳结算，
+## 免得每帧刷一次受击音和闪白；两套敌人脚本都要有（见方案 §8.4）。
+var _burn_left := 0.0
+var _burn_tick := 0.0
+var _burn_dps := 0.0
 
 
 func _ready() -> void:
@@ -122,6 +127,30 @@ func amber_active() -> bool:
 	return _amber_left > 0.0
 
 
+## 灼烧：每秒 dps 点，持续 seconds 秒。重复挂取更高的一档，不叠加层数。
+func apply_burn(dps: float, seconds: float) -> void:
+	if hp <= 0.0:
+		return
+	_burn_dps = maxf(_burn_dps, dps)
+	_burn_left = maxf(_burn_left, seconds)
+	# 第一跳要等半秒：挂上就立刻跳一次会让「这一次挨了多少」变成伤害 + 一跳灼烧
+	_burn_tick = maxf(_burn_tick, 0.5)
+
+
+func _tick_burn(delta: float) -> void:
+	if _burn_left <= 0.0:
+		return
+	_burn_left = maxf(0.0, _burn_left - delta)
+	_burn_tick -= delta
+	if _burn_left <= 0.0:
+		_burn_dps = 0.0
+		return
+	if _burn_tick > 0.0:
+		return
+	_burn_tick = 0.5
+	take_damage(_burn_dps * 0.5)
+
+
 func _flash_amber() -> void:
 	if not is_instance_valid(_food_visual):
 		return
@@ -133,6 +162,9 @@ func _flash_amber() -> void:
 func _physics_process(delta: float) -> void:
 	_melee_timer = maxf(0.0, _melee_timer - delta)
 	_amber_left = maxf(0.0, _amber_left - delta)
+	_tick_burn(delta)
+	if hp <= 0.0:
+		return
 	if _amber_left > 0.0:
 		# 被琥珀封住：只受重力，不追、不转、不出手。交给玩家来敲。
 		velocity.x = 0.0

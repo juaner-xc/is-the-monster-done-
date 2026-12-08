@@ -62,7 +62,7 @@ func craft(id_a: String, id_b: String, notches: int = 0) -> Dictionary:
 	if not inventory.take_pair(id_a, id_b):
 		return _failure(id_a, id_b, FAIL_MISSING)
 	var dish_id := String(result["dish_id"])
-	var base := 6 if dish_id == "ice_shot" else (3 if dish_id == "fire_ring" else 1)
+	var base := FoodData.batch_yield(dish_id)
 	var lucky := RunState.consume_lucky_cooking_bonus()
 	var amount := base + (1 if notches == 1 else 0) + (1 if lucky else 0)
 	inventory.add_dish(dish_id, amount)

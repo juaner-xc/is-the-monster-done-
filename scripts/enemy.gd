@@ -62,6 +62,11 @@ var experience_value := 12
 var is_boss := false
 var slow_multiplier := 1.0
 var slow_time := 0.0
+## 灼烧：章二烤肉串这类料理挂上来的持续伤害，0.5 秒一跳。
+## 章二杂兵走 ch02_enemy.gd，仓库搬运机和第三章走这一套，两条都要实现。
+var _burn_left := 0.0
+var _burn_tick := 0.0
+var _burn_dps := 0.0
 var knockback_velocity := Vector3.ZERO
 var windup_time := 0.0
 var _windup_duration := 1.0
@@ -155,6 +160,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_tick_burn(delta)
 	if target == null or not is_instance_valid(target):
 		velocity = Vector3.ZERO
 		return
@@ -429,6 +435,30 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 func apply_slow(strength: float, duration: float) -> void:
 	slow_multiplier = minf(slow_multiplier, 1.0 - clampf(strength, 0.0, 0.8))
 	slow_time = maxf(slow_time, duration)
+
+
+## 灼烧：每秒 dps 点，持续 seconds 秒；重复挂取更高的一档，不叠层。
+func apply_burn(dps: float, seconds: float) -> void:
+	if dead:
+		return
+	_burn_dps = maxf(_burn_dps, dps)
+	_burn_left = maxf(_burn_left, seconds)
+	# 第一跳要等半秒：挂上就立刻跳一次会让「这一次挨了多少」变成伤害 + 一跳灼烧
+	_burn_tick = maxf(_burn_tick, 0.5)
+
+
+func _tick_burn(delta: float) -> void:
+	if dead or _burn_left <= 0.0:
+		return
+	_burn_left = maxf(0.0, _burn_left - delta)
+	_burn_tick -= delta
+	if _burn_left <= 0.0:
+		_burn_dps = 0.0
+		return
+	if _burn_tick > 0.0:
+		return
+	_burn_tick = 0.5
+	take_damage(_burn_dps * 0.5)
 
 
 ## 冰沙打在糖浆上：站在糖浆里的东西被一起封进琥珀。

@@ -54,8 +54,13 @@ func configure(start_position: Vector3, travel_direction: Vector3, new_damage: f
 		_enable_glacilux_lance(direction)
 
 
-## 旧冰锥网格（旧项目保留的兼容实现，冰沙弹现由 Glacilux 冰矛绘制）
-func _enable_ice_visual() -> void:
+## 能穿透几个目标：玉米饼 3（打穿两个，第三个不掉血），普通弹 1。
+## 必须在 configure 之后调，否则会被 wok_breath 的 2 覆盖回去。
+func set_pierce(count: int) -> void:
+	_hits_left = maxi(1, count)
+
+
+## 旧冰锥网格（旧项目保留的兼容实现，冰沙弹现由 Glacilux 冰矛绘制）func _enable_ice_visual() -> void:
 	if _ice_node == null:
 		_ice_node = ICE_SPEAR_SCENE.instantiate()
 		add_child(_ice_node)

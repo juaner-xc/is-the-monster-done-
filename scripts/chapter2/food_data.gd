@@ -52,6 +52,19 @@ const INGREDIENTS := {
 		"model": "",
 		"desc": "结成小块的糖粒。",
 	},
+	# ---- 火山篇的 12 样家常食材（与第一章完全不重合）----
+	"corn": {"name": "火山玉米", "color": "f0c14b", "shape": "block", "desc": "颗粒饱满，烤过更甜，是火山层的主食之一。"},
+	"mutton": {"name": "岩羊肉", "color": "b4564a", "shape": "block", "desc": "带岩草味，耐炖，越煮越软。"},
+	"egg": {"name": "岩鸡蛋", "color": "f4e3c1", "shape": "block", "desc": "壳厚，蛋黄大，煎炒都顶饱。"},
+	"potato": {"name": "土豆", "color": "c9a06a", "shape": "block", "desc": "耐放，是仓库的底粮。"},
+	"tomato": {"name": "番茄", "color": "d0453a", "shape": "block", "desc": "酸甜，能压住羊肉的膻。"},
+	"rice": {"name": "大米", "color": "efe6d2", "shape": "crystals", "desc": "宴席的主食，平时舍不得敞开吃。"},
+	"cheese": {"name": "奶酪", "color": "f0c865", "shape": "block", "desc": "咸香，能拉丝，放久了也不坏。"},
+	"sausage": {"name": "香肠", "color": "a8463c", "shape": "bar", "desc": "烟熏味重，耐运输，切片就能下锅。"},
+	"curry": {"name": "咖喱粉", "color": "d99a2b", "shape": "can", "desc": "运输站最早运来的外来货，一罐能用很久。"},
+	"bread": {"name": "面包", "color": "d8a45c", "shape": "block", "desc": "陶陶每天烤一炉，外壳硬，掰开还热。"},
+	"berry": {"name": "火山莓", "color": "7a3a5c", "shape": "crystals", "desc": "酸，颜色深，抹面包最好。"},
+	"noodle": {"name": "面条", "color": "e8d9b0", "shape": "bar", "desc": "陶陶手擀，耐煮，冷热都能做。"},
 }
 
 # buff 仅为标记数据，本章不实现任何战斗效果
@@ -114,6 +127,35 @@ const RECIPES := [
 		"buff": "heal",
 		"desc": "奶油打到发白，糖一撒就化。",
 	},
+	# ---- 火山篇 14 道家常菜：只用本章 12 样食材，不碰第一章 ----
+	{"id": "kebab", "inputs": ["mutton", "curry"], "dish": "dish_kebab", "buff": "attack",
+		"desc": "肉串的油脂滴进火里，咖喱粉一发红。"},
+	{"id": "curry_rice", "inputs": ["rice", "curry"], "dish": "dish_curry_rice", "buff": "attack",
+		"desc": "咖喱汁收得浓稠，舀起来会挂勺。"},
+	{"id": "pizza", "inputs": ["bread", "cheese"], "dish": "dish_pizza", "buff": "attack",
+		"desc": "奶酪在锅底焦成一片，边缘翘起来。"},
+	{"id": "corn_tortilla", "inputs": ["corn", "egg"], "dish": "dish_corn_tortilla", "buff": "attack",
+		"desc": "玉米面糊摊成薄饼，边缘起脆。"},
+	{"id": "potato_stew", "inputs": ["potato", "mutton"], "dish": "dish_potato_stew", "buff": "defense",
+		"desc": "土豆边角炖化，汤汁收浓，是居民冬天的主菜。"},
+	{"id": "corn_soup", "inputs": ["corn", "cheese"], "dish": "dish_corn_soup", "buff": "defense",
+		"desc": "玉米粒在奶汤里打转，奶酪拉出细丝。"},
+	{"id": "burger", "inputs": ["bread", "sausage"], "dish": "dish_burger", "buff": "defense",
+		"desc": "面包压出焦痕，香肠油渗进切口，一手拿得走。"},
+	{"id": "claypot_rice", "inputs": ["rice", "sausage"], "dish": "dish_claypot_rice", "buff": "defense",
+		"desc": "锅底结出锅巴，香肠油渗进米粒。"},
+	{"id": "tomato_egg", "inputs": ["tomato", "egg"], "dish": "dish_tomato_egg", "buff": "heal",
+		"desc": "番茄出汁，蛋花裹住，红黄分明。"},
+	{"id": "egg_fried_rice", "inputs": ["rice", "egg"], "dish": "dish_egg_fried_rice", "buff": "heal",
+		"desc": "米粒在锅里跳，蛋液裹成金黄。"},
+	{"id": "borscht", "inputs": ["tomato", "sausage"], "dish": "dish_borscht", "buff": "heal",
+		"desc": "番茄汤翻滚，香肠片浮上来。"},
+	{"id": "jam_bread", "inputs": ["berry", "bread"], "dish": "dish_jam_bread", "buff": "speed",
+		"desc": "莓酱抹开，酸香压过油烟。"},
+	{"id": "cold_noodle", "inputs": ["noodle", "egg"], "dish": "dish_cold_noodle", "buff": "speed",
+		"desc": "面汤清亮，蛋皮切丝码在面上。"},
+	{"id": "eight_treasure", "inputs": ["rice", "berry"], "dish": "dish_eight_treasure", "buff": "heal",
+		"desc": "米粒染成莓色，果干铺满一面。"},
 ]
 
 const DISHES := {
@@ -125,7 +167,44 @@ const DISHES := {
 	"dish_cocoa_butter": {"name": "熔岩可可抹酱", "color": "8a5a3a"},
 	"dish_sweet_cream": {"name": "雪顶奶霜", "color": "fff4de"},
 	"dish_tent_soup": {"name": "帐篷那锅汤", "color": "d8a05a"},
+	# ---- 火山篇 14 道 ----
+	"dish_kebab": {"name": "烤肉串", "color": "c4553a"},
+	"dish_curry_rice": {"name": "咖喱饭", "color": "d89434"},
+	"dish_pizza": {"name": "披萨", "color": "e8b455"},
+	"dish_corn_tortilla": {"name": "玉米饼", "color": "e6c15c"},
+	"dish_potato_stew": {"name": "土豆炖肉", "color": "c08a52"},
+	"dish_corn_soup": {"name": "玉米浓汤", "color": "f2dfa8"},
+	"dish_burger": {"name": "汉堡", "color": "c98a4d"},
+	"dish_claypot_rice": {"name": "煲仔饭", "color": "b8823f"},
+	"dish_tomato_egg": {"name": "番茄炒蛋", "color": "d9503c"},
+	"dish_egg_fried_rice": {"name": "蛋炒饭", "color": "f0cd6a"},
+	"dish_borscht": {"name": "罗宋汤", "color": "b83f34"},
+	"dish_jam_bread": {"name": "果酱面包", "color": "8a3f58"},
+	"dish_cold_noodle": {"name": "冷面", "color": "e3d9b6"},
+	"dish_eight_treasure": {"name": "八宝饭", "color": "8c4058"},
 }
+
+## 火山篇的 12 样家常食材：与第一章的食材一个都不重合，自检据此守边界
+const VOLCANO_INGREDIENTS := ["corn", "mutton", "egg", "potato", "tomato", "rice",
+	"cheese", "sausage", "curry", "bread", "berry", "noodle"]
+
+
+## 本章食材 id 列表（自检与 UI 分组用）
+static func volcano_ingredient_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for id in VOLCANO_INGREDIENTS:
+		ids.append(String(id))
+	return ids
+
+
+## 一场能出几份：远程弹药 3 份，其余 1 份。
+## 冰沙弹/爆炒火圈是第一章留下来的老数（6 / 3），火山篇沿用，不在这里改。
+static func batch_yield(dish_id: String) -> int:
+	match dish_id:
+		"ice_shot": return 6
+		"fire_ring": return 3
+		"dish_pizza", "dish_corn_tortilla": return 3
+	return 1
 
 
 static func ingredient_ids() -> Array[String]:

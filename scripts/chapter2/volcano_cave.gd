@@ -3419,7 +3419,9 @@ func _start_chapter_bgm() -> void:
 	var music := AudioStreamPlayer.new()
 	music.name = "Chapter2BGM"
 	music.stream = soundtrack
-	music.bus = &"Master"
+	# 配乐走 BGM 总线：以后想单独压音乐，拉这一条就够，不用回来改调用点。
+	# 刻意不叫 "Music"——第三章 final_banquet_hall 会探测同名总线，建成那样会连带改动它的混音。
+	music.bus = AUDIO.resolve_bus("BGM")
 	music.volume_db = -35.0
 	music.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(music)

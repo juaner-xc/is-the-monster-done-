@@ -1,0 +1,75 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Bark"]
+albedo_color = Color(0.15, 0.095, 0.075, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="Branch"]
+material = SubResource("Bark")
+top_radius = 0.067
+bottom_radius = 0.145
+height = 0.96
+radial_segments = 7
+rings = 0
+
+[sub_resource type="CylinderMesh" id="Fork"]
+material = SubResource("Bark")
+top_radius = 0.025
+bottom_radius = 0.073
+height = 0.36
+radial_segments = 6
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="Heartwood"]
+albedo_color = Color(0.47, 0.29, 0.16, 1)
+roughness = 0.88
+
+[sub_resource type="CylinderMesh" id="BrokenEnd"]
+material = SubResource("Heartwood")
+top_radius = 0.102
+bottom_radius = 0.025
+height = 0.19
+radial_segments = 5
+rings = 0
+
+[sub_resource type="StandardMaterial3D" id="ChargedGrain"]
+shading_mode = 0
+albedo_color = Color(0.48, 0.77, 1, 1)
+emission_enabled = true
+emission = Color(0.16, 0.44, 1, 1)
+emission_energy_multiplier = 1.35
+
+[sub_resource type="BoxMesh" id="Fissure"]
+material = SubResource("ChargedGrain")
+size = Vector3(0.014, 0.28, 0.017)
+
+[sub_resource type="BoxMesh" id="Split"]
+material = SubResource("ChargedGrain")
+size = Vector3(0.014, 0.14, 0.017)
+
+[node name="LightningWood" type="Node3D"]
+
+[node name="Branch" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.19, 0)
+rotation = Vector3(0.09, 0, -1.44)
+mesh = SubResource("Branch")
+
+[node name="Fork" type="MeshInstance3D" parent="."]
+position = Vector3(0.14, 0.31, 0.08)
+rotation = Vector3(0.77, 0, -0.54)
+mesh = SubResource("Fork")
+
+[node name="BrokenEnd" type="MeshInstance3D" parent="Branch"]
+position = Vector3(-0.028, -0.54, 0.013)
+rotation = Vector3(0.23, 0.2, 0.34)
+mesh = SubResource("BrokenEnd")
+
+[node name="ChargedGrain" type="MeshInstance3D" parent="Branch"]
+position = Vector3(-0.118, -0.29, 0.034)
+rotation = Vector3(0.21, 0, -0.05)
+mesh = SubResource("Fissure")
+
+[node name="ChargedSplit" type="MeshInstance3D" parent="Branch"]
+position = Vector3(-0.099, -0.09, 0.079)
+rotation = Vector3(-0.34, 0, -0.21)
+mesh = SubResource("Split")

@@ -254,6 +254,7 @@ func _refresh_backpack(focus_category: int = -1) -> void:
 
 
 const QUEST_ART := {
+	RunState.LIGHTNING_WOOD: ["雷击木","雷击木","雪原的树被落雷劈断后掉下的木枝。焦黑的裂纹间还留着一点蓝光。","fuel"],
 	"lucky_scale": ["幸运鳞片","幸运鳞片","幸运女神奶鱼赠送的金色鳞片。下一次成功合成料理时，额外获得一份；失败不会消耗祝福。"],
 	"snow_freight_tag": ["第07线旧货签","旧货签","失控搬运机掉落的旧货签，记录第07运输线。可与礼堂收藏的线索比对。"],
 	"ice_castle_keys": ["冰堡钥匙","冰堡钥匙","冰堡主人豆奶遗失的钥匙。将它归还给主人。"],

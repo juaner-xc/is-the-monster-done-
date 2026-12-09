@@ -285,21 +285,25 @@ func _build_environment() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.04, 0.028, 0.024)
+	env.background_color = Color(0.10, 0.075, 0.068)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.44, 0.31, 0.26)
-	env.ambient_light_energy = 0.5
+	# 原来 0.5 × 暖褐，压到上层的台地后基本是一片黑。抬到 0.62 并去掉一点红，
+	# 让石头先「有形」，暖色仍然只由火盆和熔岩提供。
+	env.ambient_light_color = Color(0.55, 0.47, 0.42)
+	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.12
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.20, 0.10, 0.075)
-	env.fog_density = 0.014
+	# 雾原来是 0.014 的暗褐：远处直接糊成黑块。降到 0.006 并提亮雾色，只留空气感。
+	env.fog_light_color = Color(0.16, 0.115, 0.10)
+	env.fog_density = 0.006
 	world.environment = env
 	add_child(world)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-62, 28, 0)
 	sun.light_color = Color(1.0, 0.82, 0.66)
-	sun.light_energy = 0.28
+	sun.light_energy = 0.34
 	sun.shadow_enabled = false
 	add_child(sun)
 
@@ -334,6 +338,23 @@ func _build_room() -> void:
 	_solid_box(Vector3(0.5, 4.4, 0.5), Vector3(-15.5, 2.2, 0.6), _metal)
 	_solid_box(Vector3(0.5, 4.4, 0.5), Vector3(-15.5, 2.2, 4.4), _metal)
 	_solid_box(Vector3(0.5, 0.5, 4.3), Vector3(-15.5, 4.2, 2.5), _metal)
+
+	_build_room_fill()
+
+
+## 房间是封闭的 8 米高盒子：原来的灯全挂在 3~4 米，天花板和墙的上半截没有任何东西照，
+## 玩家爬上东侧那段楼梯往回看就是一片黑。这里补一层「高处的冷光」，
+## 只提亮体积、不参与叙事，也不加阴影。
+func _build_room_fill() -> void:
+	for spot in [
+		[Vector3(-11.0, 7.2, -8.0), Color(0.62, 0.70, 0.90), 1.15, 20.0],
+		[Vector3(11.0, 7.2, -8.0), Color(0.62, 0.70, 0.90), 1.15, 20.0],
+		[Vector3(-11.0, 7.2, 8.0), Color(0.70, 0.72, 0.86), 1.05, 20.0],
+		[Vector3(11.0, 7.2, 8.0), Color(0.70, 0.72, 0.86), 1.05, 20.0],
+	]:
+		_add_omni(spot[0], spot[1], spot[2], spot[3])
+	# 东侧楼梯口：玩家站在梯顶时唯一的光源，别让「楼上」变成剪影
+	_add_omni(Vector3(14.6, 4.4, -2.0), Color(1.0, 0.76, 0.52), 1.3, 11.0)
 
 
 # ------------------------------------------------------------------ 洞窟内的地台
@@ -1018,8 +1039,12 @@ func _build_taotao() -> void:
 	var cart := preload("res://scenes/chapter2/taotao_food_cart.tscn").instantiate() as Node3D
 	cart.position = Vector3(5.2, _living_floor_offset(), 3.2)
 	cart.rotation.y = -0.55
-	# 整体放大一点：摊子要撑得住这个平台，别像个手推车玩具
-	cart.scale = Vector3.ONE * 1.55
+	# 摊子要撑得住这个平台，但**不能再往上加**：车台面在模型里只有 0.92 高，
+	# 放大系数会连台面高度一起放大，而道具的交互半径（interact_range）是世界单位、
+	# 不跟着缩放走。1.55 时台面被抬到 1.43 米、扳手悬在 2.23 米，玩家走近也够不着
+	# （最近可站距离 2.34 > 半径 2.2），表现就是「扳手根本不存在」。1.2 是上限：
+	# 台面 1.10 米，跟真实摊车一样高，帽子以下都看得见、够得着。
+	cart.scale = Vector3.ONE * 1.2
 	add_child(cart)
 	_add_box_collider(cart, Vector3(1.7, 1.05, 0.95), Vector3(0, 0.7, 0))
 	_add_omni(Vector3(5.1, 2.4, 3.0), Color(1.0, 0.7, 0.4), 2.6, 12.0)
@@ -1090,8 +1115,10 @@ func _build_cart_props(cart: Node3D) -> void:
 		disc.bottom_radius = radius * 0.93
 		disc.height = 0.032
 		disc.radial_segments = 18
-		# 挂在车头正面：玩家从坡口过来第一眼就能看见它们
-		var at := Vector3(-0.56 + float(i) * 0.56, 0.92, 0.575)
+		# 挂在车头正面：玩家从坡口过来第一眼就能看见它们。
+		# 中心压在 0.80：盖沿 0.65 贴住车帮、顶 1.10 低于台面 1.22 ——
+		# 原来放在 0.92 会顶到台面高度，把台面上的扳手、饭盒全挡住。
+		var at := Vector3(-0.56 + float(i) * 0.56, 0.80, 0.575)
 		var node := _add_mesh_part(cart, disc, at, _metal)
 		node.rotation.x = PI * 0.5
 		node.rotation.z = float(i) * 0.28 - 0.2
@@ -1100,11 +1127,11 @@ func _build_cart_props(cart: Node3D) -> void:
 		knob.bottom_radius = 0.035
 		knob.height = 0.06
 		_add_mesh_part(cart, knob, at + Vector3(0.0, 0.0, 0.05), _wood)
-	var lids := _add_prop("pot_lids", cart, Vector3(0.0, 0.95, 0.62),
+	var lids := _add_prop("pot_lids", cart, Vector3(0.0, 0.86, 0.62),
 			"按 [F] 看看挂着的锅盖", 2.6)
 
-	# ---- 饭盒：带扣的铝盒，放在地图边上
-	var lunch := _add_prop("lunch_box", cart, Vector3(0.44, 1.40, 0.12),
+	# ---- 饭盒：带扣的铝盒，放在车台面上（台面 = 模型里那块旧炉门板，顶面 1.22）
+	var lunch := _add_prop("lunch_box", cart, Vector3(-0.52, 1.28, -0.52),
 			"按 [F] 拿起饭盒", 2.4, "ch02.lunch_taken")
 	lunch.set("lunch_delivery", true)
 	_add_box_part(lunch, Vector3(0.24, 0.12, 0.16), Vector3.ZERO, _metal)
@@ -1113,21 +1140,26 @@ func _build_cart_props(cart: Node3D) -> void:
 
 	_build_cart_tools(cart)
 
-	# ---- 车上的小锅（台词里的「灶」就是它）
-	_add_prop("cart_pot", cart, Vector3(-0.35, 1.54, 0.0),
+	# ---- 车上的小锅（台词里的「灶」就是它）：台面上的那口罐，别写成悬空的点
+	_add_prop("cart_pot", cart, Vector3(-0.19, 1.10, 0.19),
 			"按 [F] 看看锅里的汤", 2.2)
 
 
+## 车上的两件工具：坐标全是**车本地单位**，会被整车缩放一起放大，
+## 别按世界高度填。台面（旧炉门板顶面）在本地 y=1.22。
 func _build_cart_tools(cart: Node3D) -> void:
 	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
 	if not Ch02State.has("ch02.wrench_taken"):
-		var wrench := gear.point(cart, "TrackWrench", Vector3(-0.51, 1.44, 0.29),
+		# 车头正面被三个锅盖占满（它们的交互半径 2.6，站那儿选焦点永远先命中锅盖），
+		# 台面又高过锅盖顶，放哪儿都看不见、也选不中。所以扳手放在**车头左前轮边的地上**：
+		# 视线不被挡、又是离玩家最近的可交互物，走近就是「按 [F] 拿检修扳手」。
+		var wrench := gear.point(cart, "TrackWrench", Vector3(-0.78, 0.035, 0.80),
 			func() -> String: return "按 [F] 拿检修扳手",
 			func() -> void: _take_cart_tool(cart, "TrackWrench", "ch02.wrench_taken", "拿到了检修扳手，可以松开运输站的阀杆。"))
-		wrench.rotation.y = 0.38
+		wrench.rotation.y = 0.55
 		gear.wrench(wrench)
 	if not Ch02State.has("ch02.furnace_door_taken"):
-		var lid := gear.point(cart, "SpareFurnaceDoor", Vector3(0.65, 1.40, -0.22),
+		var lid := gear.point(cart, "SpareFurnaceDoor", Vector3(0.38, 1.25, -0.22),
 			func() -> String: return "按 [F] 拿旧炉门盖",
 			func() -> void: _take_cart_tool(cart, "SpareFurnaceDoor", "ch02.furnace_door_taken", "拿到了旧炉门盖，可以装回备用小灶。"))
 		gear.furnace_door(lid)

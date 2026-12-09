@@ -131,6 +131,33 @@ func _run() -> void:
 			no_text.append(key)
 	_check(no_text.is_empty(), "每件查看物件都有查看文本（缺 %s）" % str(no_text))
 
+	# 流程硬依赖的两件工具：扳手不开阀、旧炉门盖装不回小灶。
+	# 只说「节点存在」不够——餐车整体放大 / 道具重新摆位后，很容易出现
+	# 「东西在、但玩家走近永远选中旁边那件」的死局（曾把扳手放在锅盖背后）。
+	var reachable := {}
+	var cart := scene.find_child("TaotaoFoodCart", true, false) as Node3D
+	if cart != null and player != null:
+		var keep_pos: Vector3 = player.global_position
+		var keep_yaw: float = player.rotation.y
+		var base: Vector3 = cart.global_position
+		var a := -PI
+		while a < PI:
+			var radius := 0.6
+			while radius < 3.4:
+				player.global_position = Vector3(base.x + cos(a) * radius, keep_pos.y,
+						base.z + sin(a) * radius)
+				player.call("_update_focus")
+				var focus = player.call("get_focus")
+				if focus != null:
+					reachable[String(focus.name)] = true
+				radius += 0.25
+			a += PI / 12.0
+		player.global_position = keep_pos
+		player.rotation.y = keep_yaw
+		player.call("_update_focus")
+	for tool_key in ["TrackWrench", "SpareFurnaceDoor"]:
+		_check(reachable.has(tool_key), "%s 玩家绕车一圈能选中（够得着）" % tool_key)
+
 	# 排队区：三个排队的人各端一只碗，台词也要有人接
 	var queue_found: Array[String] = []
 	var bowl_missing: Array[String] = []

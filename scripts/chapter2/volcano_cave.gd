@@ -1192,22 +1192,24 @@ func _brighten_cave() -> void:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		# 概念图的底色是冷石 + 暖火：环境光给冷调、压低，
 		# 亮度全部交给火盆、熔岩和炉口，画面才有对比而不是一片灰。
-		env.ambient_light_color = Color(0.16, 0.175, 0.21)
-		env.ambient_light_energy = 0.38
-		env.tonemap_exposure = 1.0
+		# 但 0.38 配蓝紫实在太暗，上层台地读不出形体；抬到 0.62 并去掉紫，
+		# 冷灰只负责「看得见」，暖色仍然是火自己给的。
+		env.ambient_light_color = Color(0.42, 0.42, 0.46)
+		env.ambient_light_energy = 0.62
+		env.tonemap_exposure = 1.10
 		env.glow_intensity = 1.15
 		env.glow_enabled = true
 		env.glow_bloom = 0.45
 		env.glow_hdr_threshold = 1.0
 		env.fog_light_color = Color(0.055, 0.05, 0.062)
-		env.fog_density = 0.0072
+		env.fog_density = 0.0045
 	var fill := DirectionalLight3D.new()
 	fill.name = "PlatformFillLight"
 	fill.rotation_degrees = Vector3(-65.0, -25.0, 0.0)
 	# 补光原来是暖白 0.28，把整片石厅照成一块灰。
 	# 改成冷色、压到 0.18：只负责让背光面不至于纯黑。
 	fill.light_color = Color(0.62, 0.70, 0.90)
-	fill.light_energy = 0.24
+	fill.light_energy = 0.34
 	fill.shadow_enabled = false
 	add_child(fill)
 	# 反向天光：只给背光面一点冷色，避免洞顶和远处山体出现纯黑剪影

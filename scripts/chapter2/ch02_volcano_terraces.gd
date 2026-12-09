@@ -65,7 +65,9 @@ func _make_materials() -> void:
 	_stone_mat.resource_name = "MatVolcanicMasonry"
 	if ResourceLoader.exists(ROCK_TEX):
 		_stone_mat.albedo_texture = load(ROCK_TEX) as Texture2D
-	_stone_mat.albedo_color = Color(0.30, 0.29, 0.29)
+		# 0.30 乘上岩石贴图后实际只有 0.15 左右，叠在 0.38 的环境光下就是一片黑。
+		# 抬到 0.56：石头先有明暗，暖色继续交给熔岩。
+		_stone_mat.albedo_color = Color(0.56, 0.54, 0.53)
 	_stone_mat.vertex_color_use_as_albedo = true
 	_stone_mat.vertex_color_is_srgb = false
 	_stone_mat.uv1_triplanar = true
@@ -75,14 +77,14 @@ func _make_materials() -> void:
 	_stone_mat.metallic = 0.02
 
 	_warm_mat = StandardMaterial3D.new()
-	_warm_mat.albedo_color = Color(0.22, 0.14, 0.10)
+	_warm_mat.albedo_color = Color(0.36, 0.26, 0.19)
 	_warm_mat.roughness = 0.9
 	_warm_mat.emission_enabled = true
 	_warm_mat.emission = Color(0.22, 0.075, 0.025)
 	_warm_mat.emission_energy_multiplier = 0.7
 
 	_metal_mat = StandardMaterial3D.new()
-	_metal_mat.albedo_color = Color(0.16, 0.145, 0.13)
+	_metal_mat.albedo_color = Color(0.30, 0.28, 0.26)
 	_metal_mat.metallic = 0.65
 	_metal_mat.roughness = 0.55
 

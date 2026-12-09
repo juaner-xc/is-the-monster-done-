@@ -1,3 +1,10 @@
 @echo off
 cd /d "%~dp0"
-"%~dp0Godot_v4.7.2-stable_win64.exe" --path . --script res://tools/preview_recipe_arrival.gd
+call "%~dp0_find_godot.cmd"
+if errorlevel 1 goto no_godot
+"%GODOT_EXE%" --path . --script res://tools/preview_recipe_arrival.gd
+exit /b 0
+
+:no_godot
+pause
+exit /b 1

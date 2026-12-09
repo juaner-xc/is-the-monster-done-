@@ -1,3 +1,10 @@
 @echo off
 cd /d "%~dp0"
-start "" "%~dp0Godot_v4.7.2-stable_win64.exe" --path "%~dp0." res://scenes/chapter2_film.tscn
+call "%~dp0_find_godot.cmd"
+if errorlevel 1 goto no_godot
+start "" "%GODOT_EXE%" --path . res://scenes/chapter2_film.tscn
+exit /b 0
+
+:no_godot
+pause
+exit /b 1

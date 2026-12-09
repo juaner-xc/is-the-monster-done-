@@ -29,9 +29,12 @@ var damage_reduction := 0.0
 var health_regeneration := 0.0
 const FIRE_RING_WAVE = preload("res://scenes/fire_ring_effect.tscn")
 var _jumping := false
-## 右键的按下沿自己记：物理帧里 Input.is_action_just_pressed 不可靠
+## 左右键的按下沿都自己记：物理帧里 Input.is_action_just_pressed 不可靠
 ## （注入式输入在上一帧记下按下，物理帧已经翻页了），改成自己比上一帧的按住状态。
 var _skill_held := false
+var _attack_held := false
+## 缺货提示的节流：连点左键不该每次都弹一条「用完了」，4 秒一次足够。
+var _hint_cooldown := 0.0
 ## 脚步节流：跑起来约 0.42 秒一步
 var _step_timer := 0.0
 
@@ -39,12 +42,15 @@ const PanHeat = preload("res://scripts/pan_heat.gd")
 var pan_heat := PanHeat.new()
 ## 第二章专用玩家：移动、朝向、寻找最近可交互物并转发交互键。
 ## 模型、骨骼动作与装备表现同第一章共用，
-## 左键挥锅、右键调味弹、Shift 水平旋身闪避、空格跳跃、镜头方向瞄准；但不含伤害、生命等战斗逻辑，
+## 左键锅、右键法杖（双持，不再切武器）、Shift 水平旋身闪避、空格跳跃、镜头方向瞄准；但不含伤害、生命等战斗逻辑，
 ## 依旧与第一章 player.gd 完全解耦。
 
 signal interact_focus_changed(target: Node)
 signal interacted(target: Node)
 signal attack_dish_missing(id: String)
+## 手上这一格打空、自动换成别的菜时广播：HUD 用它说清楚「已经切到 XX」，
+## 否则玩家只会觉得「我明明装的不是这道菜」。
+signal dish_auto_equipped(id: String, staff: bool)
 
 const INTERACT_GROUP := "interactable"
 const DEFAULT_RANGE := 2.5
@@ -145,6 +151,9 @@ func _physics_process(delta: float) -> void:
 	var skill_held := Input.is_action_pressed("main_skill")
 	var skill_fresh := skill_held and not _skill_held
 	_skill_held = skill_held
+	var attack_held := Input.is_action_pressed("basic_attack")
+	var attack_fresh := attack_held and not _attack_held
+	_attack_held = attack_held
 	if travel_combat and health > 0 and health_regeneration > 0 and health < max_health: heal(health_regeneration*delta)
 	if health <= 0.0:
 		return
@@ -160,6 +169,7 @@ func _physics_process(delta: float) -> void:
 		return
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	skill_cooldown = maxf(0.0, skill_cooldown - delta)
+	_hint_cooldown = maxf(0.0, _hint_cooldown - delta)
 	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
 	invulnerable_time = maxf(0.0, invulnerable_time - delta)
 	dodge_invulnerable_time = maxf(0.0, dodge_invulnerable_time - delta)
@@ -254,56 +264,21 @@ func _physics_process(delta: float) -> void:
 	else:
 		input_latch = input_latch and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 	_update_cooking_weapon(delta)
-	if cooking or input_latch:
+	# 剧情期间不许出手。对白是「左键翻页」，而轮询式输入拦不住 set_input_as_handled()——
+	# 以前每点一下翻页都会顺带挥一次锅、白扣一份菜。
+	if _story_holds_fire() or cooking or input_latch:
 		return
+	# ---- 双持：左键永远是锅，右键永远是法杖 ----
+	# 不再有「先用滚轮切成近战/远程」这一步。staff_mode 只剩一个用途：
+	# 决定手上先亮哪件模型（见 _update_cooking_weapon），不影响能不能出手。
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("basic_attack") and attack_cooldown <= 0.0:
-		attack_cooldown = 0.48
-		if staff_mode:
-			# 法杖：远程弹药按章二的配方表发，冰沙弹只是其中一种
-			if ammo_dish.is_empty():
-				if Input.is_action_just_pressed("basic_attack"):
-					attack_dish_missing.emit("ammo_empty")
-			elif DishRules.is_ammo(ammo_dish):
-				if spend_dish(ammo_dish):
-					_fire_dish_ammo(ammo_dish)
-				elif Input.is_action_just_pressed("basic_attack"):
-					attack_dish_missing.emit(ammo_dish)
-			elif spend_dish("ice_shot"):
-				_fire_projectile(true)
-			elif Input.is_action_just_pressed("basic_attack"):
-				attack_dish_missing.emit("ice_shot")
-		else:
-			_basic_attack()
+		attack_cooldown = ATTACK_COOLDOWN
+		staff_mode = false
+		_swing_pan(attack_fresh)
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("main_skill") and skill_cooldown <= 0.0:
-		skill_cooldown = 0.62
-		if staff_mode:
-			return
-		if pan_dish == Syrup.SYRUP_DISH:
-			if skill_fresh:
-				_pour_syrup()
-			return
-		if pan_dish == "fire_ring":
-			if spend_dish("fire_ring"):
-				_cast_cooking_fire_ring()
-			elif skill_fresh:
-				attack_dish_missing.emit("fire_ring")
-			return
-		# 空锅：只允许借锅气烧身边的机关（冻结货梯、冷却矿脉这些），
-		# 不再白送一发三十点伤害的弹体。
-		if pan_dish.is_empty():
-			if not _try_terrain_fire_ring() and skill_fresh:
-				attack_dish_missing.emit("")
-			return
-		# 近身料理：环（烤肉串）/ 扇形（咖喱饭），一份换一次
-		if DishRules.is_melee(pan_dish):
-			if spend_dish(pan_dish):
-				_cast_dish(pan_dish)
-			elif skill_fresh:
-				attack_dish_missing.emit(pan_dish)
-			return
-		# 装了一道本章还没接进战斗的菜：直接说出来，不要静默吞掉玩家这一下。
-		if skill_fresh:
-			attack_dish_missing.emit(pan_dish)
+		skill_cooldown = SKILL_COOLDOWN
+		staff_mode = true
+		_fire_staff(skill_fresh)
 
 
 func _process(delta: float) -> void:
@@ -342,6 +317,12 @@ func _try_interact() -> void:
 
 ## 找出范围内最近的可交互物；变化时才广播，供 HUD 显示提示
 func _update_focus() -> void:
+	# 对白 / 过场期间不留焦点：屏上挂着「按 F 看看」而按了没反应，比不显示更难受
+	if movement_locked:
+		if _focus != null:
+			_focus = null
+			interact_focus_changed.emit(null)
+		return
 	var best: Node = null
 	var best_distance := INF
 	for node in get_tree().get_nodes_in_group(INTERACT_GROUP):
@@ -365,6 +346,17 @@ func _update_focus() -> void:
 
 func get_focus() -> Node:
 	return _focus
+
+
+## 现在是不是「该收手」的时候：移动被锁（对白 / 过场 / 收尾），
+## 或者场上还有一段对白在播。后一条是兜底——有的调用方只播对白、不设 movement_locked。
+func _story_holds_fire() -> bool:
+	if movement_locked:
+		return true
+	for node in get_tree().get_nodes_in_group("ch02_dialogue_layer"):
+		if node.has_method("is_playing") and bool(node.call("is_playing")):
+			return true
+	return false
 
 
 # ------------------------------------------------------------------ 动作
@@ -511,7 +503,7 @@ func _warehouse_ice_target(forward: Vector3) -> Node3D:
 			best = node
 	return best
 
-## 洞窟右键在热机关附近释放爆炒火圈。
+## 洞窟左键（空锅时）在热机关附近释放爆炒火圈。
 func _terrain_heat_targets() -> Array[Node3D]:
 	var nearby: Array[Node3D] = []
 	for target in get_tree().get_nodes_in_group("ch02_terrain_heat_targets"):
@@ -1049,6 +1041,155 @@ func spend_dish(id: String) -> bool:
 	return true
 
 
+# ------------------------------------------------------------------ 双持出手
+## 左键：锅上有什么就用什么；一件都没有就挥锅。
+## 「一件都没有」也要能打——空锅永远保底，不会出现按了没反应。
+## fresh 是这一下的按下沿，只有按下沿才弹「没货」，按住不会刷屏。
+func _swing_pan(fresh: bool) -> void:
+	# 站在热机关前面、手上又是空锅：先烧机关。
+	# 不先拦这一下的话，自动上膛会装一道菜把它顶掉，冻结货梯 / 冷却矿脉就永远烧不开了。
+	if pan_dish.is_empty() and not _terrain_heat_targets().is_empty():
+		if _try_terrain_fire_ring():
+			return
+	var id := _auto_reload(false)
+	if id.is_empty():
+		if not pan_dish.is_empty():
+			# 挂着一道菜但这一格没货，或者这道菜还没接进战斗：
+			# 说清楚，然后照常挥锅，别让玩家这一下白按。
+			_basic_attack()
+			if fresh:
+				_hint_missing(pan_dish)
+			return
+		# 空锅：面前有机关就先借锅气烧机关，否则挥锅普攻。
+		# 这里不再弹「锅上没料理」——能走到这一步就说明背包里一件近战菜都没有，
+		# 提示没有可执行的动作，只剩噪音。状态行常驻显示「锅 空着」已经够了。
+		if not _try_terrain_fire_ring():
+			_basic_attack()
+		return
+	if id == Syrup.SYRUP_DISH:
+		if fresh:
+			_pour_syrup()
+		return
+	if id == "fire_ring":
+		spend_dish("fire_ring")
+		_cast_cooking_fire_ring()
+		return
+	if DishRules.is_melee(id):
+		spend_dish(id)
+		_cast_dish(id)
+		return
+	# 装了本章还没接进战斗的菜：挥锅顶上
+	_basic_attack()
+	if fresh:
+		_hint_missing(id)
+
+
+## 右键：法杖。冰沙弹是第一章遗留弹药，和本章的披萨 / 玉米饼走同一条分支。
+func _fire_staff(fresh: bool) -> void:
+	var id := _auto_reload(true)
+	if id.is_empty():
+		if fresh:
+			_hint_missing("ammo_empty")
+		return
+	if DishRules.is_ammo(id):
+		spend_dish(id)
+		_fire_dish_ammo(id)
+		return
+	if spend_dish("ice_shot"):
+		_fire_projectile(true)
+	elif fresh:
+		_hint_missing("ice_shot")
+
+
+## 缺货提示统一走这里：4 秒内只弹一次，连点不会刷屏。
+func _hint_missing(id: String) -> void:
+	if _hint_cooldown > 0.0:
+		return
+	_hint_cooldown = 4.0
+	attack_dish_missing.emit(id)
+
+
+# ------------------------------------------------------------------ 自动上膛
+## 手上这一格打空了才补——不在连击中途偷偷换菜，只有「按下去发现没货」才动。
+## 顺序：① 手上这道还有货就原样用；② 同类另一格有货就切过去；
+## ③ 槽里都空就从背包里挑一道同类还有货的填进当前格。
+## 手上是哪道以 pan_dish / ammo_dish 为准（它们才是「生效的那一格」），
+## 槽位只是书签——别反过来用 slots 判断，否则外部直接设 pan_dish 时会对不上。
+## 返回补完之后手上是什么；空串表示确实一件都没有了。
+func _auto_reload(staff: bool) -> String:
+	var inv := RunState.cooking_inventory
+	var slots: Array[String] = pan_slots
+	if staff:
+		slots = ammo_slots
+	var index := clampi(ammo_slot if staff else pan_slot, 0, slots.size() - 1)
+	var current := ammo_dish if staff else pan_dish
+	if not current.is_empty() and inv.dish_count(current) > 0:
+		return current
+	for i in slots.size():
+		if i == index:
+			continue
+		var other := slots[i]
+		if other.is_empty() or not _fits_hand(other, staff):
+			continue
+		if inv.dish_count(other) > 0:
+			_equip_hand(i, other, staff)
+			return other
+	var pick := _pick_from_bag(staff)
+	if pick.is_empty():
+		return ""
+	slots[index] = pick
+	_equip_hand(index, pick, staff)
+	return pick
+
+
+## 这道菜能不能装进这一只手（已经在槽里的旧菜也要能继续切到，所以火圈/糖浆算）
+func _fits_hand(id: String, staff: bool) -> bool:
+	if staff:
+		return DishRules.is_ammo(id) or id == "ice_shot"
+	return DishRules.is_melee(id) or id == "fire_ring" or id == Syrup.SYRUP_DISH
+
+
+## 自动装填只挑「主武器」：近身料理 / 远程弹药。
+## 火圈、糖浆是一次性机关道具，不能因为背包里有就被偷偷装上花掉。
+func _auto_pickable(id: String, staff: bool) -> bool:
+	if staff:
+		return DishRules.is_ammo(id) or id == "ice_shot"
+	return DishRules.is_melee(id)
+
+
+## 从背包里挑一道同类、还有库存的菜。
+## 优先挑「还没占着槽」的，让两格保持不同菜；都占着就允许复用——
+## 否则一格打空之后，背包里明明还有同名的料，也补不回来。
+func _pick_from_bag(staff: bool) -> String:
+	var inv := RunState.cooking_inventory
+	var slots: Array[String] = pan_slots
+	if staff:
+		slots = ammo_slots
+	var fallback := ""
+	for raw in inv.dish_ids():
+		var id := String(raw)
+		if not _auto_pickable(id, staff) or inv.dish_count(id) <= 0:
+			continue
+		if not slots.has(id):
+			return id
+		if fallback.is_empty():
+			fallback = id
+	return fallback
+
+
+func _equip_hand(index: int, id: String, staff: bool) -> void:
+	if staff:
+		ammo_slot = index
+		ammo_slots[index] = id
+		ammo_dish = id
+	else:
+		pan_slot = index
+		pan_slots[index] = id
+		pan_dish = id
+	staff_mode = staff
+	dish_auto_equipped.emit(id, staff)
+
+
 # ------------------------------------------------------------------ 双槽
 ## 把一道菜装进锅：优先塞空槽，两格都占着就换掉当前这格。
 ## 已经在槽里的再点一次＝卸下那一格（背包里这时显示「卸下锅料理」）。
@@ -1081,12 +1222,10 @@ func load_ammo_dish(id: String) -> void:
 	staff_mode = true
 
 
-## 1 / 2：手上拿的是什么就切哪一套槽。返回切完之后的菜 id（空串＝这一格是空的）。
+## 1 / 2：双持之后这两个键固定切锅的两格（锅是左键主力），
+## 法杖那两格交给自动上膛——玩家不用再记「现在切的是哪一套」。
+## 返回切完之后的菜 id（空串＝这一格是空的）。
 func switch_slot(index: int) -> String:
-	if staff_mode:
-		ammo_slot = clampi(index, 0, ammo_slots.size() - 1)
-		ammo_dish = ammo_slots[ammo_slot]
-		return ammo_dish
 	pan_slot = clampi(index, 0, pan_slots.size() - 1)
 	pan_dish = pan_slots[pan_slot]
 	return pan_dish
@@ -1120,13 +1259,17 @@ func meal_power() -> float:
 	spicy_shots = maxi(0, spicy_shots - 1)
 	return damage_multiplier * (1.2 if boosted else 1.0)
 
+## 双持之后两只手随时都在，状态行就把两行并排写出来；
+## 再按 staff_mode 只显示一边，玩家会以为「另一只手的菜没了」。
 func kitchen_status() -> String:
 	if cooking:
 		return "备餐中…"
-	var id := ammo_dish if staff_mode else pan_dish
-	if id.is_empty():
-		return "法杖空着 · 装一份弹药" if staff_mode else "空锅 · 右键只烧机关"
-	return "%s  × %d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
+	var inv := RunState.cooking_inventory
+	var pan_line := "锅 空着" if pan_dish.is_empty() \
+			else "锅 %s ×%d" % [FoodData.dish_name(pan_dish), inv.dish_count(pan_dish)]
+	var staff_line := "杖 空着" if ammo_dish.is_empty() \
+			else "杖 %s ×%d" % [FoodData.dish_name(ammo_dish), inv.dish_count(ammo_dish)]
+	return "%s  ｜  %s" % [pan_line, staff_line]
 
 func _tick_kitchen(delta: float) -> void:
 	DishRules.tick(self, delta)
@@ -1145,4 +1288,5 @@ func _update_cooking_weapon(delta: float) -> void:
 			_dish_label.text = pan_line
 			_ammo_label.text = ammo_line
 	if camera != null:
-		camera.fov = lerpf(camera.fov, 50.0 if staff_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))
+		# 右键＝法杖，按住就是瞄准。不再看 staff_mode：那只决定手上先亮哪件模型。
+		camera.fov = lerpf(camera.fov, 50.0 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))

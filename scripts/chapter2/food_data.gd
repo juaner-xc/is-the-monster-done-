@@ -255,14 +255,17 @@ static func volcano_recipes() -> Array[Dictionary]:
 	return list
 
 
-## 一场能出几份：远程弹药 3 份，其余 1 份。
+## 一场能出几份：远程弹药 6 份，近身/防护/补给各 2 份。
 ## 冰沙弹/爆炒火圈是第一章留下来的老数（6 / 3），火山篇沿用，不在这里改。
+##
+## 产量只影响「做一次得几份」，不动 DishCombat.SPEC 的 shots——
+## shots 是「一次施放发几颗弹」，两者混着调会把 DPS 直接翻倍。
 static func batch_yield(dish_id: String) -> int:
 	match dish_id:
 		"ice_shot": return 6
 		"fire_ring": return 3
-		"dish_pizza", "dish_corn_tortilla": return 3
-	return 1
+		"dish_pizza", "dish_corn_tortilla": return 6
+	return 2
 
 
 static func ingredient_ids() -> Array[String]:

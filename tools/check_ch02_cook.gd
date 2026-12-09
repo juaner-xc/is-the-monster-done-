@@ -87,7 +87,7 @@ func _run() -> void:
 		_check(is_equal_approx(player.basic_damage, damage_before), "拾取食材不再加攻击力")
 		_check(state.call("has", "ch02.ing_hub_tomato"), "拾取食材会写持久化旗标")
 
-	# 4) 合成：扣两份料、出一份硬糖、写进手记
+	# 4) 合成：扣两份料、出两份（近身/补给类一批 2 份）、写进手记
 	inventory.add_ingredient("chocolate", 4)
 	inventory.add_ingredient("sugar", 4)
 	var cooking := CookingSystem.new()
@@ -96,13 +96,13 @@ func _run() -> void:
 	var candy_before := inventory.dish_count("dish_lava_candy")
 	var result := cooking.craft("chocolate", "sugar", 0)
 	_check(bool(result.get("ok", false)), "巧克力 + 糖能做成熔岩硬糖")
-	_check(inventory.dish_count("dish_lava_candy") == candy_before + 1, "正常出锅给一份")
+	_check(inventory.dish_count("dish_lava_candy") == candy_before + 2, "正常出锅给两份")
 	_check(RunState.cooking_journal.has("lava_candy"), "做过的菜写进料理手记")
 
 	# 5) 表针：再等半格多一份，第二格糊掉
 	var extra_before := inventory.dish_count("dish_lava_candy")
 	cooking.craft("chocolate", "sugar", 1)
-	_check(inventory.dish_count("dish_lava_candy") == extra_before + 2, "再等半格多出一份")
+	_check(inventory.dish_count("dish_lava_candy") == extra_before + 3, "再等半格多出一份（2 → 3）")
 	var burnt_before := inventory.ingredient_count(FoodData.BURNT)
 	var burnt := cooking.craft("chocolate", "sugar", 2)
 	_check(not bool(burnt.get("ok", false)) and String(burnt.get("reason", "")) == CookingSystem.FAIL_BURNT,
@@ -129,50 +129,50 @@ func _run() -> void:
 		await _pump(2)
 		_check(player.damage_multiplier <= 1.01, "硬糖到时后伤害倍率掉回原值（%.2f）" % player.damage_multiplier)
 
-	# 7b) 断链回归锁：章二一进场景就是战斗模式，右键不再白送一发三十点伤害的弹体
+	# 7b) 断链回归锁：章二一进场景就是战斗模式，空锅左键不白送一发三十点伤害的弹体
 	player.movement_locked = false
 	_check(player.travel_combat, "章二进场景即战斗模式，料理 tick 在实机里跑")
 	player.pan_dish = ""
-	player.skill_cooldown = 0.0
+	player.pan_slots.assign(["", ""])
+	player.attack_cooldown = 0.0
 	var shots_before := _projectiles()
-	Input.action_press("main_skill")
+	Input.action_press("basic_attack")
 	await _pump(4)
-	Input.action_release("main_skill")
+	Input.action_release("basic_attack")
 	await _pump(1)
-	_check(_projectiles() == shots_before, "空锅右键不再白送弹体")
+	_check(_projectiles() == shots_before, "空锅左键不再白送弹体")
 
 	# 7c) 装了一道还没接进战斗的菜：明确提示，不静默吞掉这一下
 	var missing: Array[String] = []
 	var catch_missing := func(id: String) -> void: missing.append(id)
 	player.attack_dish_missing.connect(catch_missing)
 	player.pan_dish = "dish_not_in_battle_yet"
-	player.skill_cooldown = 0.0
+	player.attack_cooldown = 0.0
 	var bad_before := _projectiles()
-	Input.action_press("main_skill")
+	Input.action_press("basic_attack")
 	await _pump(4)
-	Input.action_release("main_skill")
+	Input.action_release("basic_attack")
 	await _pump(1)
 	player.attack_dish_missing.disconnect(catch_missing)
-	_check(missing.has("dish_not_in_battle_yet"), "装了没接战斗的菜，右键会明确提示")
+	_check(missing.has("dish_not_in_battle_yet"), "装了没接战斗的菜，左键会明确提示")
 	_check(_projectiles() == bad_before, "……也不会退化成免费弹体")
 	player.pan_dish = ""
 
-	# 7d) 滚轮：背包里没有冰沙弹也能切法杖，一次滚动只切一格
+	# 7d) 双持之后滚轮不再切武器：章二滚轮只吞掉，不改 staff_mode
 	var wheel := InputEventMouseButton.new()
 	wheel.pressed = true
 	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
 	var riding_before = scene.get("riding")
 	scene.set("riding", false)
 	player.movement_locked = false
+	player.staff_mode = false
 	backpack.set("wheel_latch", 0.0)
 	backpack.call("handle", wheel)
-	_check(player.staff_mode, "没有冰沙弹也能滚轮切到法杖")
-	backpack.call("handle", wheel)
-	_check(player.staff_mode, "连滚两格被闩住，不会自己来回切")
+	_check(not player.staff_mode, "章二滚轮向上不再切到法杖")
 	backpack.set("wheel_latch", 0.0)
 	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
 	backpack.call("handle", wheel)
-	_check(not player.staff_mode, "滚轮向下切回锅")
+	_check(not player.staff_mode, "滚轮向下也不会切走")
 	scene.set("riding", riding_before)
 
 	# 8) 界面：打开 / 关闭不残留，冷灶时不让再烧

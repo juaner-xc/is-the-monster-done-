@@ -67,7 +67,7 @@ func interact(who: Node) -> void:
 		return
 	var dish := _pan_dish()
 	if dish.is_empty():
-		_announce("先把一份料理装到锅上（Tab → 装到锅右键）")
+		_announce("先把一份料理装到锅上（Tab → 装到锅左键）")
 		return
 	if _pan_too_hot():
 		_announce("锅已经够烫了 · 凉一点再来借")

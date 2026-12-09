@@ -243,7 +243,7 @@ func _build_approach() -> void:
 			# 开箱：铁扣弹开的短响，位置取箱体世界坐标（queue_free 前算好）
 			AUDIO.play_3d(self, "clank", supply.global_position, -12.0, 16.0)
 			supply.queue_free()
-			_notice("料理补给已入包 · Tab 装备焦香糖油，右键泼向断轨")
+			_notice("料理补给已入包 · Tab 装备焦香糖油，左键泼向断轨")
 
 func _build_channel() -> void:
 	# 与洞窟原熔岩池共用流动着色材质；低于可行走台面。
@@ -398,7 +398,7 @@ func _build_dough_route() -> void:
 			model.position = -Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * model.scale
 		holder.scale = Vector3(0.39, 0.22, 0.39)
 		_dough_visuals.append(holder)
-	_sign(Vector3(0.6, 0.11, 5.25), "发酵面团", "靠近右键 · 爆炒火圈", PI * 0.5)
+	_sign(Vector3(0.6, 0.11, 5.25), "发酵面团", "靠近左键 · 爆炒火圈", PI * 0.5)
 	# 面团路线独享的高位卸货窗，落到仓库门廊后可直接取物。
 	_deck(Vector3(-11.7, 0, 4.7), 2.6, 2.9, 1.82, "HighLoadingLedge")
 	_deck(Vector3(-13.5, 0, 4.7), 2.0, 2.9, 1.28, "HighStep2")
@@ -783,7 +783,7 @@ func _build_frozen_lift() -> void:
 	_box(self, brake, Vector3(0.68, 1.25, 0.48), _iron, "LiftBrake")
 	for i in 5:
 		_rock(_lift_ice, Vector3(0.11 + 0.14 * (i % 2), -0.44 + i * 0.23, 0.03), Vector3(0.61, 0.46, 0.71), _ice, i * 0.38)
-	_sign(Vector3(-25.10, 0.2, 16.72), "冻结的货梯", "靠近右键 · 爆炒火圈", PI * 0.5)
+	_sign(Vector3(-25.10, 0.2, 16.72), "冻结的货梯", "靠近左键 · 爆炒火圈", PI * 0.5)
 	_lift_brake_heat = HeatTarget.new()
 	_lift_brake_heat.name = "LiftHeatTarget"
 	_lift_brake_heat.position = brake

@@ -96,13 +96,14 @@ func _run() -> void:
 	await _pump(1)
 	_check(_fx_nodes(SLASH_PATH).size() > slash_before + ring_slash, "咖喱饭挥出时也有弧光")
 
-	# 3) 走真实右键：装了菜以后按右键，场上的特效必须真的多出来
+	# 3) 走真实左键：装了菜以后按左键，场上的特效必须真的多出来
 	player.load_pan_dish("dish_kebab")
 	inventory.add_dish("dish_kebab", 2)
+	player.attack_cooldown = 0.0
 	await _pump(2)
 	var before_click := _fx_nodes(SLASH_PATH).size()
-	await _press("main_skill", 4)
-	_check(_fx_nodes(SLASH_PATH).size() > before_click, "按右键真的挥出锅气弧")
+	await _press("basic_attack", 4)
+	_check(_fx_nodes(SLASH_PATH).size() > before_click, "按左键真的挥出锅气弧")
 
 	# 4) 所有插件特效一律不许带灯：全场只有 4 盏灯，特效再挂一盏就把炉火挤掉
 	var lit: Array[String] = []

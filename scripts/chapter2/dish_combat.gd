@@ -23,12 +23,12 @@ const LEGACY_GUARD := {
 
 ## 14 道火山菜的全部参数。改数值只改这张表，UI / 自检都读它。
 const SPEC := {
-	# ---- 近身（锅右键，消耗 1 份）----
+	# ---- 近身（锅左键，消耗 1 份）----
 	"dish_kebab": {"name": "烤肉串", "category": MELEE, "shape": "ring",
 		"radius": 4.0, "damage": 1.10, "burn_dps": 0.20, "burn_seconds": 2.0},
 	"dish_curry_rice": {"name": "咖喱饭", "category": MELEE, "shape": "cone",
 		"radius": 3.5, "angle": 90.0, "damage": 1.30, "slow": 0.30, "slow_seconds": 2.0},
-	# ---- 远程（法杖左键，消耗 1 发库存）----
+	# ---- 远程（法杖右键，消耗 1 发库存）----
 	"dish_pizza": {"name": "披萨", "category": AMMO, "shape": "fan",
 		"shots": 3, "spread": 12.0, "damage": 0.50},
 	"dish_corn_tortilla": {"name": "玉米饼", "category": AMMO, "shape": "single",

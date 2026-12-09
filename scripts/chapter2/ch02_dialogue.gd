@@ -31,6 +31,9 @@ var _previous_mouse_mode := Input.MOUSE_MODE_CAPTURED
 
 func _ready() -> void:
 	layer = 12
+	# 让玩家脚本能问「场上还有没有对白在播」——对白是左键翻页，
+	# 不拦的话翻页会顺带挥锅、扣掉一份菜。
+	add_to_group("ch02_dialogue_layer")
 	_build_ui()
 	_set_visible_panel(false)
 

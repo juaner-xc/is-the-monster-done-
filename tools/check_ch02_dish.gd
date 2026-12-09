@@ -106,18 +106,18 @@ func _run() -> void:
 	kebab.setup(inventory)
 	var made: Dictionary = kebab.craft("mutton", "curry", 0)
 	_check(bool(made.get("ok", false)), "岩羊肉 + 咖喱粉 能做烤肉串")
-	_check(FoodData.batch_yield("dish_kebab") == 1, "近身料理一批 1 份")
-	_check(inventory.dish_count("dish_kebab") >= kebab_before + 1, "烤肉串真的进了背包")
+	_check(FoodData.batch_yield("dish_kebab") == 2, "近身料理一批 2 份")
+	_check(inventory.dish_count("dish_kebab") >= kebab_before + 2, "烤肉串真的进了背包")
 	_check(RunState.cooking_journal.has("kebab"), "烤肉串写进料理手记")
 	_check(inventory.ingredient_count("mutton") == 1, "扣掉的是两份料里的各一份")
 
-	# 5) 远程弹药一批 3 发（披萨），近身还是一批 1 份
+	# 5) 远程弹药一批 6 发（披萨），近身一批 2 份
 	inventory.add_ingredient("bread", 1)
 	inventory.add_ingredient("cheese", 1)
 	var pizza_before: int = inventory.dish_count("dish_pizza")
 	kebab.craft("bread", "cheese", 0)
-	_check(FoodData.batch_yield("dish_pizza") == 3, "远程弹药一批 3 发")
-	_check(inventory.dish_count("dish_pizza") >= pizza_before + 3, "披萨真的按 3 发入库")
+	_check(FoodData.batch_yield("dish_pizza") == 6, "远程弹药一批 6 发")
+	_check(inventory.dish_count("dish_pizza") >= pizza_before + 6, "披萨真的按 6 发入库")
 
 	# 5b) 背包里的按钮：近身能装锅、远程能装法杖、防护能装备
 	inventory.add_dish("dish_kebab", 1)
@@ -125,8 +125,8 @@ func _run() -> void:
 	var actions := {}
 	for entry in backpack.call("_meal_entries"):
 		actions[String(entry.get("key", ""))] = String(entry.get("action_label", ""))
-	_check(String(actions.get("meal_dish_kebab", "")) == "装到锅右键", "烤肉串在背包里能装到锅右键")
-	_check(String(actions.get("meal_dish_pizza", "")) == "装到法杖左键", "披萨在背包里能装到法杖左键")
+	_check(String(actions.get("meal_dish_kebab", "")) == "装到锅左键", "烤肉串在背包里能装到锅左键")
+	_check(String(actions.get("meal_dish_pizza", "")) == "装到法杖右键", "披萨在背包里能装到法杖右键")
 	_check(String(actions.get("meal_dish_potato_stew", "")) == "装备", "土豆炖肉在背包里能装备")
 	backpack.call("_select_pan_dish", "dish_kebab")
 	_check(player.pan_dish == "dish_kebab", "点一下就把菜装进锅里")
@@ -143,20 +143,20 @@ func _run() -> void:
 			pantry += 1
 	_check(pantry >= 12, "场景里摆得出 12 样火山食材（%d）" % pantry)
 
-	# 6) 装锅 + 右键：消耗一份，对 60 血杂兵打出 110% 挥锅伤害（≈19.8）
+	# 6) 装锅 + 左键：消耗一份，对 60 血杂兵打出 110% 挥锅伤害（≈19.8）
 	_clear_foes()
 	var foe = _spawn_foe(Vector3(0.0, 0.0, -1.6))
 	var foe_hp: float = float(foe.get("hp"))
 	inventory.add_dish("dish_kebab", 2)
 	player.pan_dish = "dish_kebab"
 	player.staff_mode = false
-	player.skill_cooldown = 0.0
+	player.attack_cooldown = 0.0
 	player.pan_heat.value = 50.0
 	var stock_before: int = inventory.dish_count("dish_kebab")
-	await _press("main_skill", 3)
+	await _press("basic_attack", 3)
 	var dealt := foe_hp - float(foe.get("hp"))
 	var expected: float = float(player.basic_damage) * float(player.damage_multiplier) * float(player.pan_heat.damage_scale()) * 1.10
-	_check(inventory.dish_count("dish_kebab") == stock_before - 1, "右键放掉一份烤肉串")
+	_check(inventory.dish_count("dish_kebab") == stock_before - 1, "左键放掉一份烤肉串")
 	_check(absf(dealt - expected) <= 0.2, "烤肉串打出 %.1f（应为 %.1f）" % [dealt, expected])
 	_check(absf(expected - 19.8) <= 0.2, "基准伤害就是方案里的 19.8（%.1f）" % expected)
 	_clear_foes()
@@ -216,11 +216,12 @@ func _run() -> void:
 	inventory.add_dish("dish_pizza", 1)
 	player.ammo_dish = "dish_pizza"
 	player.staff_mode = true
+	player.skill_cooldown = 0.0
 	player.basic_damage = 18.0
 	player.damage_multiplier = 1.0
 	var shots_before := _projectiles().size()
 	var pizza_stock: int = inventory.dish_count("dish_pizza")
-	await _press("basic_attack", 3)
+	await _press("main_skill", 3)
 	var pizza_shots := _projectiles()
 	_check(pizza_shots.size() - shots_before == 3, "披萨一次射出 3 发（%d）" % (pizza_shots.size() - shots_before))
 	_check(inventory.dish_count("dish_pizza") == pizza_stock - 1, "三发只扣一份库存")
@@ -237,8 +238,9 @@ func _run() -> void:
 	# 11) 玉米饼：一发重弹，能穿透两个目标
 	inventory.add_dish("dish_corn_tortilla", 1)
 	player.ammo_dish = "dish_corn_tortilla"
+	player.skill_cooldown = 0.0
 	var tortilla_before := _projectiles().size()
-	await _press("basic_attack", 3)
+	await _press("main_skill", 3)
 	var tortilla_shots := _projectiles()
 	_check(tortilla_shots.size() - tortilla_before == 1, "玉米饼只射一发")
 	var tortilla = tortilla_shots[tortilla_shots.size() - 1]
@@ -247,16 +249,42 @@ func _run() -> void:
 	for shot in tortilla_shots:
 		shot.free()
 
-	# 12) 空弹：不发射、不扣火候
+	# 12) 弹尽：一件远程都没有时不发射、不扣火候
 	player.ammo_dish = "dish_pizza"
-	inventory.dishes["dish_pizza"] = 0
+	player.ammo_slots.assign(["", ""])
+	player.ammo_slot = 0
+	for ammo_id in ["dish_pizza", "dish_corn_tortilla", "ice_shot"]:
+		inventory.dishes[ammo_id] = 0
 	player.pan_heat.value = 50.0
+	player.skill_cooldown = 0.0
 	var heat_before: float = player.pan_heat.value
 	var empty_before := _projectiles().size()
-	await _press("basic_attack", 3)
+	await _press("main_skill", 3)
 	_check(_projectiles().size() == empty_before, "空弹不产生弹体")
 	_check(player.pan_heat.value > heat_before - 1.0, "空弹不扣火候（只走自然散热，%.1f → %.1f）" % [heat_before, player.pan_heat.value])
 	player.staff_mode = false
+
+	# 12b) 自动上膛：手上这道打空，会自己换成另一格还有货的远程菜
+	inventory.add_dish("dish_corn_tortilla", 2)
+	player.ammo_slots.assign(["dish_pizza", "dish_corn_tortilla"])
+	player.ammo_slot = 0
+	player.ammo_dish = "dish_pizza"
+	var switched: Array = []
+	var watch := func(id: String, _staff: bool) -> void: switched.append(id)
+	player.dish_auto_equipped.connect(watch)
+	var picked: String = player._auto_reload(true)
+	player.dish_auto_equipped.disconnect(watch)
+	_check(picked == "dish_corn_tortilla" and player.ammo_dish == "dish_corn_tortilla",
+			"打空后自动换到另一格还有货的远程菜（%s）" % picked)
+	_check(switched.has("dish_corn_tortilla"), "换菜时广播 dish_auto_equipped")
+
+	# 12c) 槽是空的但背包里有货：自动装进当前格，不用回 Tab
+	player.ammo_slots.assign(["", ""])
+	player.ammo_slot = 0
+	player.ammo_dish = ""
+	var picked2: String = player._auto_reload(true)
+	_check(picked2 == "dish_corn_tortilla" and player.ammo_slots[0] == "dish_corn_tortilla",
+			"槽空时从背包自动装一道同类（%s）" % picked2)
 
 	# 13) 防护：土豆炖肉 +12 上限 / 6% 减伤
 	var stats := DishRules.guard_stats(["dish_potato_stew"])
@@ -323,7 +351,7 @@ func _run() -> void:
 	backpack.call("handle", _key_event(KEY_2))
 	_check(player.pan_dish == "dish_curry_rice", "按 2 切到 2 号槽的咖喱饭")
 
-	# 17b) 切过去之后右键真的是那道菜：咖喱饭 130%，而且只扫身前
+	# 17b) 切过去之后左键真的是那道菜：咖喱饭 130%，而且只扫身前
 	_clear_foes()
 	var front2 = _spawn_foe(Vector3(0.0, 0.0, -2.6))
 	var back2 = _spawn_foe(Vector3(0.0, 0.0, 2.6))
@@ -331,28 +359,47 @@ func _run() -> void:
 	var hp_f2: float = float(front2.get("hp"))
 	var hp_b2: float = float(back2.get("hp"))
 	var curry_stock: int = inventory.dish_count("dish_curry_rice")
-	await _press("main_skill", 3)
+	player.attack_cooldown = 0.0
+	await _press("basic_attack", 3)
 	var curry_dealt := hp_f2 - float(front2.get("hp"))
 	var curry_expected: float = float(player.basic_damage) * float(player.damage_multiplier) \
 			* float(player.pan_heat.damage_scale()) * 1.30
-	_check(inventory.dish_count("dish_curry_rice") == curry_stock - 1, "右键放掉一份咖喱饭")
+	_check(inventory.dish_count("dish_curry_rice") == curry_stock - 1, "左键放掉一份咖喱饭")
 	_check(absf(curry_dealt - curry_expected) <= 0.2, "2 号槽打的是咖喱饭（%.1f，应为 %.1f）" % [curry_dealt, curry_expected])
 	_check(is_equal_approx(float(back2.get("hp")), hp_b2), "咖喱饭不扫背后")
 	_clear_foes()
 
-	# 17c) 空槽：再点一次就卸下，右键不出伤害、只提示
+	# 17c) 空槽 + 背包里还有货：按下去自动装回来并照常出手，不用回 Tab
 	backpack.call("_select_pan_dish", "dish_curry_rice")
 	_check(player.pan_slots[1] == "" and player.pan_dish == "", "再点一次就把这一格卸下")
 	var foe3 = _spawn_foe(Vector3(0.0, 0.0, -1.8))
 	await _pump(1)
 	var hp3: float = float(foe3.get("hp"))
+	player.attack_cooldown = 0.0
+	await _press("basic_attack", 3)
+	_check(float(foe3.get("hp")) < hp3, "空槽但有货：左键自动装回来并打出伤害")
+	_check(not player.pan_dish.is_empty(), "自动上膛之后手上确实有菜（%s）" % player.pan_dish)
+	_clear_foes()
+
+	# 17d) 一件料理都没有：左键退回挥锅（不是白按），并且会说一句「没料理」
+	inventory.dishes.clear()
+	player.pan_slots.assign(["", ""])
+	player.pan_slot = 0
+	player.pan_dish = ""
+	player.ammo_slots.assign(["", ""])
+	player.ammo_slot = 0
+	player.ammo_dish = ""
+	var foe4 = _spawn_foe(Vector3(0.0, 0.0, -1.8))
+	await _pump(1)
+	var hp4: float = float(foe4.get("hp"))
 	var missing: Array[String] = []
 	var spy := func(id: String) -> void: missing.append(id)
 	player.attack_dish_missing.connect(spy)
-	await _press("main_skill", 3)
+	player.attack_cooldown = 0.0
+	await _press("basic_attack", 3)
 	player.attack_dish_missing.disconnect(spy)
-	_check(is_equal_approx(float(foe3.get("hp")), hp3), "空槽右键不产生伤害")
-	_check(missing.has(""), "空锅右键会提示「还没装料理」")
+	_check(missing.is_empty(), "空锅左键不再弹「锅上没料理」（静默挥锅）")
+	_check(float(foe4.get("hp")) < hp4, "……但仍然挥锅，不是白按")
 	_clear_foes()
 
 	# 18) HUD 两行余量：锅一行、杖一行，手上那行带 ▶
@@ -588,6 +635,31 @@ func _run() -> void:
 	_check(is_equal_approx(float(ch1.call("damage_window_mult")), 1.0), "第一章 Boss 不吃杂兵的减速倍率")
 	ch1.free()
 	_clear_foes()
+
+	# 18) 剧情期间不许出手：对白是「左键翻页」，而轮询式输入拦不住 set_input_as_handled()，
+	#     以前每点一下翻页都会顺带挥一次锅、白扣一份菜。
+	inventory.add_dish("dish_kebab", 3)
+	player.pan_slots[0] = "dish_kebab"
+	player.pan_slot = 0
+	player.pan_dish = "dish_kebab"
+	player.staff_mode = false
+	var dlg = load("res://scripts/chapter2/ch02_dialogue.gd").new()
+	scene.add_child(dlg)
+	await _pump(1)
+	dlg.call("play", [{"who": "", "text": "测试用对白，只看左键扣不扣菜。"}])
+	await _pump(2)
+	_check(bool(dlg.call("is_playing")), "对白已经开播（下面两条的前提）")
+	var talk_before: int = inventory.dish_count("dish_kebab")
+	await _press("basic_attack", 4)
+	_check(inventory.dish_count("dish_kebab") == talk_before,
+			"对白期间左键不扣菜（%d → %d）" % [talk_before, inventory.dish_count("dish_kebab")])
+	dlg.call("stop")
+	dlg.queue_free()
+	await _pump(2)
+	await _press("basic_attack", 4)
+	_check(inventory.dish_count("dish_kebab") == talk_before - 1, "对白结束后左键照常出手，扣掉一份")
+	player.pan_dish = ""
+	player.pan_slots[0] = ""
 
 	# 收尾：把测试写进去的存档改回去，免得污染别的自检
 	RunState.guards = []

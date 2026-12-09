@@ -59,10 +59,10 @@ const DISH_DESCRIPTIONS := {
 	"dish_sweet_cream": ["pudding", "4 秒内持续回血。"],
 	"dish_tent_soup": ["pudding", "喝一口就暖起来：8 秒内持续回血。"],
 	# ---- 火山篇 14 道 ----
-	"dish_kebab": ["stew", "装到锅右键。以自己为圆心 4 米的火圈，命中后还会烧一阵。"],
-	"dish_curry_rice": ["stew", "装到锅右键。身前 90° 的扇形，命中会把脚步黏住。"],
-	"dish_pizza": ["stew", "装到法杖左键。一次射出三发扇形弹药。"],
-	"dish_corn_tortilla": ["stew", "装到法杖左键。一发重弹，能打穿两个目标。"],
+	"dish_kebab": ["stew", "装到锅左键。以自己为圆心 4 米的火圈，命中后还会烧一阵。"],
+	"dish_curry_rice": ["stew", "装到锅左键。身前 90° 的扇形，命中会把脚步黏住。"],
+	"dish_pizza": ["stew", "装到法杖右键。一次射出三发扇形弹药。"],
+	"dish_corn_tortilla": ["stew", "装到法杖右键。一发重弹，能打穿两个目标。"],
 	"dish_potato_stew": ["stew", "装进防护位：生命上限 +12，减伤 6%。"],
 	"dish_corn_soup": ["soup", "装进防护位：生命上限 +8，每秒回复 0.3。"],
 	"dish_burger": ["stew", "装进防护位：生命上限 +10，减伤 8%，移速略慢。"],
@@ -83,6 +83,9 @@ func setup(game, chapter_number := 1) -> void:
 	# 以前只有非章二才置 true，火山篇的料理效果在实机里等于全废。
 	hero.travel_combat = true
 	hero.attack_dish_missing.connect(_show_missing_attack_dish)
+	# 章二双持后手上那格会自动换菜，必须说出来换成了什么
+	if hero.has_signal("dish_auto_equipped"):
+		hero.dish_auto_equipped.connect(_show_auto_equip)
 	layer = 85
 	process_mode = PROCESS_MODE_ALWAYS
 	add_child(aim_reticle)
@@ -149,7 +152,14 @@ func setup(game, chapter_number := 1) -> void:
 
 func _process(delta: float) -> void:
 	wheel_latch = maxf(0.0, wheel_latch - delta)
-	aim_reticle.visible = is_instance_valid(hero) and hero.staff_mode and not hero.cooking 		and page.is_empty() and not get_tree().paused and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED 		and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	# 章二是双持：右键就是法杖，按住即瞄准，不看 staff_mode（它只决定手上先亮哪件）。
+	# 第一/三章仍是「切到法杖才能瞄」，所以保留原判断。
+	var aiming := false
+	if is_instance_valid(hero):
+		aiming = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and (chapter == 2 or bool(hero.staff_mode))
+	aim_reticle.visible = is_instance_valid(hero) and aiming and not hero.cooking \
+			and page.is_empty() and not get_tree().paused \
+			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
 
 func apply_settings() -> void:
@@ -219,10 +229,8 @@ func handle(event: InputEvent) -> bool:
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		if chapter == 2:
 			if host.riding or host._entry_handoff_active or hero.movement_locked: return false
-			if wheel_latch > 0.0: return true
-			wheel_latch = WHEEL_LATCH
-			# 章二的法杖是本章的武器之一，不再要求背包里有冰沙弹才切得过去
-			hero.staff_mode = event.button_index == MOUSE_BUTTON_WHEEL_UP
+			# 双持之后没有「近战/远程」要切，滚轮在章二只吞掉不做事。
+			# 第一/三章仍然是滚轮切武器，不动下面那条分支。
 			return true
 		if wheel_latch > 0.0: return true
 		if not hero.has_meta("opening_combat") and (hero.staff_mode or RunState.has_gear("snowleaf") or (chapter == 3 and inv.dish_count("ice_shot") > 0)):
@@ -461,7 +469,8 @@ func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
 			or (chapter == 2 and DishRules.is_melee(id))
 	if not hero.has_meta("opening_combat") and can_pan:
 		var in_pan: bool = chapter == 2 and int(hero.pan_slots.find(id)) >= 0
-		entry.action_label = "卸下锅料理" if (in_pan or hero.pan_dish == id) else "装到锅右键"
+		entry.action_label = "卸下锅料理" if (in_pan or hero.pan_dish == id) \
+				else ("装到锅左键" if chapter == 2 else "装到锅右键")
 		entry.action = _select_pan_dish.bind(id)
 		if id == Syrup.SYRUP_DISH and chapter != 2 and inv.dish_count(id) > 0:
 			entry.secondary_action_label = "食用 · 加速"
@@ -475,7 +484,7 @@ func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
 			entry.action = equip.bind(id)
 	elif chapter == 2 and DishRules.is_ammo(id):
 		var in_ammo: bool = int(hero.ammo_slots.find(id)) >= 0
-		entry.action_label = "卸下法杖弹药" if in_ammo else "装到法杖左键"
+		entry.action_label = "卸下法杖弹药" if in_ammo else "装到法杖右键"
 		entry.action = _select_ammo_dish.bind(id)
 	elif id not in ["fire_ring", "ice_shot"]:
 		entry.action_label = "食用"
@@ -493,14 +502,22 @@ func _select_ammo_dish(id: String) -> void:
 		notice("法杖 %d 号槽 · %s" % [int(hero.ammo_slot) + 1, dish_name(id)])
 
 
-## 1 / 2 切槽：切到空格就等于「这一手先不拿菜」，再按回去就行
+## 1 / 2 切槽：章二固定切锅的两格（法杖那两格交给自动上膛）
 func _switch_slot(index: int) -> void:
 	var id: String = hero.switch_slot(index)
-	var weapon := "法杖" if hero.staff_mode else "锅"
+	var weapon := "锅" if chapter == 2 else ("法杖" if hero.staff_mode else "锅")
 	if id.is_empty():
 		notice("%s %d 号槽是空的 · Tab 里装一道菜" % [weapon, index + 1])
 	else:
 		notice("%s %d 号槽 · %s ×%d" % [weapon, index + 1, dish_name(id), inv.dish_count(id)])
+
+
+## 手上那一格打空、自动换成别的菜时，明确说一句换成了什么
+func _show_auto_equip(id: String, staff: bool) -> void:
+	if chapter != 2:
+		return
+	notice("%s自动换成了 %s ×%d" % ["法杖" if staff else "锅",
+			dish_name(id), inv.dish_count(id)])
 
 
 func _select_pan_dish(id: String) -> void:
@@ -512,7 +529,7 @@ func _select_pan_dish(id: String) -> void:
 	hero.staff_mode = false
 	close()
 	if String(hero.pan_dish).is_empty():
-		notice("锅右键 · " + ("空锅，只烧机关" if two_slots else "调味弹"))
+		notice("锅左键 · 空锅只烧机关" if two_slots else "锅右键 · 调味弹")
 	elif two_slots:
 		notice("锅 %d 号槽 · %s" % [int(hero.pan_slot) + 1, dish_name(String(hero.pan_dish))])
 	else:
@@ -784,11 +801,10 @@ func _show_missing_attack_dish(id: String) -> void:
 			return
 	if chapter == 2:
 		match id:
-			"ice_shot": notice("冰沙弹已用完 · 到料理台补充")
-			"fire_ring": notice("爆炒火圈已用完 · 到料理台补充")
-			"ammo_empty": notice("法杖这一格空着 · 按 1 切回，或在 Tab 里装弹药")
-			"": notice("锅上还没装料理 · 按 Tab 打开背包，把菜装到锅右键")
-			_: notice("%s 还不能装进锅 · 这道菜还没接战斗" % dish_name(id))
+			"ice_shot": notice("冰沙弹用完了 · 回灶上做一份，或换别的远程菜")
+			"fire_ring": notice("爆炒火圈用完了 · 回灶上做一份")
+			"ammo_empty": notice("法杖上没货了 · 回灶上做，装好的会自动补")
+			_: notice("%s 用完了 · 这一下退回挥锅，回灶上补一份" % dish_name(id))
 		return
 	if id == "ice_shot":
 		notice("冰沙弹已用完 · 滚轮向下切锅，或按 Tab 备餐")

@@ -7,6 +7,8 @@ const ENEMY_PROJECTILE_SCENE: PackedScene = preload("res://scenes/enemy_projecti
 const FurnaceCombat = preload("res://scripts/furnace_combat.gd")
 const FURNACE_SCENE: PackedScene = preload("res://scenes/bosses/gluttonous_oven.tscn")
 const CookingFeedback = preload("res://scripts/enemy_cooking_feedback.gd")
+const CombatSfx = preload("res://scripts/combat_sfx.gd")
+const IceFreezeFx = preload("res://scripts/ice_freeze_fx.gd")
 const COOKING_NAMES := {
 	"swelling_dough": "膨胀面团怪",
 	"mushroom": "喷孢蘑菇",
@@ -81,6 +83,10 @@ var furnace_collision: CollisionShape3D
 var furnace_brain: Node3D
 var _cooking_feedback: CookingFeedback
 var _frozen_left := 0.0
+## 这次冰封原本多长，只用来画状态条（面团 2.5s，第三发 2.0s）。
+var _frozen_total := 2.5
+## 冰晶外壳实例：冻着的时候挂在这里，化完自己 queue_free。
+var _freeze_fx: Node3D
 var _stagger_left := 0.0
 ## 琥珀：踩在糖浆上被冰封住的敌人。不行动、吃亏一记重击，是糖浆唯一的对敌价值。
 var _amber_left := 0.0
@@ -431,6 +437,44 @@ func apply_slow(strength: float, duration: float) -> void:
 	slow_time = maxf(slow_time, duration)
 
 
+## 冰沙弹第三发（强化弹）命中：把目标整个冻住。
+## 和膨胀面团的冰封共用同一个 `_frozen_left`，所以不会多出一条互相打架的计时线；
+## 冻结期间只吃重力和击退，不追人、不出招，等它自己化开。
+## Boss 不吃冻结——千席宴炉/暴食烤炉靠边阀和相位打断，冻住它会让机制失效。
+func freeze(duration := 2.0, play_sound := true) -> void:
+	if dead or is_boss or health <= 0.0:
+		return
+	_frozen_left = maxf(_frozen_left, duration)
+	_frozen_total = maxf(_frozen_left, 0.01)
+	_cancel_charge()
+	_spore_windup_left = 0.0
+	_stagger_left = maxf(_stagger_left, 0.4)
+	_show_cooking_reaction("冰封 · 第三发")
+	# 用剩余冻结时长驱动外壳，而不是这一发的 duration：
+	# 面团刚被冰沙封上 2.5 秒，接着又吃第三发时，壳不会提前半秒化掉。
+	_show_freeze_shell(_frozen_left, true)
+	if play_sound:
+		CombatSfx.play_ice_freeze(get_parent(), global_position)
+
+
+## 外壳只做一层：连冻两次时把旧壳重新崩一下、融化计时推回去，而不是叠两只壳。
+func _show_freeze_shell(duration: float, replay_burst := true) -> void:
+	if is_instance_valid(_freeze_fx):
+		_freeze_fx.call("refresh", duration, replay_burst)
+		return
+	var fx := IceFreezeFx.new()
+	fx.name = "IceFreezeFx"
+	add_child(fx)
+	fx.call("setup", self, duration)
+	_freeze_fx = fx
+
+
+func _melt_freeze_shell() -> void:
+	if is_instance_valid(_freeze_fx):
+		_freeze_fx.call("melt_now")
+		_freeze_fx = null
+
+
 ## 冰沙打在糖浆上：站在糖浆里的东西被一起封进琥珀。
 ## 冻结期间挪不动，且**下一次**受击吃 1.5 倍并被敲碎（见 take_damage）。
 ## 只给一次机会，所以玩家要么马上补刀，要么等它自己化开。
@@ -463,8 +507,12 @@ func take_ice_shot_hit(amount: float, knockback: Vector3, strength: float) -> vo
 			furnace_brain.phase_two.cool_with_ice()
 		apply_slow(strength, 2.5)
 		if enemy_type == "swelling_dough":
-			_frozen_left = 2.5
+			# 第一次冰封才崩冰晶，后面每发只是把时间续上——不然连打会炸成一团白。
+			var was_frozen := _frozen_left > 0.0
+			_frozen_left = maxf(_frozen_left, 2.5)
+			_frozen_total = maxf(_frozen_left, 0.01)
 			_cancel_charge()
+			_show_freeze_shell(_frozen_left, not was_frozen)
 		elif enemy_type == "mushroom" and _spore_windup_left > 0.0:
 			_spore_windup_left = 0.0
 			special_cooldown = 3.0
@@ -480,6 +528,7 @@ func take_ice_shot_hit(amount: float, knockback: Vector3, strength: float) -> vo
 func take_fire_ring_hit(amount: float, knockback: Vector3) -> void:
 	if not dead and enemy_type == "swelling_dough" and _frozen_left > 0.0:
 		_frozen_left = 0.0
+		_melt_freeze_shell()
 		_cancel_charge()
 		_stagger_left = 0.7
 		amount *= 1.5
@@ -523,7 +572,10 @@ func _update_cooking_feedback() -> void:
 	if _amber_left > 0.0:
 		_cooking_feedback.update_status("琥珀·下一击碎裂", Color("ffcf7a"), "shatter", _amber_left / 3.5)
 	elif _frozen_left > 0.0:
-		_cooking_feedback.update_status("冰冻·可碎裂", Color("b7eaff"), "ice", _frozen_left / 2.5)
+		# 只有膨胀面团被冰封时是"可碎裂"（补一发火圈敲开）；
+		# 其他敌人只是动不了，别给玩家一个敲得开的错觉。
+		var frozen_label := "冰冻·可碎裂" if enemy_type == "swelling_dough" else "冰封·动不了"
+		_cooking_feedback.update_status(frozen_label, Color("b7eaff"), "ice", _frozen_left / maxf(_frozen_total, 0.01))
 	elif _spore_windup_left > 0.0:
 		_cooking_feedback.update_status("蓄孢中", Color("e8b9ff"), "spore", _spore_windup_left / SPORE_WINDUP)
 	elif enemy_type == "cargo_loader" and windup_time > 0.0:

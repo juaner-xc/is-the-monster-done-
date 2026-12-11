@@ -1,6 +1,8 @@
 extends Area3D
 const CombatSfx := preload("res://scripts/combat_sfx.gd")
 const Syrup := preload("res://scripts/cooking_syrup.gd")
+const Steam := preload("res://scripts/snow_steam.gd")
+const SteamVent := preload("res://scripts/steam_pan_vent.gd")
 
 const ICE_SPEAR_SCENE: PackedScene = preload("res://assets/models/ice_spear.glb")
 # 惰性加载冰矛预设，避免引擎全局 class_name 注册完成前 preload 触发循环依赖报错
@@ -14,6 +16,8 @@ var slow_strength := 0.0
 var lifetime := 2.2
 var _hits_left := 1
 var _hit_targets: Dictionary = {}
+var _heat_shot := false
+var _heat_shooter: RID
 var mesh_instance: MeshInstance3D
 var _ice_node: Node3D = null
 var _lance_scene: PackedScene = null
@@ -150,10 +154,35 @@ func _on_lance_finished() -> void:
 	queue_free()
 
 
+func configure_heat_shot(start: Vector3, heading: Vector3, shooter: CharacterBody3D) -> void:
+	_heat_shot = true
+	_heat_shooter = shooter.get_rid()
+	collision_layer = 0
+	collision_mask = 0
+	monitoring = false
+	lifetime = 1.45
+	speed = 28.0
+	configure(start, heading, 0.0, 0.0)
+	reset_physics_interpolation()
+
+
 func _physics_process(delta: float) -> void:
 	if _glacilux_lance != null:
 		return  # 冰沙弹：飞行与生命周期由 Glacilux 冰矛接管
-	global_position += direction * speed * delta
+	var next := global_position + direction * speed * delta
+	if _heat_shot:
+		var query := PhysicsRayQueryParameters3D.create(global_position, next, 3 | SteamVent.HEAT_LAYER, [_heat_shooter])
+		query.collide_with_areas = true
+		query.hit_from_inside = true
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			if hit.collider.get_script() == SteamVent:
+				hit.collider.receive_heat()
+			elif Steam.is_snow_hit(hit):
+				Steam.burst_on_snow(get_parent(), hit.position, hit.normal)
+			queue_free()
+			return
+	global_position = next
 	lifetime -= delta
 	if lifetime <= 0.0:
 		queue_free()

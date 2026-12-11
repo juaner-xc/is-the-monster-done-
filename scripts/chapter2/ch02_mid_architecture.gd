@@ -4,6 +4,7 @@ extends Node3D
 ## 鍙礋璐?2F锛屼笉鍔?1F / 3F / 4F 鐨勬棦鏈夊唴瀹广€?
 
 const FENCE_MODEL := "res://assets/chapter2/models/spooky_fence.glb"
+const HEAT := preload("res://scripts/chapter2/ch02_heat_haze.gd")
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
 
 const FLOOR_Y := 5.22
@@ -806,6 +807,10 @@ func _boss_floor(center: Vector3, radius: float, floor_y: float) -> void:
 	lava.position = center + Vector3(0, 0.12, 0)
 	lava.material_override = MAT.lava_pool()
 	add_child(lava)
+	for z in [-8.5, 0.0, 8.5]:
+		var haze := HEAT.place(lava, Vector3(0, 0.95, z), Vector2(8.4, 1.9), 3.0, 45.0, false)
+		haze.name = "TrenchHeatHaze_%s" % z
+		haze.rotation.y = PI * 0.5
 	for sx in [-1.15, 1.15]:
 		_box(Vector3(0.4, 0.35, 28.0),
 			center + Vector3(sx, 0.30, 0), MAT.stone(Color(0.22, 0.20, 0.18)), false)

@@ -2,6 +2,9 @@ extends Node3D
 ## 爆炒火圈每第三次触发时挂在敌人身上的燃烧效果：2 秒持续伤害 + 火焰/蓝光。
 ## 通过 host.take_damage() 结算，所以雪原敌人与第二章敌人都能共用。
 
+const CombatSfx := preload("res://scripts/combat_sfx.gd")
+const IGNITE_SOUND := preload("res://assets/Audio/sfx-enemy-ignite.mp3")
+
 const DURATION := 2.0
 const TICK := 0.2
 
@@ -11,6 +14,7 @@ var burn_left := DURATION
 var _tick_acc := 0.0
 var _elapsed := 0.0
 var _ended := false
+var _fade_id := 0
 var _flames: GPUParticles3D
 var _blue: GPUParticles3D
 var _light: OmniLight3D
@@ -32,6 +36,9 @@ static func apply(host: Node, dps: float, duration: float = DURATION) -> void:
 
 
 func refresh(dps: float, duration: float) -> void:
+	if _ended:
+		_tick_acc = 0.0
+		_play_ignite()
 	burn_dps = maxf(burn_dps, dps)
 	burn_left = maxf(burn_left, duration)
 	_ended = false
@@ -50,6 +57,11 @@ func _ready() -> void:
 	_build_flames()
 	_build_blue_base()
 	_build_light()
+	_play_ignite()
+
+
+func _play_ignite() -> void:
+	CombatSfx.play(host, global_position, IGNITE_SOUND, -6.0, 0.06, 30.0)
 
 
 func _build_flames() -> void:
@@ -178,5 +190,8 @@ func _physics_process(delta: float) -> void:
 			_blue.emitting = false
 		if _light != null:
 			_light.light_energy = 0.0
+		_fade_id += 1
+		var fade_id := _fade_id
 		await get_tree().create_timer(0.6).timeout
-		queue_free()
+		if _ended and fade_id == _fade_id:
+			queue_free()

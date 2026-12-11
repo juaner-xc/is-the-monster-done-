@@ -4,7 +4,7 @@
 [ext_resource type="PackedScene" uid="uid://byxd6qc10ijjs" path="res://assets/Blender/Trees/TreeL.blend" id="5_tl"]
 [ext_resource type="PackedScene" uid="uid://dh6rcoatr221j" path="res://assets/Blender/Trees/TreeM.blend" id="6_tm"]
 [ext_resource type="PackedScene" uid="uid://bcta7b1eomtda" path="res://assets/Blender/Trees/TreeS.blend" id="7_ts"]
-[ext_resource type="PackedScene" uid="uid://63ccisyp04vb" path="res://scenes/snow_fall.tscn" id="8_snowfall"]
+[ext_resource type="Script" path="res://scripts/snow_weather_controller.gd" id="8_snowfall"]
 [ext_resource type="PackedScene" path="res://scenes/snow_dining_house.tscn" id="10_house"]
 [ext_resource type="PackedScene" path="res://scenes/mountain_snow.tscn" id="11_mtn"]
 [ext_resource type="PackedScene" path="res://scenes/ice_cave.tscn" id="12_cave"]
@@ -166,7 +166,7 @@ shadow_max_distance = 70.0
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=927843120]
 environment = SubResource("Environment_env")
 
-[node name="Floor" type="StaticBody3D" parent="." unique_id=12854740]
+[node name="Floor" type="StaticBody3D" parent="." unique_id=12854740 groups=["heat_reactive_snow"]]
 
 [node name="North" type="MeshInstance3D" parent="Floor"]
 position = Vector3(0.000, 0, -192.285)
@@ -499,7 +499,8 @@ transform = Transform3D(0.8243198, 0, -0.384789, 0, 0.9097064, 0, 0.384789, 0, 0
 [node name="SnowPine069" parent="Trees" instance=ExtResource("7_ts")]
 transform = Transform3D(0.8787429, 0, -0.6744473, 0, 1.107731, 0, 0.6744473, 0, 0.8787429, 192.3776, 0, 32.33896)
 
-[node name="snow_fall" parent="." unique_id=404775313 instance=ExtResource("8_snowfall")]
+[node name="SnowWeatherController" type="Node3D" parent="." unique_id=404775313]
+script = ExtResource("8_snowfall")
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=462440537]
 transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 15, 10)

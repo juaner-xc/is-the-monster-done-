@@ -170,7 +170,7 @@ func open_journal() -> void:
 	if RunState.has_item("_snow_puzzle_records_seen"):
 		entries.append("礼堂旧索引　03 雪原补给 · 07 山口旧运输道 · 11 镇外货棚。")
 	if RunState.has_snow_hall_route_clue():
-		entries.append("旧运输路线图　第 07 线经过雪埋货车，随后通往山口。")
+		entries.append("第 07 线　旧索引里的「山口旧运输道」。沿线先经过雪埋货车，再到山口。")
 	if RunState.has_item("snow_transport_manifest"):
 		entries.append("随车货单　第 07 线，终点名称被涂去了。")
 	if RunState.has_item("snow_transport_record"):
@@ -245,7 +245,7 @@ func _select_route(code: String) -> void:
 	_matched = true
 	_choosing = false
 	_feedback.add_theme_color_override("font_color",Color("ead3a0"))
-	_feedback.text = "第 07 线吻合。路线图上的交弧标记，就在雪路那辆翻倒的运输车旁。去看看车上是否还留着随车记录。"
+	_feedback.text = "第 07 线就是旧索引里的「山口旧运输道」。图上的交弧标记对应那辆翻倒的货车，去看看车上是否还留着随车记录。"
 	for button in _route_buttons: button.disabled = true
 	_close_button.text = "记下第 07 线 · F / Enter"
 	_close_button.grab_focus()
@@ -262,13 +262,12 @@ func _close_card() -> void:
 	Input.mouse_mode = _mouse_before
 	if should_unlock and not RunState.has_snow_hall_route_clue():
 		RunState.give_item("_snow_hall_route_matched")
-		RunState.give_item("old_transport_map")
 		if RunState.save_progress() != OK:
 			RunState.take_item("_snow_hall_route_matched")
-			RunState.take_item("old_transport_map")
 			_game.hud.show_notice("线索未保存 · 再按 F 比对")
 			return
-		_game.hud.show_notice("已记下第 07 线 · 前往雪埋货车 · 按 J 查看手记")
+		_game.refresh_snow_minimap()
+		_game.hud.show_notice("已标出雪埋货车 · 按 M 查看地图 · 按 J 查看手记")
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(_modal) or event.is_echo(): return

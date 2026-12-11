@@ -3,15 +3,16 @@ extends Node3D
 ## 冰堡主人交互（doubao 模型，女性）。支持：
 ##  · 初始按 F 问路，带着路上捡到的钥匙时可以顺便归还。
 ##  · 还钥匙 → 门开 → 豆包经门洞走人大厅（多路点+随坡爬升高度），到画像前站定
-##  · 还钥匙后进堡，豆奶赠送旧食谱并指向礼堂的路线图。
+##  · 还钥匙后进堡，豆奶赠送旧食谱和雪原路线图。
 ##  · 食谱解锁后回到门房，保留可选买火柴支线。
 ##  · 普通对话面板样式同食堂肯德齐，F/Enter 逐句推进，对话期间暂停游戏
 const INTERACT_RANGE := 3.4
 const WALK_SPEED := 1.65
+const TURN_SPEED := 8.0
+const PORTRAIT_FACE_RANGE := 5.0
 const STRIDE_LENGTH := 0.93
 const WALK_SHADER := preload("res://assets/shaders/dounai_walk.gdshader")
 
-var _player_near := false
 var _prompt: Label3D
 var _walk_material: ShaderMaterial
 var _castle: Node3D
@@ -46,7 +47,8 @@ var _reward_clock := 0.0
 
 # 画像/喷泉前站位（冰堡本地坐标，由 _castle.global_position 换算到世界）
 # 喷泉碰撞半径 4.0（中心 z=-6.15），站位取 z=-1.6 保证站在泉外
-const PORTRAIT_STAND_LOCAL := Vector3(-2.1, 0.0, -1.5)
+const PORTRAIT_STAND_LOCAL := Vector3(-2.1, 1.2, -1.5)
+const HALL_APPROACH_LOCAL := Vector3(0.0, 1.2, 5.0)
 
 
 func _ready() -> void:
@@ -59,15 +61,6 @@ func _ready() -> void:
 	_setup_walk_material()
 	_build_prompt()
 	_build_ui()
-	var area := Area3D.new()
-	var cs := CollisionShape3D.new()
-	var shape := SphereShape3D.new()
-	shape.radius = INTERACT_RANGE
-	cs.shape = shape
-	area.add_child(cs)
-	area.body_entered.connect(_on_body_entered)
-	area.body_exited.connect(_on_body_exited)
-	add_child(area)
 
 
 func _setup_walk_material() -> void:
@@ -86,7 +79,9 @@ func _setup_walk_material() -> void:
 func _restore_portrait_position() -> void:
 	_resolve_castle()
 	if is_instance_valid(_castle):
-		global_position = _castle.to_global(PORTRAIT_STAND_LOCAL + Vector3.UP * 1.2)
+		global_position = _castle.to_global(PORTRAIT_STAND_LOCAL)
+		_face_portrait_visitor(PI)
+		reset_physics_interpolation()
 	_walk_done = true
 
 
@@ -165,14 +160,9 @@ func _resolve_castle() -> void:
 		_castle = get_tree().get_first_node_in_group("ice_castle") as Node3D
 
 
-func _on_body_entered(b: Node3D) -> void:
-	if b.is_in_group("Player"):
-		_player_near = true
-
-
-func _on_body_exited(b: Node3D) -> void:
-	if b.is_in_group("Player"):
-		_player_near = false
+func _player_in_talk_range() -> bool:
+	var player := get_tree().get_first_node_in_group("Player") as Node3D
+	return player != null and global_position.distance_squared_to(player.global_position) <= INTERACT_RANGE * INTERACT_RANGE
 
 
 func _process(delta: float) -> void:
@@ -183,6 +173,8 @@ func _process(delta: float) -> void:
 	_update_prompts()
 	if _walking and not get_tree().paused:
 		_advance_walk(delta)
+	elif awaiting_portrait_dialogue() and not get_tree().paused:
+		_face_portrait_visitor(delta * TURN_SPEED)
 
 
 func task_target() -> Vector3:
@@ -198,7 +190,7 @@ func _update_prompts() -> void:
 		_prompt.text = "F · 与豆奶交谈"
 		if not _after_key and RunState.has_item("ice_castle_keys"):
 			_prompt.text = "F · 将钥匙还给豆奶"
-		_prompt.visible = _player_near and not _open and not _walking and not Engine.is_editor_hint()
+		_prompt.visible = not _open and not _walking and not Engine.is_editor_hint() and _player_in_talk_range()
 
 
 func head_to_door() -> void:
@@ -206,7 +198,7 @@ func head_to_door() -> void:
 	if not is_instance_valid(_castle):
 		return
 	_waypoints = [
-		_castle.to_global(Vector3(0, 1.2, 5.0)),
+		_castle.to_global(HALL_APPROACH_LOCAL),
 		_castle.to_global(Vector3(0, 1.2, 14.9)),
 		_castle.to_global(Vector3(0, 1.2, 19.78)),
 		_castle.to_global(Vector3(0, 0.6, 20.22)),
@@ -264,8 +256,7 @@ func _advance_walk(delta: float) -> void:
 	var distance := Vector2(offset.x, offset.z).length()
 	var step_distance := minf(WALK_SPEED * delta, distance)
 	if distance > 0.0001:
-		# 导入后的模型面向本地 -X。
-		global_rotation.y = rotate_toward(global_rotation.y, atan2(offset.z, -offset.x), delta * 8.0)
+		_face_direction(offset, delta * TURN_SPEED)
 		global_position += offset * (step_distance / distance)
 	_walk_distance += step_distance
 	var weight := smoothstep(0.0, 0.23, _walk_distance)
@@ -278,6 +269,25 @@ func _advance_walk(delta: float) -> void:
 		_wp_index += 1
 		_walking = _wp_index < _waypoints.size()
 		_walk_done = not _walking
+
+
+func _face_portrait_visitor(max_turn: float) -> void:
+	var player := get_tree().get_first_node_in_group("Player") as Node3D
+	if player != null:
+		var offset := player.global_position - global_position
+		if offset.length_squared() <= PORTRAIT_FACE_RANGE * PORTRAIT_FACE_RANGE:
+			_face_direction(offset, max_turn)
+			return
+	if is_instance_valid(_castle):
+		_face_direction(_castle.to_global(HALL_APPROACH_LOCAL) - global_position, max_turn)
+
+
+func _face_direction(offset: Vector3, max_turn: float) -> void:
+	if Vector2(offset.x, offset.z).length_squared() < 0.0001:
+		return
+	# 豆奶网格的脸朝本地 +X。
+	var target_yaw := atan2(-offset.z, offset.x)
+	global_rotation.y = rotate_toward(global_rotation.y, target_yaw, max_turn)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -298,7 +308,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_advance()
 		return
-	if Engine.is_editor_hint() or not _player_near or get_tree().paused:
+	if Engine.is_editor_hint() or get_tree().paused or not _player_in_talk_range():
 		return
 	if event is InputEventKey:
 		var ek := event as InputEventKey
@@ -445,7 +455,10 @@ func _close() -> void:
 				var previous_ingredients: Dictionary = inventory.ingredients.duplicate()
 				var previous_journal := RunState.cooking_journal.duplicate()
 				var portrait_seen := RunState.snow_portrait_seen
+				var had_map := RunState.has_item("old_transport_map")
 				RunState.give_item("old_recipe_book")
+				if not had_map:
+					RunState.give_item("old_transport_map")
 				RunState.magic_recipe_received = true
 				RunState.snow_portrait_seen = true
 				inventory.add_ingredient("fruit",2)
@@ -456,12 +469,14 @@ func _close() -> void:
 					_show_recipe_reward()
 				else:
 					RunState.take_item("old_recipe_book")
+					if not had_map:
+						RunState.take_item("old_transport_map")
 					RunState.magic_recipe_received = false
 					RunState.snow_portrait_seen = portrait_seen
 					RunState.cooking_journal.assign(previous_journal)
 					inventory.ingredients = previous_ingredients
 					inventory.changed.emit()
-					get_tree().current_scene.hud.show_notice("食谱还在豆奶手里 · 再按 F 交谈")
+					get_tree().current_scene.hud.show_notice("食谱和路线图还在豆奶手里 · 再按 F 交谈")
 		"delivery":
 			if RunState.take_item("matches"):
 				RunState.match_girl_stage = 3
@@ -473,6 +488,8 @@ func _close() -> void:
 
 
 func _start_recipe_dialogue() -> void:
+	_face_portrait_visitor(PI)
+	reset_physics_interpolation()
 	_dialogue_kind = "recipe"
 	_start_dialogue([
 		"这座冰堡，是为了纪念一位很久以前来到这里的魔法师而建造的。",
@@ -495,7 +512,7 @@ func _start_recipe_dialogue() -> void:
 		"那有什么关系？剩下的空白，就留给你慢慢写满吧！",
 		"……谢谢你！",
 		"等你研究出什么好吃的料理，记得回来请我尝尝哦！",
-		"你不是在找回家的路吗？礼堂里还留着一张旧运输图。相框下面夹着一点旧纸，兴许能帮你认出来是哪条线。",
+		"对了，这张雪原路线图也给你。图上的数字是以前的货运线路编号。要找通往山口的旧路，先看看礼堂相框下面那半张货签，再去对照墙上的原图。",
 	], ["豆奶", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "奶蛙", "豆奶", "奶蛙", "豆奶", "豆奶"])
 
 
@@ -581,6 +598,7 @@ func _show_recipe_reward_card() -> void:
 	icon.set_kind("ice_shot")
 	_reward_text(book, "魔法水果 + 冰块", Vector2(635, 355), Vector2(420, 35), 22)
 	_reward_text(book, "故事还没有写完，\n剩下的每一页，都由你亲手书写。", Vector2(635, 399), Vector2(420, 80), 21)
+	_reward_text(book, "获得雪原路线图\n地图已解锁 · 按 M 打开", Vector2(150, 360), Vector2(420, 80), 24)
 	_reward_text(book, "[F / Enter / Esc] 继续旅途", Vector2(300, 585), Vector2(570, 40), 22, Color("e9ce97"))
 	book.modulate.a = 0.0
 	var tween := create_tween()
@@ -613,7 +631,8 @@ func _close_recipe_reward() -> void:
 	game.recipe_arrival_active = false
 	get_tree().paused = false
 	Input.mouse_mode = _saved_mouse
-	game.hud.show_notice("旧食谱、魔法水果 ×2、冰块 ×2 已入包 · 按 R 随身备餐")
+	game.refresh_snow_minimap()
+	game.hud.show_notice("雪原路线图已入包 · 按 M 查看地图 · 按 R 随身备餐")
 	head_to_door()
 
 
@@ -629,8 +648,8 @@ func _begin_after_key_walk() -> void:
 			_castle.to_global(Vector3(0.0, 0.6, 20.22)),
 			_castle.to_global(Vector3(0.0, 1.2, 19.78)),
 			_castle.to_global(Vector3(0.0, 1.2, 14.9)),
-			_castle.to_global(Vector3(0.0, 1.2, 5.0)),
-			_castle.to_global(PORTRAIT_STAND_LOCAL + Vector3.UP * 1.2),
+			_castle.to_global(HALL_APPROACH_LOCAL),
+			_castle.to_global(PORTRAIT_STAND_LOCAL),
 		]
 	else:
 		_waypoints = [

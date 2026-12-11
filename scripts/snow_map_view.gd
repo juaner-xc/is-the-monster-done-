@@ -86,7 +86,7 @@ func _scale() -> float:
 ## 只查一次：递归遍历整棵场景树，按节点名识别树 / 推车 / 板条箱 / 货箱 / 大包 / 冰桶 / 冰粽 / 巨石
 ## 注意本版本 Node.find_children() 对运行时节点返回空，故自己递归
 func _cache_objects() -> void:
-	if hall_search or _objs_done or game == null or not is_instance_valid(game):
+	if _objs_done or game == null or not is_instance_valid(game):
 		return
 	_objs_done = true
 	_collect_objects(game)
@@ -179,7 +179,7 @@ func _draw() -> void:
 		var gb := project(Vector2(185.0, float(gz)))
 		draw_line(ga, gb, Color(0.55, 0.72, 0.88, 0.12), 1)
 
-	var paths := [] if hall_search else [SnowRoute.MAIN_PATH, SnowRoute.PASS_PATH, SnowRoute.TOWN_PATH, SnowRoute.DINING_TOWN_PATH]
+	var paths := [SnowRoute.MAIN_PATH, SnowRoute.PASS_PATH, SnowRoute.TOWN_PATH, SnowRoute.DINING_TOWN_PATH]
 	for path in paths:
 		var side_route: bool = path == SnowRoute.TOWN_PATH or path == SnowRoute.DINING_TOWN_PATH
 		var color := Color("3f9387") if side_route else Color("4b82bb")
@@ -227,18 +227,17 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([m + Vector2(-1.1, 0.55) * ms, m + Vector2(1.1, 0.55) * ms, m + Vector2(0, -1.0) * ms]), C_MOUNTAIN)
 	draw_colored_polygon(PackedVector2Array([m + Vector2(-1.1, 0.55) * ms, m + Vector2(0, 0.55) * ms, m + Vector2(0, -0.15) * ms]), Color(0.55, 0.62, 0.72, 0.6))
 
-	if not hall_search:
-		# 摩天轮（金圈高亮，可乘坐）
-		var w := project(Vector2(38, -160))
-		var wr := 9.0 * s * 2.2
-		draw_circle(w, wr, Color(0.9, 0.72, 0.3, 0.16))
-		draw_arc(w, wr, 0, TAU, 28, Color("e8bc66"), 2)
-		draw_line(w + Vector2(-wr, 0), w + Vector2(wr, 0), Color(0.9, 0.72, 0.3, 0.5), 1)
-		draw_line(w + Vector2(0, -wr), w + Vector2(0, wr), Color(0.9, 0.72, 0.3, 0.5), 1)
+	# 摩天轮（金圈高亮，可乘坐）
+	var w := project(Vector2(38, -160))
+	var wr := 9.0 * s * 2.2
+	draw_circle(w, wr, Color(0.9, 0.72, 0.3, 0.16))
+	draw_arc(w, wr, 0, TAU, 28, Color("e8bc66"), 2)
+	draw_line(w + Vector2(-wr, 0), w + Vector2(wr, 0), Color(0.9, 0.72, 0.3, 0.5), 1)
+	draw_line(w + Vector2(0, -wr), w + Vector2(0, wr), Color(0.9, 0.72, 0.3, 0.5), 1)
 
 	# 树 / 推车 / 板条箱 / 货箱 / 大包 / 冰桶 / 冰粽 / 巨石（运行时抓取，按类型画符号）
 	var ti := 0
-	for e in ([] if hall_search else _obj_pts):
+	for e in _obj_pts:
 		var op: Vector2 = e["pos"]
 		var t := e["type"] as String
 		var t2 := project(op)
@@ -274,8 +273,6 @@ func _draw() -> void:
 		var c := project(lm[0] as Vector2)
 		var dim: Vector2 = (lm[1] as Vector2) * s
 		var kind := lm[2] as String
-		if hall_search and kind != "hall":
-			continue
 		match kind:
 			"house":
 				draw_rect(Rect2(c - dim * 0.5, dim), C_HOUSE)
@@ -306,9 +303,7 @@ func _draw() -> void:
 			"rock":
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-dim.x * 0.5, dim.y * 0.4), c + Vector2(-dim.x * 0.1, -dim.y * 0.5), c + Vector2(dim.x * 0.5, dim.y * 0.4)]), C_ROCK)
 
-	if hall_search:
-		_draw_name(Vector2(SnowRoute.HALL.x, SnowRoute.HALL.z), "雪原礼堂", Vector2(-88, 4))
-	elif not small:
+	if not small:
 		_draw_name(Vector2(SnowRoute.DINING_HALL.x, SnowRoute.DINING_HALL.z), "肯德齐食堂")
 		_draw_name(Vector2(SnowRoute.HALL.x, SnowRoute.HALL.z), "雪原礼堂", Vector2(-86, 4))
 		_draw_name(Vector2(SnowRoute.WHEEL.x, SnowRoute.WHEEL.z), "摩天轮")
@@ -325,8 +320,7 @@ func _draw() -> void:
 		draw_string(font, Vector2(18, size.y - 20), "蓝线 主线    绿线 圣诞小镇支线", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, C_CAVE)
 
 	# 出生点：白环
-	if not hall_search:
-		draw_arc(project(Vector2.ZERO), 5.0 * s, 0, TAU, 18, Color("ffffff"), 2)
+	draw_arc(project(Vector2.ZERO), 5.0 * s, 0, TAU, 18, Color("ffffff"), 2)
 
 	if board_display:
 		for entry in [[Vector2(54,-53),"03"],[Vector2(-21,-127),"07"],[Vector2(62,-12),"11"]]:

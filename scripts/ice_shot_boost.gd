@@ -11,6 +11,8 @@ const CORE_TEX := preload("res://assets/vfx/projectile02/Flare02.png")
 const TRAIL_TEX := preload("res://assets/vfx/projectile02/Texture05.png")
 const BEAM_TEX := preload("res://assets/vfx/projectile01/Beam01.png")
 const SHATTER_PATH := "res://addons/glacilux_fx/presets/3d/impact_shards.tscn"
+## 第三发的落点效果：冻住。前两发只是减速，这一发让目标彻底动不了。
+const FREEZE_TIME := 2.0
 
 var target: Node3D
 var velocity := Vector3.ZERO
@@ -247,6 +249,10 @@ func _impact(enemy: Node3D, point: Vector3) -> void:
 			enemy.take_damage(damage, knockback)
 			if slow > 0.0 and enemy.has_method("apply_slow"):
 				enemy.apply_slow(slow, 3.0)
+		# 第三发的意义不是伤害，是冻住。放在伤害之后：这一发直接打死就不必再冻。
+		# freeze() 内部会挡掉 Boss 和已死亡目标，也会自己放冻结音效。
+		if enemy.has_method("freeze"):
+			enemy.freeze(FREEZE_TIME)
 	queue_free()
 
 

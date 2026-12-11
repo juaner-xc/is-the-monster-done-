@@ -318,6 +318,7 @@ func _build_interior() -> void:
 	room.position.y = .02
 	room.basis = _basis
 	add_child(room)
+	room.add_to_group("snow_shelter_room")
 	_box(room,"IndoorFloor",Vector3(2.7,.06,3.0),Vector3(0,.03,0),_mat(Color("714b32")))
 	_box(room,"Rug",Vector3(1.65,.025,1.15),Vector3(0,.075,-.20),_mat(Color("7b2938")))
 	var lamp := OmniLight3D.new()

@@ -286,6 +286,13 @@ var wall_portal_unlocked := false
 var quest_items: Dictionary = {}
 var ice_castle_keys_returned := false
 
+const GACHA_COIN := "gacha_coin"
+const GACHA_COIN_COLLECTED := "_gacha_coin_collected"
+
+func give_gacha_coin() -> void:
+	give_item(GACHA_COIN)
+	quest_items[GACHA_COIN_COLLECTED] = 1
+
 func give_item(id: String, n := 1) -> void:
 	quest_items[id] = quest_items.get(id, 0) + n
 
@@ -389,7 +396,11 @@ func collect_gear(id: String) -> bool:
 	return false
 
 
+signal progress_changed
+
+
 func save_progress() -> Error:
+	progress_changed.emit()
 	if not PERSIST_PROGRESS:
 		return OK
 	var config := ConfigFile.new()
@@ -504,6 +515,8 @@ func load_progress() -> void:
 			match_girl_stage = 2
 		elif has_item("coins"):
 			match_girl_stage = 1
+	if (magic_recipe_received or has_snow_hall_route_clue()) and not has_item("old_transport_map"):
+		give_item("old_transport_map")
 	recipe_arrival_seen = bool(config.get_value("cinematics", "recipe_arrival_seen", false))
 	player_name = String(config.get_value("hero", "name", "")).strip_edges().substr(0, 18)
 	chapter_id = String(config.get_value("journey", "chapter", "snow"))

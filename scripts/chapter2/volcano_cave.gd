@@ -7,6 +7,10 @@ const CavePlayerScript = preload("res://scripts/chapter2/cave_player.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 const CameraScript = preload("res://scripts/third_person_camera.gd")
 const CaveEntranceScript = preload("res://scripts/chapter2/cave_entrance.gd")
+const HEAT := preload("res://scripts/chapter2/ch02_heat_haze.gd")
+const LAVA_ATMOSPHERE := preload("res://scripts/chapter2/ch02_lava_atmosphere.gd")
+const CAVERN := preload("res://scripts/chapter2/ch02_cavern.gd")
+const ROUTE_BASALT := preload("res://assets/chapter2/materials/mat_route_basalt.tres")
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
 const OBJECTIVE_SCRIPT := preload("res://scripts/chapter2/ch02_objective.gd")
 
@@ -52,6 +56,9 @@ const HUB_ORIGIN := Vector3(-39.0, 0.52, 20.0)
 var player: CavePlayer
 var travel_backpack = preload("res://scripts/travel_kitchen.gd").new()
 var game_camera: Camera3D
+var _furnace_haze: MeshInstance3D
+var _furnace_boss: Ch02Boss
+var _furnace_heat := 2.4
 var _topo_stairs_gate: Node3D
 var _entry_handoff_active := false
 
@@ -144,8 +151,6 @@ func _ready() -> void:
 	# 渲染预算（距离淡出）之后再建，避免被 24 m 淡出掐掉。
 	_build_main_furnace()
 	_build_boss_boiler()
-	_raise_shell_over_furnace()
-	_remove_shell_over_boss()
 	_build_axis_banners()
 	_build_abandoned_warehouse()
 	_build_hud()
@@ -173,6 +178,10 @@ func _ready() -> void:
 		elif CinematicFlow.hold.visible:
 			CinematicFlow.dissolve_hold(CinematicFlow.hold_dissolve)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set("ch02_heat_player", Vector4.ZERO)
 
 
 ## 第二章的骨架：沿主路把火山石台地一层层垒起来。
@@ -245,12 +254,10 @@ func _build_workshop_hub() -> void:
 	workshop_hub.bind_host(player, game_camera)
 
 
-## 第二章的氛围三件套：灰烬、岩浆反光、洞顶熔岩钟乳。
-## 都是低成本但立刻有「空气感」的东西，不改模型也能改变画面。
+## 生活区灰烬、近场岩浆光和隧道补光。
 func _build_atmosphere() -> void:
 	_build_ash()
 	_build_lava_glow()
-	_build_lava_stalactites()
 	_raise_ceiling_props()
 	_build_tunnel_fill()
 
@@ -309,8 +316,8 @@ func _apply_three_layer_topology() -> void:
 	_mid_support(KITCHEN_CENTER, Vector2(28.0, 20.0), stone, "Topo_Support_Kitchen", false)
 
 	# L0 → L1：中央大阶梯。梯顶比 2F 地面高 0.4m，直接落回台面。
-	_topo_stairs(Vector3(AXIS_X, L0_Y, 1.0), L1_Y - L0_Y + 0.4, 6.0, stone, "Topo_Stairs_Low_Hub")
-	_mid_bridge(Vector3(AXIS_X, L1_Y, -9.0), Vector3(6.4, 0.4, 4.8), stone, "Topo_Landing_L1")
+	_topo_stairs(Vector3(AXIS_X, L0_Y, 1.0), L1_Y - L0_Y + 0.4, 6.0, ROUTE_BASALT, "Topo_Stairs_Low_Hub")
+	_mid_bridge(Vector3(AXIS_X, L1_Y, -9.0), Vector3(6.4, 0.4, 4.8), ROUTE_BASALT, "Topo_Landing_L1")
 
 	# 运输站/控制区/宴炉：整段北移并上移，x 对齐主炉轴线
 	_topo_move_section(blocks.get("_transport_section"), Vector3(-55.5, 0.0, -64.0))
@@ -318,12 +325,12 @@ func _apply_three_layer_topology() -> void:
 	_topo_move_section(blocks.get("_boss_section"), Vector3(-123.5, 0.0, -122.0))
 
 	# 2F → 3F：广场北沿正中上运输站
-	_topo_stairs(Vector3(STAIR_HUB_X, L1_Y, STAIR_HUB_Z), L2_Y - L1_Y + 0.4, 6.0, stone, "Topo_Stairs_Hub_Transport")
-	_mid_bridge(Vector3(STAIR_HUB_X, L2_Y, -26.0), Vector3(6.4, 0.4, 1.6), stone, "Topo_Landing_L2")
+	_topo_stairs(Vector3(STAIR_HUB_X, L1_Y, STAIR_HUB_Z), L2_Y - L1_Y + 0.4, 6.0, ROUTE_BASALT, "Topo_Stairs_Hub_Transport")
+	_mid_bridge(Vector3(STAIR_HUB_X, L2_Y, -26.0), Vector3(6.4, 0.4, 1.6), ROUTE_BASALT, "Topo_Landing_L2")
 	# 3F → 4F：运输站北沿上控制区
-	_topo_stairs(Vector3(STAIR_CORE_X, L2_Y, STAIR_CORE_Z), L3_Y - L2_Y + 0.4, 6.0, stone, "Topo_Stairs_Transport_Core")
-	_mid_bridge(Vector3(STAIR_CORE_X, L3_Y, -65.0), Vector3(6.4, 0.4, 2.8), stone, "Topo_Landing_L3")
-	_mid_bridge(Vector3(AXIS_X, L3_Y - 0.01, -85.6), Vector3(12.0, 0.4, 3.2), stone, "Topo_Seam_Boss")
+	_topo_stairs(Vector3(STAIR_CORE_X, L2_Y, STAIR_CORE_Z), L3_Y - L2_Y + 0.4, 6.0, ROUTE_BASALT, "Topo_Stairs_Transport_Core")
+	_mid_bridge(Vector3(STAIR_CORE_X, L3_Y, -65.0), Vector3(6.4, 0.4, 2.8), ROUTE_BASALT, "Topo_Landing_L3")
+	_mid_bridge(Vector3(AXIS_X, L3_Y - 0.01, -85.6), Vector3(12.0, 0.4, 3.2), ROUTE_BASALT, "Topo_Seam_Boss")
 	_build_topo_stairs_gate()
 	_build_mid_architecture(stone)
 	_build_transport_pipe()
@@ -697,21 +704,7 @@ func _topo_deck_overlay(center: Vector3, size: Vector2) -> void:
 	var bm := BoxMesh.new()
 	bm.size = Vector3(size.x + 0.1, 0.06, size.y + 0.1)
 	mi.mesh = bm
-	var mat := StandardMaterial3D.new()
-	# 这层原来用 0.40 的浅灰 + 自发光，整块台面在暖光里泛白，
-	# 是「白模感」的主要来源之一。改成冷灰 + 三平面石纹，自发光只留一丝。
-	mat.albedo_color = Color(0.235, 0.24, 0.26)
-	mat.roughness = 0.94
-	var rock := load("res://assets/chapter2/textures/rock_diffuse.png") as Texture2D
-	if rock != null:
-		mat.albedo_texture = rock
-		mat.uv1_triplanar = true
-		mat.uv1_world_triplanar = true
-		mat.uv1_scale = Vector3(0.42, 0.42, 0.42)
-	mat.emission_enabled = true
-	mat.emission = Color(0.05, 0.055, 0.07)
-	mat.emission_energy_multiplier = 0.15
-	mi.material_override = mat
+	mi.material_override = ROUTE_BASALT
 	mi.position = center + Vector3(0, 0.03, 0)
 	add_child(mi)
 
@@ -1022,7 +1015,8 @@ func _build_tunnel_fill() -> void:
 func _build_ash() -> void:
 	var ash := CPUParticles3D.new()
 	ash.name = "AshFall"
-	ash.amount = 420
+	ash.amount = 144
+	ash.fixed_fps = 20
 	ash.lifetime = 18.0
 	ash.preprocess = 14.0
 	ash.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -1058,92 +1052,32 @@ func _build_lava_glow() -> void:
 	var pools := get_node_or_null("Terrain_Main/LavaPools")
 	if pools != null:
 		for pool in pools.get_children():
+			var surface := pool.get_node_or_null("PoolSurface") as MeshInstance3D
+			if surface != null and surface.mesh != null:
+				var bounds := surface.get_aabb()
+				LAVA_ATMOSPHERE.set_pool_rim(surface, minf(bounds.size.x, bounds.size.z) * 0.5)
+			var smoke := pool.get_node_or_null("Smoke") as CPUParticles3D
+			if smoke != null:
+				smoke.emitting = pool.get_index() == 0 or pool.get_index() == 3
+				smoke.amount = 6
+				smoke.fixed_fps = 20
 			var glow := pool.get_node_or_null("PoolGlow") as OmniLight3D
 			if glow != null:
+				glow.visible = pool.get_index() == 0 or pool.get_index() == 3
 				glow.light_color = Color(1.0, 0.42, 0.14)
-				glow.light_energy = 3.0
-				glow.omni_range = 16.0
-			var bounce := OmniLight3D.new()
-			bounce.light_color = Color(1.0, 0.36, 0.1)
-			bounce.light_energy = 1.6
-			bounce.omni_range = 10.0
-			bounce.position = Vector3(0, 0.4, 0)
-			pool.add_child(bounce)
+				glow.light_energy = 1.4
+				glow.omni_range = 12.0
 	var falls := get_node_or_null("Terrain_Main/LavaFalls")
 	if falls != null:
 		for fall in falls.get_children():
-			var node := fall as Node3D
-			if node == null:
-				continue
-			var light := OmniLight3D.new()
-			light.position = Vector3(0, 4.0, 0)
-			light.light_color = Color(1.0, 0.45, 0.16)
-			light.light_energy = 4.2
-			light.omni_range = 22.0
-			node.add_child(light)
+			var smoke := fall.get_node_or_null("Smoke") as CPUParticles3D
+			if smoke != null:
+				smoke.emitting = fall.get_index() % 3 == 0
+				smoke.amount = 7
+				smoke.fixed_fps = 20
 
 
-## 洞顶垂下的熔岩钟乳：垂直方向的视觉锚点，也是「这个洞在烧」的证据
-func _build_lava_stalactites() -> void:
-	var spots := [
-		Vector3(-34.0, 0.0, 36.0),
-		Vector3(-10.0, 0.0, -24.0),
-		Vector3(20.0, 0.0, 32.0),
-	]
-	var meshes := ["stalactite_1.tres", "stalactite_2.tres"]
-	var index := 0
-	for spot in spots:
-		var path := "res://assets/chapter2/meshes/%s" % meshes[index % meshes.size()]
-		index += 1
-		if not ResourceLoader.exists(path):
-			continue
-		var mesh := load(path) as Mesh
-		if mesh == null:
-			continue
-		var aabb := mesh.get_aabb()
-		var scale_factor := 9.0 / maxf(aabb.size.y, 0.001)
-		var ground := _probe_ground(Vector2(spot.x, spot.z))
-		var instance := MeshInstance3D.new()
-		instance.mesh = mesh
-		# 原来是 #30231f 的纯色：背光时整根读成一块纯黑三角（overview 正中央那块）。
-		# 换成带纹理的冷调深岩 + 一丝自发光，剪影边缘才看得出是石头。
-		var basalt := StandardMaterial3D.new()
-		basalt.albedo_color = Color(0.17, 0.165, 0.185)
-		basalt.roughness = 1.0
-		var st_rock := load("res://assets/chapter2/textures/rock_diffuse.png") as Texture2D
-		if st_rock != null:
-			basalt.albedo_texture = st_rock
-			basalt.uv1_triplanar = true
-			basalt.uv1_world_triplanar = true
-			basalt.uv1_scale = Vector3(0.22, 0.22, 0.22)
-		basalt.emission_enabled = true
-		# 钟乳石挂在营地正上方 26 m，地面那些火盆照不到它，背光就是一块纯黑剪影
-		# （overview 机位正中央那块大三角）。自发光模拟洞顶的冷色散射。
-		basalt.emission = Color(0.07, 0.078, 0.105)
-		basalt.emission_energy_multiplier = 1.0
-		instance.material_override = basalt
-		instance.scale = Vector3.ONE * scale_factor
-		instance.position = Vector3(spot.x, ground + 50.0, spot.z)
-		add_child(instance)
-
-		# 尖端下面一小段发光的「滴落」
-		var drip := MeshInstance3D.new()
-		var cylinder := CylinderMesh.new()
-		cylinder.top_radius = 0.06
-		cylinder.bottom_radius = 0.01
-		cylinder.height = 4.0
-		drip.mesh = cylinder
-		drip.position = Vector3(spot.x, ground + 47.5, spot.z)
-		var ember := load("res://assets/chapter2/materials/mat_ember.tres") as Material
-		if ember != null:
-			drip.material_override = ember
-		add_child(drip)
-
-		# 钟乳不挂灯：发光的「滴落」本身够了
-
-
-## 洞顶的旧钟乳石/萤石挂得太低，像贴脸的低模。整体抬高并缩小，
-## 让它们退到洞顶背景里；萤石同时压暗自发光，不再像路灯。
+## 隐藏贴着旧洞顶布置的钟乳石，保留既有萤石装饰。
 func _raise_ceiling_props() -> void:
 	var rocks := get_node_or_null("Terrain_Main/Props/Rocks")
 	if rocks != null:
@@ -1151,13 +1085,7 @@ func _raise_ceiling_props() -> void:
 			if not String(node.name).begins_with("Stalactite"):
 				continue
 			if node is Node3D:
-				var n := node as Node3D
-				n.position.y += 18.0
-				n.scale *= 0.65
-				# Boss 厅正上方那几块巨型钟乳会变成压顶灰板，直接收掉
-				if String(n.name).begins_with("StalactiteBig") \
-						and Vector2(n.position.x - AXIS_X, n.position.z + 102.0).length() < 30.0:
-					n.visible = false
+				(node as Node3D).hide()
 	var fluorite := get_node_or_null("Terrain_Main/Props/Fluorite")
 	if fluorite != null:
 		for node in fluorite.get_children():
@@ -1185,6 +1113,9 @@ func _brighten_cave() -> void:
 	if env != null:
 		env = env.duplicate()
 		world.environment = env
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color("15131a")
+		env.sky = null
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		# 概念图的底色是冷石 + 暖火：环境光给冷调、压低，
 		# 亮度全部交给火盆、熔岩和炉口，画面才有对比而不是一片灰。
@@ -1195,8 +1126,9 @@ func _brighten_cave() -> void:
 		env.glow_enabled = true
 		env.glow_bloom = 0.45
 		env.glow_hdr_threshold = 1.0
-		env.fog_light_color = Color(0.055, 0.05, 0.062)
-		env.fog_density = 0.0072
+		env.fog_light_color = Color(0.091, 0.076, 0.080)
+		env.fog_density = 0.0038
+		env.fog_aerial_perspective = 0.0
 	var fill := DirectionalLight3D.new()
 	fill.name = "PlatformFillLight"
 	fill.rotation_degrees = Vector3(-65.0, -25.0, 0.0)
@@ -1340,6 +1272,11 @@ func _can_show_magic_choice() -> bool:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_furnace_boss):
+		var heat := _furnace_boss.get_furnace_heat()
+		if not is_equal_approx(_furnace_heat, heat):
+			_furnace_heat = move_toward(_furnace_heat, heat, delta * 15.0)
+			_furnace_haze.set("strength_px", _furnace_heat)
 	var modal := false
 	if workshop_hub != null:
 		modal = workshop_hub.is_story_ui_open()
@@ -1369,6 +1306,8 @@ func _process(delta: float) -> void:
 			_dismount_from_cart()
 	if game_camera != null and player != null:
 		game_camera.follow(player, delta, player.shake)
+		var center := player.get_global_transform_interpolated().origin + Vector3.UP * 0.85
+		RenderingServer.global_shader_parameter_set("ch02_heat_player", Vector4(center.x, center.y, center.z, 1.0))
 	# 「去过」按距离记，和地图有没有摊开无关：先逛一圈再打开地图，也该认识走过的那些地方。
 	# 小图重绘才需要每半秒一次，别每帧算。
 	_map_refresh_t += delta
@@ -2433,9 +2372,8 @@ func _build_furnace_city_backdrop() -> void:
 	if shell != null:
 		# Keep the authored cave collision; replace only its flat red visual shell.
 		shell.hide()
-	var cavern := Node3D.new()
-	cavern.name = "VolcanicCavernSky"
-	cavern.set_script(load("res://scripts/chapter2/volcanic_cavern_sky.gd"))
+	var cavern := CAVERN.new()
+	cavern.name = "VolcanicCavern"
 	add_child(cavern)
 
 
@@ -2835,7 +2773,7 @@ func _build_boss_boiler() -> void:
 
 ## 主炉：实体炉膛 + 熔岩瀑布。远景的 FurnaceFacade 保留，作为城市剪影。
 ## 概念图口径：圆炉口 + 双圈环形法兰 + 铆钉、7 m 分股长瀑、不规则岩缘水池、
-## 两侧飞扶壁拱桥。炉口抬到 base+9.5（长瀑配高口），穹顶相应局部抬升。
+## 两侧飞扶壁拱桥和高炉口。
 func _build_main_furnace() -> void:
 	var stone := MAT.stone(Color(0.21, 0.19, 0.175))
 	var trim := MAT.brass(Color(0.31, 0.27, 0.22))
@@ -2843,8 +2781,6 @@ func _build_main_furnace() -> void:
 	var banner := MAT.cloth(Color(0.26, 0.045, 0.025))
 	var z := -117.0
 	var base_y := L3_Y
-	# 炉口抬到 base+9.5（19.38 m，压在 20.5 的旧洞顶之下是不行的——
-	# 配套的 _raise_shell_over_furnace 会把炉体正上方穹顶局部抬到 28 m 左右）
 	var mouth_y := base_y + 11.5
 	var r := 5.2
 	var wall_h := 11.5 + r + 2.0
@@ -2920,6 +2856,17 @@ func _build_main_furnace() -> void:
 	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.material_override = gm
 	add_child(glow)
+
+	# 炉口放在法兰前，过载强度读取千席宴炉实际的蓄力进度。
+	if workshop_hub != null:
+		var blocks := workshop_hub.get("_blocks") as Ch02Blocks
+		if blocks != null:
+			_furnace_boss = blocks.get("_boss") as Ch02Boss
+	if _furnace_boss != null:
+		_furnace_heat = _furnace_boss.get_furnace_heat()
+	_furnace_haze = HEAT.place(self, Vector3(AXIS_X, mouth_y + 1.0, z + 5.5),
+			Vector2(9.8, 10.0), _furnace_heat, 100.0, false)
+	_furnace_haze.name = "MainFurnaceHeatHaze"
 
 	# 环形法兰：内圈铁箍 + 外圈石环 + 一圈铆钉，把炉口读成机械炉
 	var flange_iron := MeshInstance3D.new()
@@ -3029,9 +2976,11 @@ func _build_main_furnace() -> void:
 	pc.height = 0.12
 	pc.radial_segments = 32
 	pool.mesh = pc
-	pool.material_override = load("res://assets/chapter2/materials/mat_lava_pool.tres")
+	pool.material_override = MAT.LAVA_POOL
+	LAVA_ATMOSPHERE.set_pool_rim(pool, pc.top_radius)
 	pool.position = Vector3(AXIS_X, base_y + 0.06, z + 5.5)
 	add_child(pool)
+	LAVA_ATMOSPHERE.add_vent(pool, Vector3(3.0, 0.32, 1.2), pc.top_radius)
 	for i in range(14):
 		var a := TAU * float(i) / 14.0 + 0.19 * sin(float(i) * 2.7)
 		var rr := 8.4 + 0.7 * sin(float(i) * 3.1)
@@ -3187,155 +3136,6 @@ func _build_axis_banners() -> void:
 			tail.position = base + Vector3(side * 0.31, 1.15, 0.42)
 			tail.rotation.z = side * 0.26
 			add_child(tail)
-
-
-## 炉口抬到 base+9.5 之后圆拱顶会顶进穹顶：把炉体正上方那片穹顶
-## 局部平滑抬到 28 m 左右（余弦过渡，半径 24 m）。只改视觉网格，
-## 不碰碰撞体——玩家本来就碰不到 20 m 高的洞顶。
-func _raise_shell_over_furnace() -> void:
-	var shell := get_node_or_null("Terrain_Main/CaveShell/ShellMesh") as MeshInstance3D
-	if shell == null or shell.mesh == null:
-		return
-	var mesh := shell.mesh as ArrayMesh
-	if mesh == null:
-		return
-	var center := Vector2(AXIS_X, -117.0)
-	var rebuilt := false
-	var prim_types: Array[int] = []
-	var surf_arrays: Array = []
-	for s in range(mesh.get_surface_count()):
-		var arrays := mesh.surface_get_arrays(s)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var changed := false
-		for i in range(verts.size()):
-			var v := verts[i]
-			if v.y < 14.0:
-				continue
-			var d := Vector2(v.x, v.z).distance_to(center)
-			if d > 24.0:
-				continue
-			var t := clampf(1.0 - d / 24.0, 0.0, 1.0)
-			t = t * t * (3.0 - 2.0 * t)
-			v.y += 15.0 * t
-			verts[i] = v
-			changed = true
-		if changed:
-			arrays[Mesh.ARRAY_VERTEX] = verts
-			rebuilt = true
-		prim_types.append(mesh.surface_get_primitive_type(s))
-		surf_arrays.append(arrays)
-	if not rebuilt:
-		return
-	# ArrayMesh 不能原地改顶点：先收集全部 surface，再一次清空重建
-	mesh.clear_surfaces()
-	for s in range(surf_arrays.size()):
-		mesh.add_surface_from_arrays(prim_types[s], surf_arrays[s])
-
-
-## Boss 厅正上方不要整块岩壳：直接删掉洞顶三角形，开成真正的天窗。
-func _remove_shell_over_boss() -> void:
-	# 编辑要求：整块岩壳去掉，直接隐藏洞壳，只保留洞外天空与远景
-	var shell_node := get_node_or_null("Terrain_Main/CaveShell") as Node3D
-	if shell_node != null:
-		shell_node.visible = false
-	# 兜底：Boss 厅上方任何仍残留的大块岩板/顶盖一律隐藏
-	for n in find_children("*", "MeshInstance3D", true, false):
-		var mi := n as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		var aabb: AABB = mi.global_transform * mi.get_aabb()
-		if aabb.position.y < 18.0:
-			continue
-		if aabb.size.x < 12.0 or aabb.size.z < 12.0:
-			continue
-		if Vector2(aabb.get_center().x - AXIS_X, aabb.get_center().z + 102.0).length() < 55.0:
-			mi.visible = false
-	return
-	var shell := get_node_or_null("Terrain_Main/CaveShell/ShellMesh") as MeshInstance3D
-	if shell == null or shell.mesh == null:
-		return
-	var mesh := shell.mesh as ArrayMesh
-	if mesh == null:
-		return
-	var center := Vector2(AXIS_X, -102.0)
-	var prim_types: Array[int] = []
-	var surf_arrays: Array = []
-	var rebuilt := false
-	for s in range(mesh.get_surface_count()):
-		var arrays := mesh.surface_get_arrays(s)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var idx = arrays[Mesh.ARRAY_INDEX]
-		var source := PackedInt32Array()
-		if idx == null:
-			source.resize(verts.size())
-			for i in range(verts.size()):
-				source[i] = i
-		else:
-			source = idx as PackedInt32Array
-		var keep := PackedInt32Array()
-		for t in range(0, source.size() - 2, 3):
-			var a := verts[source[t]]
-			var b := verts[source[t + 1]]
-			var c := verts[source[t + 2]]
-			var cy := (a.y + b.y + c.y) / 3.0
-			var cxz := Vector2((a.x + b.x + c.x) / 3.0, (a.z + b.z + c.z) / 3.0)
-			if cy > 14.0 and cxz.distance_to(center) < 42.0:
-				continue
-			keep.append(source[t])
-			keep.append(source[t + 1])
-			keep.append(source[t + 2])
-		arrays[Mesh.ARRAY_INDEX] = keep
-		prim_types.append(mesh.surface_get_primitive_type(s))
-		surf_arrays.append(arrays)
-		rebuilt = true
-	if not rebuilt:
-		return
-	mesh.clear_surfaces()
-	for s in range(surf_arrays.size()):
-		mesh.add_surface_from_arrays(prim_types[s], surf_arrays[s])
-
-
-## 圆形 Boss 厅的顶部需要净空：把洞顶在半径 18m 内整体抬高 12m，
-## 再向外平滑过渡，避免拱廊和城垛被洞顶切成一块灰板。
-func _raise_shell_over_boss() -> void:
-	var shell := get_node_or_null("Terrain_Main/CaveShell/ShellMesh") as MeshInstance3D
-	if shell == null or shell.mesh == null:
-		return
-	var mesh := shell.mesh as ArrayMesh
-	if mesh == null:
-		return
-	var center := Vector2(AXIS_X, -102.0)
-	var rebuilt := false
-	var prim_types: Array[int] = []
-	var surf_arrays: Array = []
-	for s in range(mesh.get_surface_count()):
-		var arrays := mesh.surface_get_arrays(s)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var changed := false
-		for i in range(verts.size()):
-			var v := verts[i]
-			if v.y < 14.0:
-				continue
-			var d := Vector2(v.x, v.z).distance_to(center)
-			if d > 36.0:
-				continue
-			var t := 1.0
-			if d > 24.0:
-				t = 1.0 - (d - 24.0) / 12.0
-				t = t * t * (3.0 - 2.0 * t)
-			v.y += 14.0 * t
-			verts[i] = v
-			changed = true
-		if changed:
-			arrays[Mesh.ARRAY_VERTEX] = verts
-			rebuilt = true
-		prim_types.append(mesh.surface_get_primitive_type(s))
-		surf_arrays.append(arrays)
-	if not rebuilt:
-		return
-	mesh.clear_surfaces()
-	for s in range(surf_arrays.size()):
-		mesh.add_surface_from_arrays(prim_types[s], surf_arrays[s])
 
 
 func _shell_body(center: Vector3, size: Vector3, mat: Material) -> void:

@@ -17,6 +17,7 @@ extends Node3D
 const ROCK_TEX := "res://assets/chapter2/textures/rock_diffuse.png"
 const LAVA_MAT := "res://assets/chapter2/materials/mat_lava_pool.tres"
 const EMBER_MAT := "res://assets/chapter2/materials/mat_ember.tres"
+const HEAT := preload("res://scripts/chapter2/ch02_heat_haze.gd")
 const LAVA_ZONE_SCRIPT := preload("res://scripts/chapter2/ch02_lava_zone.gd")
 
 const BASE_Y := 0.55
@@ -1226,6 +1227,13 @@ func _lava_lake(lake_name: String, cx: float, cz: float, sx: float, sz: float) -
 	node.material_override = _lake_mat if _lake_mat != null else _lava_mat
 	node.position = Vector3(cx, 0.54, cz)
 	add_child(node)
+	# Keep the haze in low bands over the lake rather than covering the horizon.
+	for index in range(3):
+		var x := sx * (float(index) - 1.0) / 3.0
+		var haze := HEAT.place(node, Vector3(x, 1.52, -sz * 0.28),
+				Vector2(sx * 0.30, 3.0), 2.8, 82.0, false)
+		haze.name = "HeatHaze_%d" % index
+		haze.rotation.y = deg_to_rad(12.0 * (float(index) - 1.0))
 	for ix in range(6):
 		for iz in range(2):
 			var p := Vector3(cx - sx * 0.5 + sx * (float(ix) + 0.5) / 6.0, 2.2,

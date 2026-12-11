@@ -4,6 +4,8 @@ extends CharacterBody3D
 const HeroInput = preload("res://scripts/hero_input.gd")
 const AUDIO = preload("res://scripts/chapter2/ch02_audio.gd")
 const Syrup = preload("res://scripts/cooking_syrup.gd")
+## 与第一章共用一张数值表，别在本地另写一套。
+const Balance = preload("res://scripts/combat_balance.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var travel_combat := false
@@ -79,7 +81,7 @@ var dodge_side := 1.0 # 无左右输入时沿用上次侧闪方向，首次默�
 ## 第二章没有伤害来源，计时仅与第一章保持同一套状态机
 var invulnerable_time := 0.0
 var dodge_invulnerable_time := 0.0
-var projectile_damage := 30.0
+var projectile_damage := Balance.SHOT_BASE
 var slow_strength := 0.0
 
 # ---- 战斗：接口与第一章 player.gd 对齐 ----
@@ -88,8 +90,8 @@ signal defeated
 
 var max_health := 100.0
 var health := 100.0
-# 数值直接对齐第一章 player.gd
-var basic_damage := 18.0
+# 数值与第一章共用 combat_balance.gd
+var basic_damage := Balance.MELEE_BASE
 var attack_radius := 2.35
 var damage_multiplier := 1.0
 var shake := Vector3.ZERO
@@ -239,7 +241,8 @@ func _physics_process(delta: float) -> void:
 	if cooking or input_latch:
 		return
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("basic_attack") and attack_cooldown <= 0.0:
-		attack_cooldown = 0.48
+		attack_cooldown = Balance.SWING_INTERVAL
+		skill_cooldown = maxf(skill_cooldown, Balance.SHARED_LOCK)
 		if staff_mode:
 			if spend_dish("ice_shot"):
 				_fire_projectile(true)
@@ -248,7 +251,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			_basic_attack()
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("main_skill") and skill_cooldown <= 0.0:
-		skill_cooldown = 0.62
+		skill_cooldown = Balance.SHOT_INTERVAL
+		attack_cooldown = maxf(attack_cooldown, Balance.SHARED_LOCK)
 		if staff_mode:
 			return
 		if pan_dish == Syrup.SYRUP_DISH:

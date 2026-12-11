@@ -3,6 +3,10 @@
 [ext_resource type="PackedScene" path="res://assets/models/windward_station/windward_station.glb" id="1_tower"]
 [ext_resource type="PackedScene" path="res://assets/models/windward_station/station_skiff.glb" id="2_skiff"]
 [ext_resource type="Script" path="res://scripts/windward_station.gd" id="3_station"]
+[ext_resource type="Script" path="res://scripts/steam_pan_trial.gd" id="4_pan_trial"]
+
+[ext_resource type="PackedScene" path="res://scenes/kendeqi_supply_chest.tscn" id="6_ammo_chest"]
+[ext_resource type="QuadMesh" path="res://assets/vfx/steam/steam_billboard.tres" id="5_steam"]
 
 [sub_resource type="BoxShape3D" id="Box_tower"]
 size = Vector3(7.54, 12.95, 6.6)
@@ -20,18 +24,6 @@ radius = 0.79
 [sub_resource type="BoxShape3D" id="Box_board"]
 size = Vector3(1.93, 2.33, 0.35)
 
-[sub_resource type="Gradient" id="Gradient_sprite"]
-offsets = PackedFloat32Array(0, 0.27, 0.68, 1)
-colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0.76, 1, 1, 1, 0.23, 1, 1, 1, 0)
-
-[sub_resource type="GradientTexture2D" id="Texture_sprite"]
-gradient = SubResource("Gradient_sprite")
-width = 64
-height = 64
-fill = 1
-fill_from = Vector2(0.5, 0.5)
-fill_to = Vector2(1, 0.5)
-
 [sub_resource type="Gradient" id="Gradient_steam"]
 offsets = PackedFloat32Array(0, 0.15, 0.6, 1)
 colors = PackedColorArray(0.88, 0.97, 1, 0.06, 0.94, 0.98, 1, 0.57, 0.89, 0.96, 1, 0.28, 0.89, 0.94, 1, 0)
@@ -39,18 +31,6 @@ colors = PackedColorArray(0.88, 0.97, 1, 0.06, 0.94, 0.98, 1, 0.57, 0.89, 0.96, 
 [sub_resource type="Curve" id="Curve_steam"]
 _data = [Vector2(0, 0.26), 0.0, 0.0, 0, 0, Vector2(0.4, 0.74), 1.0, 1.0, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
 point_count = 3
-
-[sub_resource type="StandardMaterial3D" id="Material_steam"]
-transparency = 1
-shading_mode = 0
-vertex_color_use_as_albedo = true
-albedo_texture = SubResource("Texture_sprite")
-billboard_mode = 1
-billboard_keep_scale = true
-
-[sub_resource type="QuadMesh" id="Quad_steam"]
-material = SubResource("Material_steam")
-size = Vector2(0.95, 0.95)
 
 [node name="WindwardStation" type="Node3D"]
 script = ExtResource("3_station")
@@ -109,7 +89,7 @@ position = Vector3(-2.42, 2.2, 4.73)
 cast_shadow = 0
 amount = 19
 lifetime = 2.35
-mesh = SubResource("Quad_steam")
+mesh = ExtResource("5_steam")
 direction = Vector3(0.24, 1, 0.08)
 spread = 22.0
 gravity = Vector3(0.12, 0.18, 0)
@@ -117,43 +97,6 @@ initial_velocity_min = 0.52
 initial_velocity_max = 0.75
 scale_amount_min = 0.81
 scale_amount_max = 1.54
-scale_amount_curve = SubResource("Curve_steam")
-color_ramp = SubResource("Gradient_steam")
-
-[node name="Skiff" type="Node3D" parent="."]
-position = Vector3(-0.72, 14.25, 2.65)
-
-[node name="SkiffArt" parent="Skiff" instance=ExtResource("2_skiff")]
-
-[node name="SteamJet" type="CPUParticles3D" parent="Skiff"]
-position = Vector3(-0.70, 0.16, 0.56)
-cast_shadow = 0
-amount = 15
-lifetime = 0.81
-mesh = SubResource("Quad_steam")
-direction = Vector3(-0.12, -1, 0.06)
-spread = 21.0
-gravity = Vector3(-0.75, 0.40, 0)
-initial_velocity_min = 1.18
-initial_velocity_max = 1.56
-scale_amount_min = 0.59
-scale_amount_max = 0.90
-scale_amount_curve = SubResource("Curve_steam")
-color_ramp = SubResource("Gradient_steam")
-
-[node name="SteamJetRight" type="CPUParticles3D" parent="Skiff"]
-position = Vector3(0.64, 0.16, 0.56)
-cast_shadow = 0
-amount = 15
-lifetime = 0.81
-mesh = SubResource("Quad_steam")
-direction = Vector3(0.12, -1, 0.06)
-spread = 21.0
-gravity = Vector3(0.75, 0.40, 0)
-initial_velocity_min = 1.18
-initial_velocity_max = 1.56
-scale_amount_min = 0.59
-scale_amount_max = 0.90
 scale_amount_curve = SubResource("Curve_steam")
 color_ramp = SubResource("Gradient_steam")
 
@@ -167,3 +110,24 @@ text = "F  阅读旧试飞记录"
 font_size = 32
 outline_size = 7
 pixel_size = 0.007
+
+[node name="SteamPanTrial" type="Node3D" parent="."]
+script = ExtResource("4_pan_trial")
+
+[node name="HeatShotChest" parent="SteamPanTrial" instance=ExtResource("6_ammo_chest")]
+position = Vector3(4.7, 13, 2.25)
+rotation = Vector3(0, -1.5708, 0)
+
+[node name="HeatShotPrompt" type="Label3D" parent="SteamPanTrial/HeatShotChest"]
+visible = false
+position = Vector3(0, 1.42, 0)
+billboard = 1
+modulate = Color(1, 0.9, 0.72, 1)
+outline_size = 8
+font_size = 32
+pixel_size = 0.007
+
+[node name="Skiff" type="Node3D" parent="SteamPanTrial"]
+position = Vector3(-0.72, 13, 2.65)
+
+[node name="SkiffArt" parent="SteamPanTrial/Skiff" instance=ExtResource("2_skiff")]

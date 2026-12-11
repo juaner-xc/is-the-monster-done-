@@ -8,7 +8,7 @@ uniform float gait_phase = 0.0;
 uniform float gait_weight = 0.0;
 
 void vertex() {
-	// The imported sculpt faces -X and its shoes lie on either side of Z=0.
+	// The imported sculpt faces +X and its shoes lie on either side of Z=0.
 	float side = smoothstep(-0.025, 0.025, VERTEX.z);
 	float step_phase = fract(gait_phase + step(0.5, side) * 0.5);
 	float stance = 1.0 - 4.0 * step_phase;
@@ -18,7 +18,7 @@ void vertex() {
 	float leg = 1.0 - smoothstep(-0.47, -0.22, VERTEX.y);
 	float arm = smoothstep(0.104, 0.156, abs(VERTEX.z))
 		* smoothstep(-0.30, -0.24, VERTEX.y) * (1.0 - smoothstep(-0.11, -0.055, VERTEX.y));
-	VERTEX.x -= gait_weight * stride * (0.114 * leg - 0.038 * arm);
+	VERTEX.x += gait_weight * stride * (0.114 * leg - 0.038 * arm);
 	VERTEX.y += gait_weight * (0.072 * lift * leg
 		+ 0.012 * (1.0 - leg) * (0.5 - 0.5 * cos(gait_phase * TAU * 2.0)));
 }

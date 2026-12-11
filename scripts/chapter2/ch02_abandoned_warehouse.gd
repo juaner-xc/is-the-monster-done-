@@ -1,6 +1,7 @@
 
 extends Node3D
 ## 入口生活区西侧的旧退货仓库。只改变这一处支线地貌，不接管主线任务。
+const HEAT := preload("res://scripts/chapter2/ch02_heat_haze.gd")
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
 const DIALOGUE := preload("res://scripts/chapter2/ch02_dialogue.gd")
 const ORIGIN := Vector3(-65.0, 0.58, 20.0)
@@ -255,6 +256,8 @@ func _build_channel() -> void:
 	mesh.position = Vector3(LAVA_RECT.get_center().x, -0.04, LAVA_RECT.get_center().y)
 	mesh.material_override = MAT.lava_pool()
 	add_child(mesh)
+	var haze := HEAT.place(mesh, Vector3.UP * 1.25, Vector2(13.5, 2.5), 3.1, 48.0, false)
+	haze.rotation.y = PI * 0.5
 	_light(Vector3(-6.6, 1.0, 0), Color(1.0, 0.27, 0.07), 2.1, 12.0)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21947
@@ -654,7 +657,7 @@ func _process(delta: float) -> void:
 		loader.name = "WarehouseCargoLoader"
 		add_child(loader)
 		loader.position = Vector3(-19.4, 0.25, 0.0)
-		loader.setup(player, 60.0, 2.4, "cargo_loader")
+		loader.setup(player, 78.0, 2.4, "cargo_loader")
 		loader.set_home()
 		# 搬运机倒下时铁壳砸地；用信号里的死亡坐标，不依赖节点还活着
 		loader.killed.connect(func(_exp: int, at: Vector3, _boss: bool) -> void:

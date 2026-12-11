@@ -1,69 +1,57 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 
-// 真实岩浆的关键不是「亮橙色的水」，而是「暗色结壳 + 细亮裂缝」。
-// 所以这里以结壳色为主，用脊状噪声（ridged noise）挖出细缝，只有缝里才发光。
-
-uniform vec4 crust_color : source_color = vec4(0.22, 0.035, 0.005, 1.0);
-uniform vec4 hot_color : source_color = vec4(1.0, 0.27, 0.012, 1.0);
-uniform vec4 core_color : source_color = vec4(1.0, 0.65, 0.13, 1.0);
+uniform vec4 crust_color : source_color = vec4(0.12, 0.075, 0.065, 1.0);
+uniform vec4 hot_color : source_color = vec4(1.0, 0.25, 0.018, 1.0);
+uniform vec4 core_color : source_color = vec4(1.0, 0.67, 0.17, 1.0);
 uniform float scale = 0.5;
 uniform float flow_speed = 0.04;
-// 越大裂缝越细；6~10 之间比较像冷却中的岩浆
 uniform float vein_power = 1.8;
-// 整体亮度，>2 才会被 glow 吃出光晕
 uniform float glow_gain = 1.15;
+// Radial shoreline in mesh-local units. Other users of the shared shader can omit it.
+uniform float pool_radius = 0.0;
+
+varying vec2 world_xz;
+varying vec2 local_xz;
 
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
 }
 
-float vnoise(vec2 p) {
+float noise2(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	vec2 u = f * f;
-	u = u * (3.0 - 2.0 * f);
-	float a = hash(i), b = hash(i + vec2(1.0, 0.0));
-	float c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), u.x), u.y);
 }
-
-float fbm(vec2 p) {
-	float sum = 0.0;
-	float amp = 0.5;
-	for (int i = 0; i < 4; i++) {
-		sum += vnoise(p) * amp;
-		p = p * 2.03 + 17.1;
-		amp *= 0.5;
-	}
-	return sum;
-}
-
-varying vec3 v_world;
 
 void vertex() {
-	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	local_xz = VERTEX.xz;
 }
 
 void fragment() {
-	vec2 p = v_world.xz * scale;
-	vec2 flow = vec2(0.0, TIME * flow_speed);
+	vec2 p = world_xz * scale;
+	float t = TIME * flow_speed;
+	float drift = noise2(p * 0.65 + vec2(-t * 0.9, t * 0.55));
+	vec2 flow = p + vec2(t, -t * 1.55) + vec2(drift, -drift) * 0.95;
+	float plates = mix(noise2(flow), noise2(flow * 2.2 + vec2(23.1, 9.2)), 0.28);
+	float vein = pow(1.0 - abs(plates * 2.0 - 1.0), max(vein_power, 0.1));
+	float granules = noise2(p * 8.0 + 8.2);
+	float pulse = 0.88 + 0.12 * sin(TIME * 1.1 + drift * 6.28);
+	float heat = smoothstep(0.53, 0.99, vein) * pulse;
 
-	// 两层流动方向不同，整片才不会像一张平移的贴图
-	float warp = fbm(p * 1.3 + flow * 0.7);
-	float base = fbm(p + vec2(warp, -warp) * 1.7 + flow);
+	if (pool_radius > 0.0) {
+		float bank = length(local_xz) / pool_radius + (granules - 0.5) * 0.115;
+		heat *= 1.0 - smoothstep(0.75, 1.02, bank);
+	}
 
-	// 脊状：把噪声折起来，峰值处变细缝
-	float vein = 1.0 - abs(base * 2.0 - 1.0);
-	vein = pow(clamp(vein, 0.0, 1.0), vein_power);
-
-	// 大尺度冷却区：让池子有暗有亮，而不是一整块均匀的橙
-	float cooling = smoothstep(0.22, 0.86, fbm(p * 0.23 - flow * 0.35));
-	float heat = clamp(vein * (0.45 + cooling * 1.0), 0.0, 1.0);
-
-	vec3 col = mix(crust_color.rgb, hot_color.rgb, smoothstep(0.04, 0.42, heat));
-	col = mix(col, core_color.rgb, smoothstep(0.52, 0.95, heat));
-	col *= 1.0 + heat * 0.7;
-
-	ALBEDO = col * glow_gain;
+	vec3 crust = crust_color.rgb * mix(0.54, 1.42, granules);
+	vec3 molten = mix(hot_color.rgb, core_color.rgb, smoothstep(0.6, 1.0, heat));
+	ALBEDO = mix(crust, molten * glow_gain, smoothstep(0.08, 0.71, heat));
+	EMISSION = molten * heat * 0.26;
 }

@@ -14,13 +14,16 @@ const GROUP := "enemies"
 ## 和 scenes/enemy.tscn 那套保持同一档，玩家不用记两个数。
 const AMBER_BREAK_MULT := 1.5
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
+const CombatSfx := preload("res://scripts/combat_sfx.gd")
+const IceFreezeFx := preload("res://scripts/ice_freeze_fx.gd")
 const PUDDING_MODEL := preload("res://assets/story_enemies/lava_pudding.glb")
 const POPCORN_MODEL := preload("res://assets/story_enemies/caramel_popcorn.glb")
 const FLATBREAD_MODEL := preload("res://assets/story_enemies/volcanic_flatbread.glb")
 
 @export var food_kind: FoodKind = FoodKind.DEFAULT
 
-@export var max_hp := 60.0
+## 血量与 CH02_TRASH_HP 对齐（combat_balance.gd）。
+@export var max_hp := 78.0
 @export var move_speed := 3.0
 @export var body_color := Color("8a3b2a")
 
@@ -29,7 +32,7 @@ const FLATBREAD_MODEL := preload("res://assets/story_enemies/volcanic_flatbread.
 @export var attack_range := 1.35
 @export var attack_cooldown := 1.0
 
-var hp := 60.0
+var hp := 78.0
 ## 活动范围（世界坐标 xz）。出了这个矩形就回自己的位置。
 var bounds := Rect2()
 var home := Vector3.ZERO
@@ -48,6 +51,10 @@ var _rush_hit := false
 var _hop_phase := 0.0
 ## 琥珀：被冰封在糖浆里的敌人。下一次受击 ×1.5，然后壳碎。
 var _amber_left := 0.0
+## 冰封：冰沙弹第三发（强化弹）冻住的效果。不追、不出手，只能等它化开。
+var _frozen_left := 0.0
+## 冰晶外壳实例：冻着的时候挂在这里，化完自己 queue_free。
+var _freeze_fx: Node3D
 
 
 func _ready() -> void:
@@ -122,6 +129,31 @@ func amber_active() -> bool:
 	return _amber_left > 0.0
 
 
+## 冰沙弹第三发（强化弹）命中：整个冻住。
+## 章二杂兵走的是这套脚本，所以和 enemy.gd 各实现一份——否则火山里第三发等于白攒。
+func freeze(duration := 2.0, play_sound := true) -> void:
+	if hp <= 0.0 or not is_inside_tree():
+		return
+	_frozen_left = maxf(_frozen_left, duration)
+	_windup_left = 0.0
+	_rush_left = 0.0
+	_show_freeze_shell(_frozen_left)
+	if play_sound:
+		CombatSfx.play_ice_freeze(get_parent(), global_position)
+
+
+## 外壳只做一层：连冻两次时把旧壳重新崩一下、融化计时推回去，而不是叠两只壳。
+func _show_freeze_shell(duration: float) -> void:
+	if is_instance_valid(_freeze_fx):
+		_freeze_fx.call("refresh", duration, true)
+		return
+	var fx := IceFreezeFx.new()
+	fx.name = "IceFreezeFx"
+	add_child(fx)
+	fx.call("setup", self, duration)
+	_freeze_fx = fx
+
+
 func _flash_amber() -> void:
 	if not is_instance_valid(_food_visual):
 		return
@@ -133,6 +165,20 @@ func _flash_amber() -> void:
 func _physics_process(delta: float) -> void:
 	_melee_timer = maxf(0.0, _melee_timer - delta)
 	_amber_left = maxf(0.0, _amber_left - delta)
+	_frozen_left = maxf(0.0, _frozen_left - delta)
+	if _frozen_left > 0.0:
+		# 被第三发冰沙冻住：只吃重力，不追、不转、不出手。
+		velocity.x = 0.0
+		velocity.z = 0.0
+		_windup_left = 0.0
+		_rush_left = 0.0
+		if not is_on_floor():
+			velocity.y -= 18.0 * delta
+		else:
+			velocity.y = 0.0
+		move_and_slide()
+		_keep_in_bounds()
+		return
 	if _amber_left > 0.0:
 		# 被琥珀封住：只受重力，不追、不转、不出手。交给玩家来敲。
 		velocity.x = 0.0

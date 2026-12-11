@@ -1,16 +1,9 @@
 extends Node3D
 
-@onready var _skiff: Node3D = $Skiff
 @onready var _record_prompt: Label3D = $RecordPrompt
-@onready var _hover_y: float = _skiff.position.y
-
-var _hover_time := 0.0
 
 
-func _process(delta: float) -> void:
-	_hover_time += delta
-	_skiff.position.y = _hover_y + sin(_hover_time * 2.0) * 0.12
-	_skiff.rotation.z = sin(_hover_time * 1.3) * 0.035
+func _process(_delta: float) -> void:
 	_record_prompt.visible = _can_read(get_tree().current_scene)
 
 
@@ -21,7 +14,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _can_read(game):
 		return
 	get_viewport().set_input_as_handled()
-	game.hud.show_notice("旧试飞记录 · 热汤一遇上雪，锅底便冒白汽。第三次试飞，它终于升离了甲板。")
+	game.hud.show_notice("旧试飞记录 · 热弹打到雪面会冒白汽。给锅里加干柴，或者加热甲板的三处喷口，就能积起足够的蒸汽。")
 
 
 func _can_read(game: Node) -> bool:

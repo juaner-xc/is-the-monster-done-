@@ -36,6 +36,7 @@ const DISH_DESCRIPTIONS := {
 	FoodData.WARMED_SNOW_CREAM: ["pudding", "食用后立刻恢复 22% 最大生命。"],
 	"fire_ring": ["fire_ring", "锅模式下右键释放，对周围敌人造成范围伤害。"],
 	"ice_shot": ["ice_shot", "滚轮向上切法杖，按住右键瞄准，左键发射。命中后使敌人减速。"],
+	FoodData.HEAT_SHOT: ["spicy", "在迎风试飞高台的补给箱领取。用法杖或坐在飞行锅上，按住右键瞄准雪面，再按左键。每次发射消耗一发。"],
 	"cream_guard": ["cream_guard", "装备后提高 8 点生命上限，每秒恢复 0.35 点生命。"],
 	"pastry_shield": ["pastry_shield", "装备后受到的伤害降低 8%。"],
 	"baked_sweet_potato": ["baked_sweet_potato", "装备后提高 10 点生命上限，受到的伤害降低 8%。"],
@@ -97,7 +98,9 @@ func setup(game, chapter_number := 1) -> void:
 		apply_settings()
 
 func _process(_delta: float) -> void:
-	aim_reticle.visible = is_instance_valid(hero) and hero.staff_mode and not hero.cooking 		and page.is_empty() and not get_tree().paused and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED 		and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	aim_reticle.visible = is_instance_valid(hero) and (hero.staff_mode or (chapter == 1 and hero.can_aim_steam_pan())) \
+		and not hero.cooking and page.is_empty() and not get_tree().paused \
+		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
 
 func apply_settings() -> void:
@@ -266,11 +269,11 @@ const QUEST_ART := {
 	"snow_transport_manifest": ["第07线运输货单","运输货单","从冻结补给车的货箱中获得。线路编号为07，目的地被墨迹涂抹。"],
 	"snow_transport_record": ["第07线随车运输记录","运输记录","在喷孢蘑菇退去后从货箱底取出，确认山口有一条能继续前进的旧接驳道。"],
 	"snow_hall_half_tag": ["半张货签·残留07","半张货签","从雪原礼堂的木制相框下取出。保留残缺的07编号与交弧印记，可用于比对路线图。"],
-	"old_transport_map": ["旧运输路线图","路线图","冰堡礼堂收藏的旧运输路线图。按 M 查看雪原和山口路线。"],
+	"old_transport_map": ["旧运输路线图","路线图","豆奶送的雪原路线图。按 M 查看地标。比对礼堂原图后可标记雪埋货车。"],
 	"old_recipe_book": ["旧食谱·旅途料理手札","料理手札","豆奶赠送的旧手札。最初只收录冰沙弹，可在旅途中记录新配方。"],
 	"coins": ["豆奶给的零钱","委托零钱","豆奶交托的零钱，用于购买火柴。与普通金币分开记录。"],
 	"matches": ["干燥的火柴","火柴","在圣诞小镇买到的干燥火柴，带回冰堡门房给豆奶。"],
-	"gacha_coin": ["扭蛋币","扭蛋币","可在圣诞小镇的扭蛋机使用。"],
+	"gacha_coin": ["扭蛋币","扭蛋币","开场补给箱会送一枚。雪原敌人也会掉落，靠近后按 F 拾取。可在圣诞小镇的扭蛋机使用。"],
 	"reins": ["驯鹿缰绳","驯鹿缰绳","使用驯鹿相关的出行设施所需道具。"],
 	"fuel": ["热气球燃油","燃油","热气球出行所需的燃料。"],
 	"ferris_ticket": ["摩天轮门票","摩天轮票","持有后可在雪原摩天轮入口乘坐。"],
@@ -368,7 +371,7 @@ func _meal_entries() -> Array[Dictionary]:
 			entry.description = "在火山工坊的灶上做的。现在吃一份，能顶一阵。"
 		if id == Syrup.SYRUP_DISH:
 			entry.description = "装到锅上后右键向前泼洒。糖浆会黏住脚步，遇冷会泛起琥珀色的光。"
-		elif id in ["fire_ring", "ice_shot"]:
+		elif id in ["fire_ring", "ice_shot", FoodData.HEAT_SHOT]:
 			entry.description = data[1]
 		if hero.pan_dish == id:
 			entry.badge = "锅右键 · ×%d" % stock
@@ -392,7 +395,7 @@ func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
 			entry.description += " 两个防护位已满。"
 		else:
 			entry.action = equip.bind(id)
-	elif id not in ["fire_ring", "ice_shot"]:
+	elif id not in ["fire_ring", "ice_shot", FoodData.HEAT_SHOT]:
 		entry.action_label = "食用"
 		if id != "cold" or hero.pan_heat.wash_left <= 0:
 			entry.action = use_food.bind(id)
@@ -625,6 +628,7 @@ func equip(id: String) -> void:
 	RunState.save_progress()
 
 func use_food(id: String) -> void:
+	if id == FoodData.HEAT_SHOT: return
 	if id=="cold" and hero.pan_heat.wash_left>0: return
 	if not hero.spend_dish(id): return
 	match id:
@@ -648,6 +652,9 @@ func at_station() -> bool:
 
 func _show_missing_attack_dish(id: String) -> void:
 	match id:
+		FoodData.HEAT_SHOT:
+			notice("热弹已用完 · 回迎风试飞高台的补给箱领取")
+			return
 		Syrup.SYRUP_DISH:
 			notice("糖浆已用完 · 用黄油和糖补做焦香糖油")
 			return

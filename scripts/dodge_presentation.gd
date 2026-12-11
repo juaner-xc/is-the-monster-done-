@@ -97,6 +97,7 @@ func confirm_evade() -> bool:
 	actor.add_child(magic)
 	magic.position = Vector3.UP * 0.85
 	stop.trigger()
+	AchievementBook.unlock("combat_evade")
 	evade_succeeded.emit()
 	return true
 

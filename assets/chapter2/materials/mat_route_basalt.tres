@@ -1,0 +1,20 @@
+[gd_resource type="StandardMaterial3D" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/chapter2/textures/polyhaven/volcanic_rock_tiles_diff_1k.jpg" id="1_color"]
+[ext_resource type="Texture2D" path="res://assets/chapter2/textures/polyhaven/volcanic_rock_tiles_nor_gl_1k.jpg" id="2_normal"]
+[ext_resource type="Texture2D" path="res://assets/chapter2/textures/polyhaven/volcanic_rock_tiles_rough_1k.jpg" id="3_roughness"]
+
+[resource]
+resource_name = "Volcanic route basalt"
+albedo_color = Color(0.76, 0.68, 0.59, 1)
+albedo_texture = ExtResource("1_color")
+roughness = 0.92
+roughness_texture = ExtResource("3_roughness")
+roughness_texture_channel = 0
+normal_enabled = true
+normal_scale = 0.32
+normal_texture = ExtResource("2_normal")
+texture_filter = 5
+uv1_scale = Vector3(0.37, 0.37, 0.37)
+uv1_triplanar = true
+uv1_world_triplanar = true

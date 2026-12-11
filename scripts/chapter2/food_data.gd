@@ -5,6 +5,7 @@ extends RefCounted
 
 const BattleRecipes = preload("res://scripts/recipe_system.gd")
 const BURNT := "burnt_scraps"
+const HEAT_SHOT := "heat_shot"
 ## 帐篷那锅汤：不在配方表里，是剧情做出来的第一道菜，只发一次
 const TENT_SOUP := "dish_tent_soup"
 # 食材：shape 用于没有模型时程序化生成外观（bar/block/can/crystals）
@@ -187,6 +188,8 @@ static func dish_ids() -> Array[String]:
 
 
 static func dish_name(id: String) -> String:
+	if id == HEAT_SHOT:
+		return "热弹"
 	var dark_names := {"dark_dish":"黑盐焦糊锅","spicy":"焦辣爆酱","bitter":"苦甜焦糖块","cold":"冰渣冷羹","crust":"焦皮脆饼"}
 	if dark_names.has(id): return dark_names[id]
 	if BattleRecipes.RECIPE_NAMES.has(id):

@@ -2,6 +2,14 @@ extends Control
 ## Unified travel satchel: leather folio, category bookmarks, inventory and object inspection.
 const Book = preload("res://scripts/book_ui.gd")
 const ICON_DIR := "res://assets/ui/inventory_icons/"
+const GACHA_COIN_FRAMES := preload("res://assets/ui/inventory_icons/gacha_coin_loop.png")
+const GACHA_COIN_FRAME_SIZE := 192
+const GACHA_COIN_COLUMNS := 5
+const GACHA_COIN_FRAME_ENDS := [
+	0.04, 0.08, 0.13, 0.17, 0.21,
+	0.25, 0.29, 0.33, 0.38, 0.42,
+	0.46, 0.50, 0.54, 0.58, 0.62,
+]
 const DESIGN := Vector2(1160,650)
 const TITLES := ["全部物品","食材","装备","料理","任务物品"]
 const CAPTIONS := ["行囊一览","野外采集","随身穿戴","魔法烹饪","旅途线索"]
@@ -43,6 +51,8 @@ var _selected := ""
 var _category := 0
 var _group := ButtonGroup.new()
 var _detail_tween: Tween
+var _detail_coin_frame := AtlasTexture.new()
+var _detail_coin_time := 0.0
 
 class Folio extends Control:
 	var accent := Color("c9a971")
@@ -157,6 +167,10 @@ func setup(on_close: Callable, on_prep: Callable, on_station: Callable, _on_ques
 	_detail_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_detail_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(detail,_detail_art,Rect2(48,47,214,190))
+	_detail_coin_frame.atlas = GACHA_COIN_FRAMES
+	_detail_coin_frame.filter_clip = true
+	visibility_changed.connect(_update_coin_animation_processing)
+	set_process(false)
 	_rule(detail,Rect2(18,244,274,1),Color("aa8955"))
 	_detail_title = _label(detail,"物品详情",24,Color("493525"),Rect2(18,254,274,62))
 	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -379,12 +393,28 @@ func _item_slot(entry: Dictionary,accent: Color) -> Button:
 		_place(slot,count,Rect2(120-w,5,w,24))
 	return slot
 
+func _update_coin_animation_processing() -> void:
+	set_process(is_visible_in_tree() and _detail_art.texture == _detail_coin_frame)
+
+func _process(delta: float) -> void:
+	_detail_coin_time = fposmod(_detail_coin_time + delta, GACHA_COIN_FRAME_ENDS.back())
+	var frame_index := GACHA_COIN_FRAME_ENDS.bsearch(_detail_coin_time, false)
+	var frame_origin := Vector2(frame_index % GACHA_COIN_COLUMNS, floori(float(frame_index) / GACHA_COIN_COLUMNS))
+	var region := Rect2(frame_origin * GACHA_COIN_FRAME_SIZE, Vector2.ONE * GACHA_COIN_FRAME_SIZE)
+	if _detail_coin_frame.region != region:
+		_detail_coin_frame.region = region
+
 func _select(key: String) -> void:
 	_selected = key
 	var entry: Dictionary = _entries.get(key,{})
 	if _slots.has(key): _slots[key].set_pressed_no_signal(true)
 	_detail_title.text = entry.get("title","未选择物品")
 	_detail_art.texture = _texture(entry.icon) if not entry.is_empty() else null
+	if entry.get("icon") == "gacha_coin":
+		_detail_coin_time = 0.0
+		_detail_coin_frame.region = Rect2(Vector2.ZERO, Vector2.ONE * GACHA_COIN_FRAME_SIZE)
+		_detail_art.texture = _detail_coin_frame
+	_update_coin_animation_processing()
 	_detail_meta.text = "%s   /   %s" % [entry.get("category",""),entry.get("badge","")] if not entry.is_empty() else "旅途收藏"
 	_detail_text.text = entry.get("description","在旅途中取得的物品会收纳在行囊中。")
 	_action.text = entry.get("action_label","")

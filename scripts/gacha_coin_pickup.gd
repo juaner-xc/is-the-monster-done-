@@ -86,6 +86,7 @@ func _build_prompt() -> void:
 	_prompt.text = "按 F 拾取扭蛋币"
 	_prompt.font_size = 42
 	_prompt.pixel_size = 0.011
+	_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_prompt.position = Vector3(0.0, 1.05, 0.0)
 	_prompt.modulate = Color(1.0, 0.91, 0.58)
 	_prompt.visible = false
@@ -125,7 +126,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _take() -> void:
 	_taken = true
 	UiSfx.play_pickup(self)
-	RunState.give_item("gacha_coin")
+	RunState.give_gacha_coin()
 	RunState.save_progress()
 	var game := get_tree().current_scene
 	if game != null:

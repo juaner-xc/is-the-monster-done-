@@ -38,27 +38,11 @@ const GATE_SHELTER := AABB(Vector3(-DOOR_HALF_W, -0.25, KEEP_D * 0.5),
 
 func contains_hall_point(point: Vector3) -> bool:
 	var local := to_local(point)
-	return absf(local.x) < KEEP_W * 0.5 and local.z > -KEEP_D * 0.5 \
-		and local.z <= DOOR_Z and local.y >= HALL_FLOOR - 0.2 and local.y < KEEP_H
+	return local.y >= HALL_FLOOR - 0.2 and (RAIN_SHELTER.has_point(local) or GATE_SHELTER.has_point(local))
 
 
 func shelter_rain(rain: NimbluxRain3D) -> void:
 	rain.set_shelter(global_transform.affine_inverse(), RAIN_SHELTER, GATE_SHELTER)
-
-const RAIN_SHELTER := AABB(Vector3(-KEEP_W * 0.5, -0.25, -KEEP_D * 0.5),
-	Vector3(KEEP_W, KEEP_H + 0.25, KEEP_D))
-const GATE_SHELTER := AABB(Vector3(-DOOR_HALF_W, -0.25, KEEP_D * 0.5),
-	Vector3(DOOR_HALF_W * 2.0, DOOR_H + 0.25, DOOR_Z - KEEP_D * 0.5 + 0.1))
-
-
-func shelter_rain(rain: NimbluxRain3D) -> void:
-	rain.set_shelter(global_transform.affine_inverse(), RAIN_SHELTER, GATE_SHELTER)
-
-
-func contains_hall_point(point: Vector3) -> bool:
-	var local := to_local(point)
-	return absf(local.x) < KEEP_W * 0.5 and local.z > -KEEP_D * 0.5 \
-		and local.z <= DOOR_Z and local.y >= HALL_FLOOR - 0.2 and local.y < KEEP_H
 
 ## 4 座塔：左右主塔 + 中央最高塔 + 后侧小塔（略不对称，贴近参考图）
 const TOWERS := [

@@ -38,6 +38,9 @@ var _flash: DirectionalLight3D
 var _flash_rect: ColorRect
 var _lightning_timer := 0.0
 var _castle: Node3D
+var _hall_environment: Environment
+var _hall_camera: Camera3D
+var _previous_camera_environment: Environment
 var _warning: MeshInstance3D
 var _warning_left := 0.0
 var _warning_player_height := 0.0
@@ -87,7 +90,9 @@ func _process(delta: float) -> void:
 		else:
 			darkness = 1.0 - (into - phase) / phase
 	# _apply 用 0.5 表示白天、1.0 表示全黑，沿用原来的过渡配色。
-	_apply(0.5 + 0.5 * clampf(darkness, 0.0, 1.0))
+	var sheltered := _is_sheltered()
+	_apply(0.5 + 0.5 * clampf(darkness, 0.0, 1.0), sheltered)
+	_update_hall_environment(sheltered)
 	_update_storm(clampf(darkness, 0.0, 1.0), delta)
 	if snow_world != null:
 		_update_wood_prompt()
@@ -115,9 +120,18 @@ func _try_find() -> void:
 	if _sun != null or _env != null or _sky != null:
 		_found = true
 		_snapshot_day()
-		_apply(0.5)
 		_castle = get_tree().get_first_node_in_group("ice_castle") as Node3D
+		if is_instance_valid(_castle) and _env != null:
+			_hall_environment = _env.duplicate(true) as Environment
+			_hall_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			_hall_environment.ambient_light_color = Color("b7c9e4")
+			_hall_environment.ambient_light_energy = 0.9
+			_hall_environment.ambient_light_sky_contribution = 0.0
+		var sheltered := _is_sheltered()
+		_apply(0.5, sheltered)
+		_update_hall_environment(sheltered)
 		_setup_storm()
+		_update_storm(0.0, 0.0)
 		if snow_world != null:
 			_setup_snow_strikes()
 
@@ -238,6 +252,23 @@ func _is_sheltered() -> bool:
 	var camera := get_viewport().get_camera_3d()
 	return (player != null and _castle.contains_hall_point(player.global_position + Vector3.UP)) \
 		or (camera != null and _castle.contains_hall_point(camera.global_position))
+
+
+func _update_hall_environment(sheltered: bool) -> void:
+	var camera := get_viewport().get_camera_3d() if sheltered and _hall_environment != null else null
+	if camera == _hall_camera:
+		return
+	if is_instance_valid(_hall_camera) and _hall_camera.environment == _hall_environment:
+		_hall_camera.environment = _previous_camera_environment
+	_hall_camera = camera
+	_previous_camera_environment = null
+	if _hall_camera != null:
+		_previous_camera_environment = _hall_camera.environment
+		_hall_camera.environment = _hall_environment
+
+
+func _exit_tree() -> void:
+	_update_hall_environment(false)
 
 
 func _strike_lightning() -> void:
@@ -442,7 +473,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	game.hud.show_notice("获得雷击木 ×1")
 
 
-func _apply(k: float) -> void:
+func _apply(k: float, sheltered: bool = false) -> void:
 	# k=0.5 白天、k=1 全黑；路灯随变黑渐亮，随变白渐灭。
 	var lamp_k := clampf((k - 0.5) / 0.25, 0.0, 1.0)
 	for l in _lamp_omni:
@@ -477,7 +508,8 @@ func _apply(k: float) -> void:
 			e = lerpf(_day_sun_energy, 0.35, day)
 		if night > 0.0:
 			e = lerpf(0.35, 0.5, night)
-		_sun.light_energy = e
+		# 冰堡内由固定的室内灯照明，隔绝室外太阳光与动态阴影。
+		_sun.light_energy = 0.0 if sheltered else e
 
 	if _env != null:
 		if night <= 0.0:

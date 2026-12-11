@@ -46,6 +46,14 @@ func set_scene_framing(marker: Node3D) -> void:
 	_returning_to_player = marker == null
 
 
+static func sample_shake(random: RandomNumberGenerator, strength: float) -> Vector3:
+	return Vector3(
+		random.randf_range(-1.0, 1.0),
+		random.randf_range(-0.35, 0.35),
+		random.randf_range(-1.0, 1.0)
+	) * strength * 0.35
+
+
 func follow(target: CharacterBody3D, delta: float, shake: Vector3) -> void:
 	if get_tree().paused:
 		return

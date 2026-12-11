@@ -18,6 +18,7 @@ const OBJECTIVE := preload("res://scripts/chapter2/ch02_objective.gd")
 const BOSS_SCRIPT := preload("res://scripts/chapter2/ch02_boss.gd")
 const TAP_SCRIPT := preload("res://scripts/chapter2/ch02_overload_tap.gd")
 const LAVA_SCRIPT := preload("res://scripts/chapter2/ch02_lava_zone.gd")
+const HEAT := preload("res://scripts/chapter2/ch02_heat_haze.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 const STONE_MAT := "res://assets/chapter2/materials/mat_stone.tres"
@@ -431,24 +432,13 @@ func _steam_vent(pos: Vector3) -> Node3D:
 	steam.initial_velocity_min = 2.0
 	steam.initial_velocity_max = 3.4
 	steam.gravity = Vector3(0, 1.2, 0)
-	steam.scale_amount_min = 0.45
-	steam.scale_amount_max = 1.1
-	steam.color = Color(0.95, 0.9, 0.86, 0.28)
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.5, 0.5)
-	var material := StandardMaterial3D.new()
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	material.vertex_color_use_as_albedo = true
-	material.albedo_color = Color(1.0, 0.98, 0.95, 0.28)
-	var dot := "res://assets/chapter2/textures/ash_dot.png"
-	if ResourceLoader.exists(dot):
-		material.albedo_texture = load(dot) as Texture2D
-	quad.material = material
-	steam.mesh = quad
+	steam.scale_amount_min = 0.7
+	steam.scale_amount_max = 1.35
+	steam.color = Color(0.93, 0.92, 0.9, 0.34)
+	HEAT.style_steam(steam, 1.5)
 	steam.position = Vector3(0, 0.3, 0)
 	vent.add_child(steam)
+	HEAT.place(vent, Vector3.UP * 2.05, Vector2(2.8, 3.8), 5.8, 40.0)
 	return vent
 
 
@@ -821,6 +811,8 @@ func _set_steam(vent: Node3D, emitting: bool) -> void:
 	for child in vent.get_children():
 		if child is CPUParticles3D and child.emitting != emitting:
 			child.emitting = emitting
+			vent.get_node("HeatHaze").call("fade_to", 5.8 if emitting else 0.0,
+					0.12 if emitting else 0.30)
 
 
 func _transport_valve_block(who: Node, index: int) -> String:

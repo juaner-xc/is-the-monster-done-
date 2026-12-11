@@ -1,6 +1,9 @@
 extends CharacterBody3D
 const UiSfx := preload("res://scripts/ui_sfx.gd")
+const Steam := preload("res://scripts/snow_steam.gd")
 const Syrup := preload("res://scripts/cooking_syrup.gd")
+## 战斗数值统一在 combat_balance.gd 里调，不要在本地写死。
+const Balance := preload("res://scripts/combat_balance.gd")
 
 const HeroInput = preload("res://scripts/hero_input.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
@@ -8,6 +11,7 @@ const JUMP_SPEED := 7.2
 var _jumping := false
 var _curio_mode := ""
 var _curio_model: Node3D
+var _curio_steam_jets: Array[CPUParticles3D] = []
 var _curio_air_jump := false
 var _curio_flight_floor := 0.0
 var _curio_flight_landing := false
@@ -41,9 +45,9 @@ const DODGE_SPEED_MULT := 3.2     # 起跳段水平速度倍率
 const DODGE_MIN_LAND := 0.86      # 翻滚进度超过此比例后允许提前落地
 
 var move_speed := 6.2
-var basic_damage := 18.0
+var basic_damage := Balance.MELEE_BASE
 var attack_radius := 2.35
-var projectile_damage := 30.0
+var projectile_damage := Balance.SHOT_BASE
 var slow_strength := 0.0
 var max_health := 100.0
 var health := 100.0
@@ -144,6 +148,14 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	pan_heat.tick(delta, not staff_mode)
+	if has_meta("steam_pan_trial") and health > 0.0:
+		var trial: Node = get_meta("steam_pan_trial")
+		if is_instance_valid(trial):
+			attack_cooldown = maxf(0.0, attack_cooldown - delta)
+			_try_mounted_heat_shot()
+			trial.fly_step(self, delta)
+			return
+		remove_meta("steam_pan_trial")
 	if health <= 0.0:
 		return
 	var recovery_allowed: bool = not cooking and (camera == null or not camera.get("cinematic_locked"))
@@ -330,8 +342,11 @@ func _physics_process(delta: float) -> void:
 		if cooking or input_latch:
 			return
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("basic_attack") and attack_cooldown <= 0.0:
-		attack_cooldown = 0.48
+		attack_cooldown = Balance.SWING_INTERVAL
+		skill_cooldown = maxf(skill_cooldown, Balance.SHARED_LOCK)
 		if travel_combat and staff_mode:
+			if _try_steam_pan_heat_shot():
+				return
 			if spend_dish("ice_shot"):
 				_fire_projectile()
 			elif Input.is_action_just_pressed("basic_attack"):
@@ -339,7 +354,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			_basic_attack()
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("main_skill") and skill_cooldown <= 0.0:
-		skill_cooldown = 0.62
+		skill_cooldown = Balance.SHOT_INTERVAL
+		attack_cooldown = maxf(attack_cooldown, Balance.SHARED_LOCK)
 		if not travel_combat or has_meta("opening_combat"):
 			_fire_projectile()
 		elif not staff_mode and pan_dish == Syrup.SYRUP_DISH:
@@ -507,6 +523,44 @@ func _basic_attack() -> void:
 		camera_shake_requested.emit(minf(0.3, 0.11 + hit_count * 0.025), 0.14)
 
 
+func can_board_steam_pan() -> bool:
+	return is_physics_processing() and is_on_floor() and health > 0.0 and not cooking \
+		and not climbing and not in_water and dodge_time <= 0.0 and _curio_mode.is_empty() \
+		and not input_latch and not has_meta("opening_combat") and not has_meta("steam_pan_trial")
+
+
+func can_aim_steam_pan() -> bool:
+	return _curio_mode == "flying_pan" or has_meta("steam_pan_trial")
+
+
+func _try_mounted_heat_shot() -> void:
+	if attack_cooldown <= 0.0 and Input.is_action_pressed("basic_attack") and _try_steam_pan_heat_shot(true):
+		attack_cooldown = Balance.SWING_INTERVAL
+
+
+func _try_steam_pan_heat_shot(mounted := false) -> bool:
+	if has_meta("opening_combat") or input_latch or not Input.is_action_pressed("main_skill"):
+		return false
+	var trial := get_tree().get_first_node_in_group("steam_pan_trial")
+	if trial == null:
+		return false
+	var hit: Dictionary = trial.aimed_heat_target(self, camera)
+	if hit.is_empty():
+		return false
+	if not spend_dish(FoodData.HEAT_SHOT):
+		if Input.is_action_just_pressed("basic_attack"):
+			attack_dish_missing.emit(FoodData.HEAT_SHOT)
+		return true
+	var muzzle := global_position + Vector3.UP * (1.42 if mounted else 0.75)
+	var target: Vector3 = hit.position - hit.normal * 0.08
+	var projectile := PROJECTILE_SCENE.instantiate()
+	get_tree().current_scene.add_child(projectile)
+	projectile.configure_heat_shot(muzzle, muzzle.direction_to(target), self)
+	if not mounted:
+		play_hero_action(&"Cast")
+	return true
+
+
 func _fire_projectile() -> void:
 	if has_meta("opening_combat"):
 		get_meta("opening_combat").serve()
@@ -523,7 +577,7 @@ func _fire_projectile() -> void:
 	play_hero_action(&"Cast")
 	var ember_power := 1.0
 	if _uses_ember_charge() and RunState.ember_cooking_charges > 0:
-		ember_power = 2.0
+		ember_power = Balance.EMBER_MULT
 		RunState.ember_cooking_charges -= 1
 		RunState.save_progress()
 		_spawn_action_flash(Color("ffb45d"), 1.1, 0.4)
@@ -748,6 +802,7 @@ func _clear_curio() -> void:
 	if is_instance_valid(_curio_model):
 		_curio_model.queue_free()
 	_curio_model = null
+	_curio_steam_jets.clear()
 	_curio_mode = ""
 	_curio_air_jump = false
 	_curio_flight_landing = false
@@ -797,6 +852,11 @@ func _toggle_curio(id: String) -> void:
 		visual_root.position.y = 1.49
 		_curio_flight_floor = global_position.y
 		_curio_flight_landing = false
+		for x in [-0.69, 0.69]:
+			for z in [-0.58, 0.58]:
+				var outlet := Vector3(x, 0.14, z)
+				var direction := Vector3(x * 0.43, -1.0, z * 0.4).normalized()
+				_curio_steam_jets.append(Steam.add_jet(_curio_model, outlet, direction))
 	if id in ["clockwork_deer", "flying_pan"] and hero_motion != null:
 		hero_motion.action = &""
 		hero_motion.perform(&"PianoRest")
@@ -834,6 +894,10 @@ func _curio_move(movement: Vector3, delta: float) -> void:
 			desired_y = 4.0
 		velocity.y = move_toward(velocity.y, desired_y, delta * 10.0)
 	move_and_slide()
+	if not riding_deer:
+		for jet in _curio_steam_jets:
+			jet.emitting = not is_on_floor() or velocity.y > 0.25
+		_try_mounted_heat_shot()
 	if movement.length_squared() > 0.02:
 		var angle := atan2(-movement.x, -movement.z)
 		rotation.y = lerp_angle(rotation.y, angle, 1.0-exp(-8.0*delta))
@@ -853,6 +917,8 @@ func _curio_move(movement: Vector3, delta: float) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if has_meta("steam_pan_trial"):
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Z, KEY_X, KEY_C]:
 		var item: String = {KEY_Z:"spring_boots", KEY_X:"clockwork_deer", KEY_C:"flying_pan"}[event.physical_keycode]
 		if has_meta("snow_town_safe") and RunState.curio_owned.has(item):

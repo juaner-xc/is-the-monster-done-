@@ -1,6 +1,7 @@
 extends Node
 ## One-time chapter-one opening. Normal survival waves begin after the route is handed over.
 const SnowGuide := preload("res://scripts/ground_arrows.gd")
+const Balance := preload("res://scripts/combat_balance.gd")
 const WAKE := 1
 const WINDOW := 2
 const ROUTE := 3
@@ -320,13 +321,16 @@ func _claim_supplies() -> void:
 	var inv: FoodInventory = RunState.cooking_inventory
 	var previous_dishes := inv.dishes.duplicate()
 	var previous_journal := RunState.cooking_journal.duplicate()
+	var previous_quest_items := RunState.quest_items.duplicate()
 	var opening_was_seen: bool = RunState.snow_opening_seen
 	for id: String in STARTER_SUPPLIES:
 		inv.add_dish(id, STARTER_SUPPLIES[id])
 	RunState.snow_opening_seen = true
+	RunState.give_gacha_coin()
 	if RunState.save_progress() != OK:
 		inv.dishes = previous_dishes
 		RunState.cooking_journal.assign(previous_journal)
+		RunState.quest_items.assign(previous_quest_items)
 		RunState.snow_opening_seen = opening_was_seen
 		inv.changed.emit()
 		game.hud.show_notice("补给还在箱里 · 再按 F 试一次")
@@ -337,7 +341,7 @@ func _claim_supplies() -> void:
 	player.remove_meta("opening_combat")
 	player.input_latch = true
 	marker.hide()
-	game.hud.show_notice("补给已入背包 · 爆炒火圈 ×%d / 冰沙弹 ×%d" % [STARTER_SUPPLIES["fire_ring"], STARTER_SUPPLIES["ice_shot"]])
+	game.hud.show_notice("补给已入背包 · 爆炒火圈 ×%d / 冰沙弹 ×%d / 扭蛋币 ×1" % [STARTER_SUPPLIES["fire_ring"], STARTER_SUPPLIES["ice_shot"]])
 	game.spawn_timer.start()
 	ice_hint_pending = true
 
@@ -574,7 +578,7 @@ func tick() -> void:
 			enemy.position = lamp_position + offset
 			enemy.position.y = game._terrain_height(enemy.position.x,enemy.position.z) + 0.13
 			game.add_child(enemy)
-			enemy.setup(player, 28.0, 2.45, "toast")
+			enemy.setup(player, Balance.TUTORIAL_TOAST_HP, 2.45, "toast")
 			enemy.set_home()
 			enemy.tutorial_toast = true
 			enemy.attack_range = 1.0
@@ -596,7 +600,7 @@ func _prepare_tutorial_loader() -> void:
 	tutorial_loader = game.ENEMY_SCENE.instantiate()
 	tutorial_loader.position = loader_position
 	game.add_child(tutorial_loader)
-	tutorial_loader.setup(player, 42.0, 2.15, "cargo_loader")
+	tutorial_loader.setup(player, Balance.TUTORIAL_LOADER_HP, 2.15, "cargo_loader")
 	tutorial_loader.set_home()
 	_face(tutorial_loader, player.global_position, true)
 	tutorial_loader.set_physics_process(false)

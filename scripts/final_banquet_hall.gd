@@ -1588,6 +1588,7 @@ func _can_show_magic_choice() -> bool:
 
 
 func _finish_defense_story() -> void:
+	AchievementBook.unlock("hall_defense")
 	boss.end_valve_defense()
 	_clear_steam()
 	_restore_aftermath()

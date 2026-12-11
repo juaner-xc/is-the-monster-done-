@@ -39,6 +39,7 @@ func _process(_delta):
 	if not in_chapter: returning = false
 
 func _input(event):
+	if AchievementBook.is_open(): return
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	var key = event.physical_keycode if event.physical_keycode else event.keycode
 	if key == KEY_F10 and _chapter_shortcut_available:

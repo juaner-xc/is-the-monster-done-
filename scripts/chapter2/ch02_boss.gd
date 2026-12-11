@@ -13,18 +13,20 @@ extends StaticBody3D
 signal defeated
 
 const ENEMY_GROUP := "enemies"
+const HEAT := preload("res://scripts/chapter2/ch02_heat_haze.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 enum State { IDLE, VENT_TELEGRAPH, VENT, FAN_TELEGRAPH, FAN, OVERLOAD, STAGGER, DEAD }
 
-@export var max_hp := 320.0
+## 血量与 CH02_BOSS_HP 对齐（combat_balance.gd）。
+@export var max_hp := 380.0
 @export var vent_telegraph := 1.1
 @export var vent_active := 0.6
 @export var overload_charge := 7.5
-@export var overload_heal := 90.0
+@export var overload_heal := 100.0
 @export var stagger_time := 4.0
 
-var hp := 320.0
+var hp := 380.0
 ## 近战判定会给 Boss 加一点攻击距离（与第一章一致）
 var is_boss := true
 var state := State.IDLE
@@ -56,6 +58,15 @@ func register_valve(valve: Node) -> void:
 ## 过载窗口开着没有。炉压取火口靠这个判断能不能借火。
 func is_overload() -> bool:
 	return state == State.OVERLOAD
+
+
+func get_furnace_heat() -> float:
+	if state == State.DEAD:
+		return 0.0
+	if state == State.OVERLOAD:
+		var progress := 1.0 - clampf(_timer / maxf(overload_charge, 0.01), 0.0, 1.0)
+		return lerpf(2.4, 9.5, smoothstep(0.0, 1.0, progress))
+	return 2.4
 
 
 func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
@@ -249,6 +260,12 @@ func _spit_fan() -> void:
 func _erupt_vents() -> void:
 	for point in _vent_points:
 		_burst(point, 8.0)
+		var haze := HEAT.place(self, to_local(point) + Vector3.UP * 2.1,
+				Vector2(3.6, 4.2), 7.0, 47.0)
+		haze.call("fade_to", 0.0, vent_active + 0.22)
+		var cleanup := haze.create_tween()
+		cleanup.tween_interval(vent_active + 0.22)
+		cleanup.tween_callback(haze.queue_free)
 
 
 func _start_overload() -> void:
@@ -308,17 +325,8 @@ func _burst(at: Vector3, radius: float) -> void:
 	steam.gravity = Vector3(0, 2.0, 0)
 	steam.scale_amount_min = 0.6
 	steam.scale_amount_max = 1.8
-	steam.color = Color(0.95, 0.9, 0.85, 0.3)
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1.0, 1.0)
-	var material := StandardMaterial3D.new()
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	material.vertex_color_use_as_albedo = true
-	material.albedo_color = Color(0.95, 0.9, 0.85, 0.32)
-	quad.material = material
-	steam.mesh = quad
+	steam.color = Color(0.95, 0.9, 0.85, 0.33)
+	HEAT.style_steam(steam, 2.0)
 	add_child(steam)
 	steam.global_position = at
 	steam.emitting = true

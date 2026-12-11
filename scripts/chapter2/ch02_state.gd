@@ -46,6 +46,8 @@ extends Node
 const SAVE_PATH := "user://chapter2.cfg"
 const SECTION := "chapter2"
 
+signal flag_changed(key: String, value: Variant)
+
 var flags: Dictionary = {}
 
 
@@ -76,6 +78,7 @@ func set_flag(key: String, value: Variant) -> void:
 		return
 	flags[key] = value
 	save_progress()
+	flag_changed.emit(key, value)
 
 
 func reset() -> void:

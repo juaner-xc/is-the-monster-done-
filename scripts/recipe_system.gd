@@ -1,6 +1,9 @@
 extends Node
 
 
+const Balance := preload("res://scripts/combat_balance.gd")
+
+
 const UPGRADE_DEFS := {
 	"chili": {
 		"name": "辣椒",
@@ -82,7 +85,7 @@ const RECIPE_DETAILS := {
 	"dark_dish": {
 		"ingredients": ["black_salt"], "formula": "黑盐 + 任意一种其他食材",
 		"kind": "力量与代价", "color": "c998ab",
-		"effect": "黑盐每级使伤害倍率增加 28 个百分点，同时降低 8 点生命上限；生命上限最低为 35。",
+		"effect": "黑盐每级使伤害倍率增加 28 个百分点（最多 +100%），同时降低 8 点生命上限；生命上限最低为 35。",
 		"usage": "获得黑盐后属性代价立即生效；再拥有另一种食材即组成黑暗料理。高伤害伴随更低的容错。",
 	},
 	"baked_sweet_potato": {
@@ -128,13 +131,13 @@ func get_modifiers() -> Dictionary:
 	var black_salt_level := get_level("black_salt")
 	var has_baked := get_level("sweet_potato") > 0 and get_level("caramel") > 0
 	return {
-		"basic_damage": 18.0 + fresh_picks + get_level("chili") * 3.0,
+		"basic_damage": Balance.MELEE_BASE + fresh_picks * Balance.PICK_BONUS + get_level("chili") * Balance.MELEE_LEVEL_BONUS,
 		"attack_radius": 2.35 + get_level("oil") * 0.16,
-		"projectile_damage": 30.0 + get_level("fruit") * 10.0,
+		"projectile_damage": Balance.SHOT_BASE + get_level("fruit") * Balance.SHOT_LEVEL_BONUS,
 		"slow_strength": minf(0.65, get_level("ice") * 0.12),
 		"max_health": maxf(35.0, 100.0 + get_level("mushroom") * 8.0 - black_salt_level * 8.0 + (10.0 if has_baked else 0.0)),
 		"damage_reduction": minf(0.55, (get_level("flour") + get_level("sweet_potato")) * 0.08),
-		"damage_multiplier": 1.0 + black_salt_level * 0.28,
+		"damage_multiplier": minf(Balance.DAMAGE_MULT_CAP, 1.0 + black_salt_level * 0.28),
 		"health_regeneration": (get_level("cream") + get_level("caramel")) * 0.35,
 	}
 

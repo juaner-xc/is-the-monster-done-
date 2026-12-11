@@ -759,6 +759,7 @@ func _open_archive() -> void:
 		_modal_button(col,"开始新的旅程",_confirm_new)
 	else:
 		_modal_button(col,"写下名字",func() -> void: _close_modal(); _transition_to("identity"))
+	_modal_button(col,"旅途成就  [F8]",AchievementBook.open)
 	_modal_button(col,"合上档案",_close_modal).grab_focus()
 
 func _confirm_new() -> void:

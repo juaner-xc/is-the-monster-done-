@@ -3,6 +3,8 @@ extends Node3D
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const ENEMY_SCENE: PackedScene = preload("res://scenes/enemy.tscn")
+## 战斗数值总表（玩家输出与敌人血量）
+const Balance := preload("res://scripts/combat_balance.gd")
 const RecipeSystemScript = preload("res://scripts/recipe_system.gd")
 const RecipeArrival = preload("res://scripts/recipe_arrival.gd")
 const RecipeBook = preload("res://scripts/recipe_book.gd")
@@ -91,6 +93,7 @@ var snow_exploration_chests: Node3D
 var sleigh_ride: Node3D
 # Fixed story encounters supplement, rather than replace, wilderness spawns.
 var _chapter_encounters: Dictionary = {}
+var _first_gacha_pickup: Node3D
 var day_night: Node3D
 var fireflies_all: Array[AtmoluxFireflies3D] = []
 
@@ -239,7 +242,7 @@ func _build_map_ui() -> void:
 	map_mini.offset_right = -26.0
 	map_mini.offset_top = 22.0
 	map_mini.offset_bottom = 308.0
-	map_mini.visible = RunState.snow_route_unlocked
+	refresh_snow_minimap()
 	layer.add_child(map_mini)
 	map_large = SnowMapView.new()
 	map_large.game = self
@@ -256,7 +259,8 @@ func _build_map_ui() -> void:
 
 
 func refresh_snow_minimap() -> void:
-	map_mini.visible = RunState.snow_route_unlocked and not map_open
+	map_mini.visible = RunState.has_item("old_transport_map") and not map_open
+	map_mini.hall_search = is_hall_investigation_active()
 
 
 func open_snow_route_map() -> void:
@@ -264,7 +268,7 @@ func open_snow_route_map() -> void:
 		_toggle_map()
 
 func _toggle_map() -> void:
-	if not (RunState.has_snow_hall_route_clue() or is_hall_investigation_active()) and not map_open:
+	if not RunState.has_item("old_transport_map") and not map_open:
 		hud.show_notice("先到冰堡找豆奶问路，再按 M 查看地图。")
 		return
 	map_open = not map_open
@@ -585,7 +589,7 @@ func _start_story_encounter(id: String, center: Vector3, kinds: Array, rewards: 
 		var foe := ENEMY_SCENE.instantiate()
 		foe.position = at
 		add_child(foe)
-		foe.setup(player, 52.0 if id == "key" else 68.0, 2.5, kinds[i])
+		foe.setup(player, Balance.STORY_KEY_HP if id == "key" else Balance.STORY_HP, 2.5, kinds[i])
 		foe.set_home()
 		foe.killed.connect(_on_enemy_killed)
 		foe.killed.connect(_on_story_enemy_killed.bind(id, String(rewards[i])))
@@ -702,7 +706,7 @@ func _spawn_enemy(kind: String) -> bool:
 	enemy.add_to_group("wilderness_enemies")
 	add_child(enemy)
 	var elapsed_ratio := 1.0 - time_left / run_duration
-	var enemy_health := 40.0 + elapsed_ratio * 62.0
+	var enemy_health := Balance.wilderness_hp(elapsed_ratio)
 	var enemy_speed := 2.15 + elapsed_ratio * 0.95
 	match kind:
 		"fork_imp":
@@ -715,7 +719,7 @@ func _spawn_enemy(kind: String) -> bool:
 			enemy_health *= 1.2
 			enemy_speed *= 0.68
 		"elite_cooker":
-			enemy_health *= 3.4
+			enemy_health *= Balance.ELITE_HP_MULT
 			enemy_speed *= 0.92
 	enemy.setup(player, enemy_health, enemy_speed, kind)
 	enemy.set_home()
@@ -727,23 +731,27 @@ func _spawn_furnace(at: Vector3) -> Node:
 	var enemy := ENEMY_SCENE.instantiate()
 	enemy.position = at
 	add_child(enemy)
-	enemy.setup(player, 720.0, 0.0, "boss_furnace")
+	enemy.setup(player, Balance.FURNACE_HP, 0.0, "boss_furnace")
 	enemy.killed.connect(_on_enemy_killed)
 	return enemy
 
 
-func _spawn_gacha_coin(death_position: Vector3) -> void:
+func _spawn_gacha_coin(death_position: Vector3) -> Node3D:
 	var pickup := GachaCoinPickupScript.new()
 	pickup.name = "GachaCoinPickup"
 	var ground_y := _terrain_height(death_position.x, death_position.z) + 0.7
 	add_child(pickup)
 	pickup.global_position = Vector3(death_position.x, ground_y, death_position.z)
+	return pickup
 
 
 func _on_enemy_killed(experience_value: int, death_position: Vector3, was_boss: bool) -> void:
 	if aftermath_active or finished or player == null or not is_instance_valid(player):
 		return
-	if randf() < 0.5:
+	var needs_first_coin := not RunState.has_item(RunState.GACHA_COIN_COLLECTED) and not RunState.has_item(RunState.GACHA_COIN)
+	if needs_first_coin and not is_instance_valid(_first_gacha_pickup):
+		_first_gacha_pickup = _spawn_gacha_coin(death_position)
+	elif randf() < 0.5:
 		_spawn_gacha_coin(death_position)
 	if was_boss:
 		_begin_furnace_aftermath()
@@ -851,7 +859,7 @@ func _update_quest_hint() -> void:
 	elif RunState.snow_route_unlocked:
 		_show_snow_route_objective()
 	elif RunState.has_snow_hall_route_clue():
-		var goal := "按第 07 线找到雪埋货车"
+		var goal := "去找山口旧运输道（07 线）上的雪埋货车"
 		if RunState.has_item("_snow_puzzle_supply_done"):
 			goal = "回到货箱，取出随车运输记录"
 		elif RunState.has_item("snow_transport_manifest"):
@@ -954,7 +962,7 @@ func _update_camera(delta: float) -> void:
 	var shake := Vector3.ZERO
 	if camera_shake_time > 0.0:
 		camera_shake_time -= delta
-		shake = Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.35, 0.35), rng.randf_range(-1.0, 1.0)) * camera_shake_strength * 0.35
+		shake = ThirdPersonCameraScript.sample_shake(rng, camera_shake_strength)
 		camera_shake_strength = move_toward(camera_shake_strength, 0.0, delta * 1.8)
 	game_camera.follow(player, delta, shake)
 

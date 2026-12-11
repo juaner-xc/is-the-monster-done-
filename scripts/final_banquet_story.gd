@@ -109,6 +109,7 @@ func read_course(i: int) -> void:
 		return
 	read_seats[i] = true
 	if read_seats.size() == 14:
+		AchievementBook.unlock("hall_seats")
 		stage = 1
 		hall._set_phase(hall.Phase.INVESTIGATE)
 	hall._update_status()
@@ -182,6 +183,7 @@ func verify_history() -> void:
 		history("档案顺序不符，请重新核对十四席。")
 		return
 	hall.show_panel("被改写的历史", "旧时代的魔法特权 → 初代发现愿望魔法 → 王都新增魔法评判制度 → 初代发现饥饿异界 → 革命与新公约 → 百年后的厨师考核制度\n\n画面中的初代站在榜单前，与游戏开场时的奶蛙几乎一模一样。\n\n初代发现愿望魔法之后，王国很快发现了它的价值。医疗、生产、能源、运输，甚至国家财富，都可以借助愿望魔法得到改善。于是，美食评议会颁布了新的评判规则：魔力容量、愿望实现率、魔法持续时间、料理稳定性、魔法资格。\n\n旧制度以出身评判一个人。新制度逐渐以成绩评判一个人。")
+	AchievementBook.unlock("hall_history")
 	hall.button("F  继续",advance,true)
 
 func experiment() -> void:

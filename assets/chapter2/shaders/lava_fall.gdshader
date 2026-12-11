@@ -6,6 +6,7 @@ uniform vec4 hot_color : source_color = vec4(1.0, 0.30, 0.04, 1.0);
 uniform vec4 core_color : source_color = vec4(1.0, 0.88, 0.55, 1.0);
 uniform float flow_speed = 0.45;
 uniform float repeats = 5.0;
+uniform float organic_edges : hint_range(0.0, 1.0) = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -29,8 +30,14 @@ void fragment() {
 	n = mix(n, vnoise(vec2(across * 1.7 + 5.0, along * 1.3)), 0.5) * 1.2;
 	vec3 col = mix(crust_color.rgb, hot_color.rgb, smoothstep(0.28, 0.60, n));
 	col = mix(col, core_color.rgb, smoothstep(0.60, 0.85, n));
-	float edge = smoothstep(0.5, 0.26, abs(uv.x - 0.5));
-	edge *= smoothstep(0.0, 0.05, uv.y);
+	float drift = sin(uv.y * 28.0 + cos(uv.y * 17.0) * 0.7) * 0.07;
+	float border = vnoise(vec2(uv.x * 3.0, uv.y * 43.0)) * 0.12;
+	float span = mix(0.50, 0.49 - border, organic_edges);
+	float feather = mix(0.24, 0.10, organic_edges);
+	float center_dist = abs(uv.x - 0.5 + drift * organic_edges);
+	float edge = 1.0 - smoothstep(span - feather, span, center_dist);
+	col *= 1.0 - organic_edges * smoothstep(0.21, 0.46, center_dist) * 0.42;
+	edge *= smoothstep(0.0, mix(0.05, 0.025, organic_edges), uv.y);
 	ALBEDO = col * 1.35;
 	ALPHA = edge;
 }

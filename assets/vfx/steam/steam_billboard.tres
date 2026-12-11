@@ -1,0 +1,12 @@
+[gd_resource type="QuadMesh" load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/vfx/steam/smoke_05.png" id="1_smoke"]
+[ext_resource type="Shader" path="res://assets/vfx/steam/steam_billboard.gdshader" id="2_shader"]
+
+[sub_resource type="ShaderMaterial" id="Material_steam"]
+shader = ExtResource("2_shader")
+shader_parameter/smoke_mask = ExtResource("1_smoke")
+
+[resource]
+material = SubResource("Material_steam")
+size = Vector2(1.15, 1.15)

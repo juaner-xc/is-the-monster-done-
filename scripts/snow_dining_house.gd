@@ -67,9 +67,6 @@ func _physics_process(delta: float) -> void:
 		player.remove_meta("snow_shelter")
 	if game != null:
 		game.shelter_active = inside
-	var snow := get_parent().get_node_or_null("snow_fall") as Node3D
-	if snow != null:
-		snow.visible = not inside and (not opening_active() or not opening.snow_lull)
 	cutaway = inside and to_local(player.global_position).y >= 4.0
 	update_cutaway(cutaway)
 	$Interior/RoomGlow.light_energy = 0.48 if inside else 0.3

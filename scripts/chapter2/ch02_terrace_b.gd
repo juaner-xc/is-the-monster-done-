@@ -16,6 +16,8 @@ const LINES := preload("res://scripts/chapter2/ch02_lines.gd")
 const DIALOGUE_SCRIPT := preload("res://scripts/chapter2/ch02_dialogue.gd")
 const GEAR := preload("res://scripts/chapter2/ch02_return_line.gd")
 const COMPARE_UI := preload("res://scripts/chapter2/ch02_choice_ui.gd")
+const SUPPLY_CACHE := preload("res://scripts/chapter2/ch02_supply_cache.gd")
+const GUARD_GROUP := "ch02_warehouse_guards"
 
 var _energy_pickup: Node3D
 var _record_pickups: Array[Node3D] = []
@@ -91,14 +93,42 @@ func _build() -> void:
 ## 拿一次就写旗标，不会无限刷。
 ## （这里原本还藏着一块黄油——第一章食材，已按设计文档 §9.5 移出火山层。）
 func _build_ingredient_spots() -> void:
-	var pantry := ["curry", "cheese", "bread", "sausage"]
+	# 配给柜把两样「外来货」锁在守卫身后：清掉守卫才开柜，柜里还有两份现成咖喱饭。
+	# 咖喱与奶酪仍是原来的节点、原来的落点，只是先由柜子保管，开柜后才回到台面上；
+	# 面包与香肠照旧摆在外面，仓库四样料的总数不变。
+	var cabinet := SUPPLY_CACHE.new()
+	cabinet.name = "WarehouseRationCache"
+	cabinet.cache_id = "ch02.cache_warehouse_ration"
+	cabinet.title = "配给柜"
+	cabinet.visual_kind = "cabinet"
+	cabinet.interact_range = 2.45
+	cabinet.guard_group = GUARD_GROUP
+	cabinet.opened_flag = "ch02.cache_warehouse_ration"
+	cabinet.prompt_locked = "先清掉仓库守卫"
+	cabinet.locked_lines = [
+		{"who": "", "text": "柜门锁着。铜牌：「守卫换岗时开」。"},
+	]
+	cabinet.open_lines = [
+		{"who": "", "text": "柜门弹开，滚出咖喱和奶酪。内侧粉笔字：「换岗的人先吃。」"},
+		{"who": "", "text": "两份咖喱饭压在下面。配给单：「第07线 · 未签收」。"},
+	]
+	cabinet.reward_dishes = {"dish_curry_rice": 2}
+	cabinet.notice_text = "已取出：咖喱、奶酪、咖喱饭×2"
+	cabinet.position = center + Vector3(-4.8, 0.0, -6.35)
+	add_child(cabinet)
+	cabinet.add_ingredient("curry", "ch02.ing_warehouse_curry",
+			center + Vector3(-6.0, 0.7, -7.2))
+	cabinet.add_ingredient("cheese", "ch02.ing_warehouse_cheese",
+			center + Vector3(-3.6, 0.7, -7.2))
+
+	var pantry := ["bread", "sausage"]
 	for i in pantry.size():
 		var raw: String = pantry[i]
 		var item := CaveIngredient.new()
 		item.name = "Ingredient_" + raw
 		item.ingredient_id = raw
 		item.flag_key = "ch02.ing_warehouse_" + raw
-		item.position = center + Vector3(-6.0 + float(i) * 2.4, 0.7, -7.2)
+		item.position = center + Vector3(-1.2 + float(i) * 2.4, 0.7, -7.2)
 		add_child(item)
 
 
@@ -704,6 +734,7 @@ func _spawn_guards() -> void:
 		enemy.food_kind = kinds[i]
 		enemy.position = center + spots[i]
 		add_child(enemy)
+		enemy.add_to_group(GUARD_GROUP)
 		enemy.configure_bounds(rect)
 		_enemies.append(enemy)
 

@@ -9,6 +9,7 @@ const CameraScript = preload("res://scripts/third_person_camera.gd")
 const CaveEntranceScript = preload("res://scripts/chapter2/cave_entrance.gd")
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
 const OBJECTIVE_SCRIPT := preload("res://scripts/chapter2/ch02_objective.gd")
+const SUPPLY_CACHE := preload("res://scripts/chapter2/ch02_supply_cache.gd")
 
 # HUD 配色沿用第一章 hud.gd
 const INK := Color("3a2418")
@@ -2255,8 +2256,32 @@ func _build_route_ingredients() -> void:
 			# 运输站大厅 = 建造原点 + (28,0,0)，整段再由拓扑平移过去
 			var origin: Vector3 = blocks.get("origin")
 			var hall: Vector3 = origin + Vector3(28.0, 0.0, 0.0) + (section as Node3D).position
-			_place_route_ingredient("corn", "ch02.ing_transport_corn", hall + Vector3(-10.5, 0.7, 0.0))
-			_place_route_ingredient("mutton", "ch02.ing_transport_mutton", hall + Vector3(-10.5, 0.7, 2.2))
+			# 货运缓存箱：箱盖上的半张货签得先在仓库对上运输手记，才认得出第07线。
+			# 玉米和羊肉仍是原来的节点与落点，开箱后才回到货斗旁；莓果与面还在餐车上。
+			var freight := SUPPLY_CACHE.new()
+			freight.name = "TransportFreightCache"
+			freight.cache_id = "ch02.cache_transport_freight"
+			freight.title = "货运箱"
+			freight.visual_kind = "crate"
+			freight.interact_range = 2.55
+			freight.required_flag = "ch02.freight_matched"
+			freight.opened_flag = "ch02.cache_transport_freight"
+			freight.prompt_locked = "货签缺失 · 先查运输手记"
+			freight.locked_lines = [
+				{"who": "", "text": "货签编号被烧掉了。手记里还有第07线存根。"},
+			]
+			freight.open_lines = [
+				{"who": "", "text": "货签对上第07线。箱里躺着玉米、腌羊肉，还有两串烤肉。"},
+				{"who": "", "text": "旧报纸停在「冬末第七批」。收货的人不在了。"},
+			]
+			freight.reward_dishes = {"dish_kebab": 2}
+			freight.notice_text = "已取出：玉米、羊肉、烤肉串×2"
+			freight.position = hall + Vector3(-11.4, 0.06, 1.1)
+			add_child(freight)
+			freight.add_ingredient("corn", "ch02.ing_transport_corn",
+					hall + Vector3(-10.5, 0.7, 0.0))
+			freight.add_ingredient("mutton", "ch02.ing_transport_mutton",
+					hall + Vector3(-10.5, 0.7, 2.2))
 	var cart := find_child("TaotaoFoodCart", true, false) as Node3D
 	if cart != null:
 		_place_route_ingredient("berry", "ch02.ing_cart_berry", cart.global_position + Vector3(2.2, 0.7, 0.6))

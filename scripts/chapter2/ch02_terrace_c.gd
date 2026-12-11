@@ -10,6 +10,7 @@ extends "res://scripts/chapter2/ch02_terrace_base.gd"
 
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 const CHOICE_UI := "res://scripts/chapter2/ch02_choice_ui.gd"
+const SUPPLY_CACHE := preload("res://scripts/chapter2/ch02_supply_cache.gd")
 const HEARTH_OFFSETS := [-8.0, 0.0, 8.0]
 
 var _flames: Array[Node3D] = []
@@ -572,10 +573,38 @@ func _build_prep_row() -> void:
 	# （原先这里放的是糖和奶油，属于第一章食材，已按设计文档 §9.5 移出火山层）
 	# 火山篇的主食筐：米、蛋、番茄、土豆摆在灶台前沿，够在灶上先做一份蛋炒饭或番茄炒蛋。
 	# 其余食材按路线散在仓库、运输站货斗与陶陶餐车，见 ch02_terrace_b.gd 与 volcano_cave.gd。
-	var staples := ["rice", "egg", "tomato", "potato"]
+	# 陶封备料坛：米和土豆封在坛里，坛口是火山灰釉，手指抠不开。
+	# 灶膛还有气的时候，空锅左键的一记爆炒火圈能把它烤裂——把战斗料理真正用在探索上。
+	# 米、土豆仍是原来的节点和落点，开坛后才回到灶前；蛋和番茄照旧摆在筐里。
+	var jar := SUPPLY_CACHE.new()
+	jar.name = "KitchenSealedJar"
+	jar.cache_id = "ch02.cache_kitchen_jar"
+	jar.title = "陶封坛"
+	jar.visual_kind = "jar"
+	jar.interact_range = 2.45
+	jar.burn_to_open = true
+	jar.opened_flag = "ch02.cache_kitchen_jar"
+	jar.fire_prompt = "空锅爆炒 · 烤开陶坛"
+	jar.locked_lines = [
+		{"who": "", "text": "坛口封着灰釉。空锅爆炒，用火圈烤开。"},
+	]
+	jar.open_lines = [
+		{"who": "", "text": "陶封裂开，米香混着土腥，一起涌出来。坛底沉着米和土豆。"},
+		{"who": "", "text": "油纸背面：「备用的，别告诉查账的。」"},
+	]
+	jar.reward_dishes = {"dish_claypot_rice": 2}
+	jar.notice_text = "已取出：米、土豆、煲仔饭×2"
+	jar.position = Vector3(x0 + 1.0, center.y, z0 + 3.45)
+	add_child(jar)
+	jar.add_ingredient("rice", "ch02.ing_stove_rice",
+			Vector3(x0 + 2.0, center.y + 0.7, z0 + 2.85))
+	jar.add_ingredient("potato", "ch02.ing_stove_potato",
+			Vector3(x0 + 7.1, center.y + 0.7, z0 + 2.85))
+
+	var staples := ["egg", "tomato"]
 	for i in staples.size():
 		var raw: String = staples[i]
-		_add_ingredient_spot(raw, Vector3(x0 + 2.0 + 1.7 * float(i), center.y + 0.7, z0 + 2.85),
+		_add_ingredient_spot(raw, Vector3(x0 + 3.7 + 1.7 * float(i), center.y + 0.7, z0 + 2.85),
 				"ch02.ing_stove_" + raw)
 	# 灶边再加一份面包与奶酪：披萨是「面包 + 奶酪」，而这两样原本只在仓库台地 B。
 	# 远程弹药必须能在有灶的地方做出来，否则玩家得跑 40 米拿料再折回来，远程路线等于断了。

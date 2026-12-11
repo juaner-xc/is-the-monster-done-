@@ -57,7 +57,7 @@ func interact(who: Node) -> void:
 		return
 	if gated and not window_open:
 		if is_instance_valid(hint_target) and hint_target.has_method("_announce"):
-			hint_target.call("_announce", "它还没开始抽热。等管子往回响，再关侧阀。")
+			hint_target.call("_announce", "它还没开始抽热。等管子里往回吸，再关侧阀。")
 		return
 	if block_reason.is_valid() and not String(block_reason.call(who)).is_empty():
 		return

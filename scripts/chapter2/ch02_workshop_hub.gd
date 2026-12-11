@@ -392,6 +392,7 @@ func _build_deck_fence() -> void:
 	if packed == null:
 		return
 	var segments := 72
+	var fence_spots: Array[Dictionary] = []
 	for i in range(segments):
 		var a := TAU * float(i) / float(segments)
 		# 南侧隧道、北侧楼梯、东侧通道留口
@@ -422,6 +423,128 @@ func _build_deck_fence() -> void:
 		cs.shape = shape
 		body.add_child(cs)
 		add_child(body)
+		fence_spots.append({"i": i, "pos": pos, "yaw": yaw})
+	_build_deck_fence_trim(fence_spots)
+
+
+## 外围栏杆的少量软装：藤蔓、陶盆和风灯。只挂在部分栏杆段上，
+## 让边缘有生活痕迹，但不把整圈栅栏变成花架。
+func _build_deck_fence_trim(spots: Array[Dictionary]) -> void:
+	if spots.is_empty():
+		return
+	var vine_dark := StandardMaterial3D.new()
+	vine_dark.albedo_color = Color(0.18, 0.27, 0.14)
+	vine_dark.roughness = 1.0
+	var vine_light := StandardMaterial3D.new()
+	vine_light.albedo_color = Color(0.31, 0.40, 0.21)
+	vine_light.roughness = 1.0
+	var clay := StandardMaterial3D.new()
+	clay.albedo_color = Color(0.34, 0.20, 0.14)
+	clay.roughness = 0.95
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(0.95, 0.72, 0.42)
+	glow.emission_enabled = true
+	glow.emission = Color(1.0, 0.55, 0.24)
+	glow.emission_energy_multiplier = 1.2
+	var root := Node3D.new()
+	root.name = "DeckFenceTrim"
+	add_child(root)
+	for entry in spots:
+		var i: int = int(entry["i"])
+		var pos: Vector3 = entry["pos"]
+		var yaw: float = float(entry["yaw"])
+		var inward := DECK_CENTER - pos
+		inward.y = 0.0
+		if inward.length_squared() < 0.01:
+			continue
+		inward = inward.normalized()
+		if i % 7 == 2 or i % 11 == 5:
+			_add_fence_vine(root, pos, yaw, inward, i, vine_dark, vine_light)
+		if i % 18 == 4:
+			_add_fence_planter(root, pos, yaw, inward, clay, vine_dark, vine_light)
+		elif i % 21 == 10:
+			_add_fence_lantern(root, pos, yaw, inward, glow)
+
+
+## 一段栏杆上的藤：沿扶手横爬一根，再垂一条。叶子是压扁的小盒子，
+## 远看有层次，近看也不会抢过栅栏本身。
+func _add_fence_vine(root: Node3D, pos: Vector3, yaw: float, inward: Vector3,
+		seed: int, dark: Material, light: Material) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1201 + seed * 17
+	var anchor := Node3D.new()
+	anchor.position = pos + inward * 0.10
+	anchor.rotation.y = yaw
+	root.add_child(anchor)
+	# 横枝压在石栏顶面上，叶片往两侧垂一点，远看才像藤而不是一根悬空的线。
+	var top_left := Vector3(-0.72, 1.06, 0.0)
+	var top_right := Vector3(0.72, 1.04, 0.0)
+	_add_tube(anchor, top_left, top_right, 0.018, dark)
+	for j in 7:
+		var p := top_left.lerp(top_right, float(j) / 6.0)
+		p.y += rng.randf_range(-0.025, 0.045)
+		var leaf := _add_box_part(anchor, Vector3(0.17, 0.024, 0.24),
+				p + Vector3(0.0, 0.035, rng.randf_range(-0.05, 0.05)),
+				light if j % 2 == 0 else dark)
+		leaf.rotation = Vector3(rng.randf_range(-0.45, 0.45),
+				rng.randf_range(0.0, TAU), rng.randf_range(-0.35, 0.35))
+	var x := rng.randf_range(-0.40, 0.40)
+	var points: Array[Vector3] = [Vector3(x, 1.04, 0.03)]
+	for s in 3:
+		points.append(points[s] + Vector3(rng.randf_range(-0.08, 0.08),
+				-rng.randf_range(0.28, 0.38), rng.randf_range(-0.02, 0.05)))
+	for s in 3:
+		_add_tube(anchor, points[s], points[s + 1], 0.013, dark)
+	for s in range(1, 4):
+		for j in 3:
+			var lp: Vector3 = points[s] + Vector3(rng.randf_range(-0.12, 0.12),
+					0.0, rng.randf_range(-0.02, 0.09))
+			var tendril_leaf := _add_box_part(anchor, Vector3(0.13, 0.02, 0.20), lp,
+					light if (s + j) % 2 == 0 else dark)
+			tendril_leaf.rotation = Vector3(rng.randf_range(-0.55, 0.55),
+					rng.randf_range(0.0, TAU), rng.randf_range(-0.45, 0.45))
+
+
+## 栏杆内侧一只矮陶盆，种几丛耐火的厚叶草。
+func _add_fence_planter(root: Node3D, pos: Vector3, yaw: float, inward: Vector3,
+		clay: Material, dark: Material, light: Material) -> void:
+	var base := pos + inward * 0.48
+	base.y = 0.0
+	_add_box_part(root, Vector3(0.66, 0.32, 0.38), base + Vector3(0.0, 0.16, 0.0),
+			clay).rotation.y = yaw
+	_add_box_part(root, Vector3(0.72, 0.06, 0.44), base + Vector3(0.0, 0.32, 0.0),
+			clay).rotation.y = yaw
+	for j in 4:
+		var p := base + Vector3(-0.20 + 0.14 * float(j),
+				0.42 + 0.04 * float(j % 2), 0.02 * float(j % 3 - 1))
+		var leaf := _add_box_part(root, Vector3(0.14, 0.025, 0.20), p,
+				light if j % 2 == 0 else dark)
+		leaf.rotation = Vector3(0.3, 0.9 * float(j), 0.2)
+
+
+## 栏杆上挂一盏小风灯。只给自发光材质，不再加灯，避免整圈边缘都是光斑。
+func _add_fence_lantern(root: Node3D, pos: Vector3, yaw: float, inward: Vector3,
+		glow: Material) -> void:
+	# 一根短立柱从石栏顶面立起来，再挑出一截横臂挂灯；不做整排灯柱。
+	var post_base := pos + inward * 0.06
+	post_base.y = 1.62
+	var post := _add_box_part(root, Vector3(0.045, 0.34, 0.045),
+			post_base + Vector3(0.0, 0.17, 0.0), _metal)
+	post.rotation.y = yaw
+	var arm := pos + inward * 0.17
+	arm.y = 1.96
+	var bracket := _add_box_part(root, Vector3(0.045, 0.045, 0.32), arm, _metal)
+	bracket.rotation.y = atan2(inward.x, inward.z)
+	var hang := pos + inward * 0.31
+	hang.y = 1.78
+	_add_box_part(root, Vector3(0.025, 0.16, 0.025),
+			hang + Vector3(0.0, 0.12, 0.0), _metal)
+	var glass := _add_box_part(root, Vector3(0.16, 0.22, 0.16), hang, glow)
+	glass.rotation.y = yaw
+	for dy in [-0.13, 0.13]:
+		var cap := _add_box_part(root, Vector3(0.22, 0.03, 0.22),
+				hang + Vector3(0.0, dy, 0.0), _metal)
+		cap.rotation.y = yaw
 
 
 ## 地台边缘的矮石沿：一段段短墙拼出椭圆，挡住玩家又不挡视线
@@ -615,6 +738,7 @@ func _build_loading_dock() -> void:
 		_solid_box(Vector3(1.5, step_h, 0.36),
 				Vector3(stair_x, step_h * 0.5, 0.9 - 0.36 * float(i)), _stone)
 	_solid_box(Vector3(1.9, 0.24, 1.1), Vector3(stair_x, 1.86, -1.4), _stone)
+	_build_house_stair_rail(stair_x)
 	for dx in [-0.85, 0.85]:
 		_add_box_part(self, Vector3(0.16, 2.3, 0.2), Vector3(stair_x + dx, 2.98, -1.95), _wood)
 	_add_box_part(self, Vector3(1.9, 0.18, 0.22), Vector3(stair_x, 4.05, -1.95), _wood)
@@ -642,6 +766,55 @@ func _cylinder(radius: float, height: float) -> CylinderMesh:
 	mesh.height = height
 	mesh.radial_segments = 10
 	return mesh
+
+
+## 沿两点拉一根细圆管。立柱、扶手和藤蔓都用它，避免每处重写一遍朝向。
+func _add_tube(parent: Node3D, from: Vector3, to: Vector3, radius: float,
+		mat: Material) -> void:
+	var delta := to - from
+	var length := delta.length()
+	if length < 0.01:
+		return
+	var mi := _add_mesh_part(parent, _cylinder(radius, length), (from + to) * 0.5, mat)
+	mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, delta.normalized())),
+			(from + to) * 0.5)
+
+
+## 小屋门口那截窄楼梯：两侧一根细铁扶手 + 三根立柱，贴着踏步走。
+## 顶部平台也补一截短扶手；立柱落到踏步上，不做雕花，保持低调。
+func _build_house_stair_rail(stair_x: float) -> void:
+	var bottom_y := 1.08
+	var top_y := 2.76
+	var z_bottom := 1.05
+	var z_top := -1.18
+	for side in [-0.82, 0.82]:
+		var x: float = stair_x + float(side)
+		_add_tube(self, Vector3(x, bottom_y, z_bottom),
+				Vector3(x, top_y, z_top), 0.036, _metal)
+		for t in [0.0, 0.5, 1.0]:
+			var p := Vector3(x, bottom_y, z_bottom).lerp(
+					Vector3(x, top_y, z_top), float(t))
+			# 踏步顶面：六级各 0.3 m，最后一级接 1.86 m 的平台。
+			var step := clampi(int(floor((z_bottom - p.z) / 0.36)), 0, 5)
+			var ground := 0.3 * float(step + 1)
+			if step == 5 and p.z < -1.0:
+				ground = 1.86
+			var height := maxf(0.45, p.y - ground)
+			_add_mesh_part(self, _cylinder(0.032, height),
+					Vector3(x, ground + height * 0.5, p.z), _metal)
+		# 平台边缘的短扶手，和斜扶手在梯顶接上
+		_add_tube(self, Vector3(x, top_y, -1.08),
+				Vector3(x, top_y, -1.98), 0.036, _metal)
+		for z in [-1.12, -1.55, -1.92]:
+			_add_mesh_part(self, _cylinder(0.032, 0.9),
+					Vector3(x, top_y - 0.45, z), _metal)
+		# 只挡人不挡视线：踏步侧面一层薄碰撞，防止从梯边滑下去。
+		for i in 6:
+			var step_h := 0.3 * float(i + 1)
+			_add_box_collider(self, Vector3(0.09, 1.0, 0.38),
+					Vector3(x, step_h + 0.5, 0.9 - 0.36 * float(i)))
+		_add_box_collider(self, Vector3(0.09, 1.0, 0.95),
+				Vector3(x, 2.36, -1.45))
 
 
 ## 铃响：晃两下就停。撞车那一下用它交代「刚才那声是这儿来的」。

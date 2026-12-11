@@ -32,6 +32,7 @@ extends Node
 ##   ch02.lunch_taken / lunch_warmed / lunch_delivered
 ##   ch02.frost_upgrade · ch02.furnace_door_taken / furnace_door_fitted
 ##   ch02.upgrade（主炉控制区的配料箱：咖喱粉 + 大米）
+##   ch02.cache_warehouse_ration / cache_kitchen_jar / cache_transport_freight（探索补给容器）
 ##   ch02.ing_* · ch02.seen_* · ch02.heard_*
 ##   ch02.feat_*（料理见闻四件，见 cooking_feats.gd）
 ##   has_bell · taotao_valve_solved · volc_workshop_supply_ready（均为裸名）

@@ -1,0 +1,29 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/thawable_object.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/Blender/Boulder.blend" id="2_boulder"]
+
+[sub_resource type="BoxShape3D" id="BoxShape_ice"]
+size = Vector3(1.9, 1.9, 1.9)
+
+[node name="ThawableGoldenRelic" type="RigidBody3D"]
+freeze = true
+gravity_scale = 0.0
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("1_script")
+thaw_time = 14.0
+thaw_result = "golden_recipe_frost_fragment"
+result_display_name = "黄金食谱残页"
+clue_text = "纸页已经被水汽浸透，只剩下一段模糊的记录：\n“黄金从不在火候里。愿意为另一个人留下一份热食时，食谱才会显形。”\n页脚还残留着三个字：最后一席。"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape_ice")
+
+[node name="IceVisual" type="Node3D" parent="."]
+
+[node name="Boulder" parent="IceVisual" instance=ExtResource("2_boulder")]
+scale = Vector3(0.95, 0.95, 0.95)
+
+[node name="RelicVisual" type="Node3D" parent="."]
+visible = false

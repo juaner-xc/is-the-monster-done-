@@ -282,8 +282,9 @@ func _setup_thawable_relic() -> void:
 func _on_thaw_heat_body_entered(body: Node3D) -> void:
 	if body.is_in_group("thawable_objects") and body.has_method("set_in_hot_spring"):
 		body.set_in_hot_spring(true)
-		if body.has_signal("thaw_completed") and not body.thaw_completed.is_connected(_on_relic_thaw_completed):
-			body.thaw_completed.connect(_on_relic_thaw_completed)
+		var callback := Callable(self, "_on_relic_thaw_completed")
+		if body.has_signal("thaw_completed") and not body.is_connected("thaw_completed", callback):
+			body.connect("thaw_completed", callback)
 
 
 func _on_thaw_heat_body_exited(body: Node3D) -> void:

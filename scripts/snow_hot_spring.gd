@@ -11,6 +11,7 @@ const REACH := 1.65
 const VENT_REACH := 0.93
 const EFFECT_RANGE := 35.0
 const RIPPLE_LIFETIME := 2.4
+const THAWABLE_RELIC_SCENE := preload("res://scenes/thawable_golden_relic.tscn")
 
 var host
 var _water: ShaderMaterial
@@ -29,6 +30,10 @@ var _bubble_ages := PackedFloat32Array()
 var _bubble_cursor := 0
 var _near_camera := false
 var _rng := RandomNumberGenerator.new()
+var _thawable_relic: RigidBody3D
+var _carried_thawable: Node3D
+var _thaw_heat_zone: Area3D
+var _relic_prompt: Label3D
 
 @onready var _shelf: Marker3D = $WarmShelf
 @onready var _bush: Marker3D = $FrostberryBush
@@ -84,6 +89,7 @@ func _ready() -> void:
 	_prompt.outline_modulate = Color("233136")
 	_prompt.hide()
 	add_child(_prompt)
+	_setup_thawable_relic()
 
 
 func surface_height() -> float:
@@ -173,6 +179,7 @@ func _process(delta: float) -> void:
 	_water.set_shader_parameter("ripples", _ripples)
 	_update_bubbles(delta)
 	_update_prompt()
+	_update_relic_prompt()
 
 
 func _is_near(point: Vector3, marker: Node3D, radius: float) -> bool:
@@ -209,6 +216,8 @@ func _update_prompt() -> void:
 
 
 func interact() -> bool:
+	if _interact_with_relic():
+		return true
 	match _current_target():
 		_bush:
 			var inv := RunState.cooking_inventory
@@ -231,6 +240,121 @@ func interact() -> bool:
 			return true
 	return false
 
+
+
+## --- 通用热源解冻物件：温泉只是其中一种热源 ---
+func _setup_thawable_relic() -> void:
+	if RunState.has_item("golden_recipe_frost_fragment"):
+		return
+	_thawable_relic = THAWABLE_RELIC_SCENE.instantiate() as RigidBody3D
+	_thawable_relic.name = "FrozenGoldenRecipeRelic"
+	get_parent().add_child(_thawable_relic)
+	# 放在温泉西侧的雪地上，玩家需要先找到并搬运过来。
+	_thawable_relic.global_position = global_position + Vector3(-10.5, 1.0, 1.5)
+	_thawable_relic.add_to_group("thawable_objects")
+
+	_thaw_heat_zone = Area3D.new()
+	_thaw_heat_zone.name = "ThawHeatZone"
+	_thaw_heat_zone.collision_layer = 0
+	_thaw_heat_zone.collision_mask = 1
+	_thaw_heat_zone.monitoring = true
+	var zone_shape := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 4.0
+	zone_shape.shape = sphere
+	_thaw_heat_zone.add_child(zone_shape)
+	add_child(_thaw_heat_zone)
+	_thaw_heat_zone.body_entered.connect(_on_thaw_heat_body_entered)
+	_thaw_heat_zone.body_exited.connect(_on_thaw_heat_body_exited)
+
+	_relic_prompt = Label3D.new()
+	_relic_prompt.name = "RelicInteractionPrompt"
+	_relic_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_relic_prompt.font_size = 38
+	_relic_prompt.outline_size = 8
+	_relic_prompt.pixel_size = 0.0058
+	_relic_prompt.modulate = Color("fff3d6")
+	_relic_prompt.outline_modulate = Color("233136")
+	_relic_prompt.hide()
+	add_child(_relic_prompt)
+
+
+func _on_thaw_heat_body_entered(body: Node3D) -> void:
+	if body.is_in_group("thawable_objects") and body.has_method("set_in_hot_spring"):
+		body.set_in_hot_spring(true)
+		if body.has_method("thaw_completed") and body.thaw_completed.is_connected(_on_relic_thaw_completed) == false:
+			body.thaw_completed.connect(_on_relic_thaw_completed)
+
+
+func _on_thaw_heat_body_exited(body: Node3D) -> void:
+	if body.is_in_group("thawable_objects") and body.has_method("set_in_hot_spring"):
+		body.set_in_hot_spring(false)
+
+
+func _on_relic_thaw_completed(body: Node) -> void:
+	if body == _thawable_relic:
+		ripple(body.global_position, 0.9)
+		host.hud.show_notice("冰块融化了！里面似乎封存着一页古老食谱。靠近后按 F 查看。")
+
+
+func _update_relic_prompt() -> void:
+	if not is_instance_valid(_relic_prompt) or not is_instance_valid(host) or not is_instance_valid(host.player):
+		return
+	var player: Node3D = host.player
+	var target := _carried_thawable
+	if target == null and is_instance_valid(_thawable_relic):
+		target = _thawable_relic
+	if target == null:
+		_relic_prompt.hide()
+		return
+	var distance := player.global_position.distance_to(target.global_position)
+	if distance > 3.4:
+		_relic_prompt.hide()
+		return
+	_relic_prompt.global_position = target.global_position + Vector3.UP * 1.65
+	if _carried_thawable != null:
+		_relic_prompt.text = "F  放入温泉" if not _thawable_relic.is_thawed else "F  查看遗物"
+	elif _thawable_relic.is_thawed:
+		_relic_prompt.text = "F  收集黄金食谱残页"
+	else:
+		_relic_prompt.text = "F  搬起冰封巨块"
+	_relic_prompt.show()
+
+
+func _interact_with_relic() -> bool:
+	if not is_instance_valid(host) or not is_instance_valid(host.player):
+		return false
+	var player: Node3D = host.player
+	if is_instance_valid(_thawable_relic) and _thawable_relic.is_thawed and not _thawable_relic.is_collected:
+		if player.global_position.distance_to(_thawable_relic.global_position) > 3.4:
+			return false
+		if _thawable_relic.collect_result():
+			var clue := String(_thawable_relic.clue_text)
+			host.hud.show_notice("获得隐藏线索：黄金食谱残页\n" + clue)
+			SFX.play_pickup(self)
+			_thawable_relic.queue_free()
+			_thawable_relic = null
+			_relic_prompt.hide()
+		else:
+			host.hud.show_notice("线索保存失败，请重试。")
+		return true
+
+	if _carried_thawable != null:
+		var local := to_local(player.global_position)
+		if absf(local.x) > 6.0 or absf(local.z) > 4.5:
+			return false
+		_carried_thawable.drop_at(to_global(Vector3(local.x, SURFACE_Y + 0.12, local.z)))
+		_carried_thawable = null
+		return true
+
+	if not is_instance_valid(_thawable_relic) or _thawable_relic.is_thawed or _thawable_relic.is_carried:
+		return false
+	if player.global_position.distance_to(_thawable_relic.global_position) > 3.4:
+		return false
+	if _thawable_relic.pick_up(player):
+		_carried_thawable = _thawable_relic
+		return true
+	return false
 
 func _steam_at(at: Vector3, amount: int, life: float, box: Vector3, size: Vector2, opacity: float, flow: Vector3) -> GPUParticles3D:
 	var steam := GPUParticles3D.new()

@@ -30,7 +30,7 @@ var _bubble_ages := PackedFloat32Array()
 var _bubble_cursor := 0
 var _near_camera := false
 var _rng := RandomNumberGenerator.new()
-var _thawable_relic: RigidBody3D
+var _thawable_relic: Node3D
 var _carried_thawable: Node3D
 var _thaw_heat_zone: Area3D
 var _relic_prompt: Label3D

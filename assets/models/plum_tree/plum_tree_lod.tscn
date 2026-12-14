@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=4]
+
+[ext_resource type="Script" path="res://scripts/plum_tree_visual.gd" id="1_plum"]
+
+[node name="PlumTreeLOD" type="Node3D"]
+script = ExtResource("1_plum")
+branch_depth = 4
+blossom_count = 1200
+blossom_size = 0.034
+seed = 11

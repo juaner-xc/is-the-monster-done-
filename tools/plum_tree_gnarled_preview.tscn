@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=4]
+
+[ext_resource type="PackedScene" path="res://assets/models/plum_tree/plum_tree_gnarled.tscn" id="1_tree"]
+[ext_resource type="Script" path="res://tools/plum_tree_gnarled_preview.gd" id="2_preview"]
+
+[node name="PlumTreeGnarledPreview" type="Node3D"]
+script = ExtResource("2_preview")
+
+[node name="Tree" parent="." instance=ExtResource("1_tree")]

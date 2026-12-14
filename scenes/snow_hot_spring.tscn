@@ -1,0 +1,68 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/snow_hot_spring/snowfield_hot_spring.glb" id="1_model"]
+[ext_resource type="Script" path="res://scripts/snow_hot_spring.gd" id="2_script"]
+[ext_resource type="Script" path="res://scripts/lake_ambience.gd" id="3_stream"]
+
+[sub_resource type="BoxShape3D" id="RimShapeNS"]
+size = Vector3(13.0, 2.6, 1.4)
+
+[sub_resource type="BoxShape3D" id="RimShapeEW"]
+size = Vector3(1.4, 2.6, 11.0)
+
+[sub_resource type="CylinderShape3D" id="FloorShape"]
+radius = 5.6
+height = 0.3
+
+[node name="SnowHotSpring" type="Node3D"]
+script = ExtResource("2_script")
+
+[node name="Basin" parent="." instance=ExtResource("1_model")]
+
+[node name="RimCollider" type="StaticBody3D" parent="."]
+
+[node name="North" type="CollisionShape3D" parent="RimCollider"]
+position = Vector3(0, 1.0, -5.2)
+shape = SubResource("RimShapeNS")
+
+[node name="South" type="CollisionShape3D" parent="RimCollider"]
+position = Vector3(0, 1.0, 5.2)
+shape = SubResource("RimShapeNS")
+
+[node name="East" type="CollisionShape3D" parent="RimCollider"]
+position = Vector3(6.0, 1.0, 0)
+shape = SubResource("RimShapeEW")
+
+[node name="West" type="CollisionShape3D" parent="RimCollider"]
+position = Vector3(-6.0, 1.0, 0)
+shape = SubResource("RimShapeEW")
+
+[node name="FloorCollider" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="FloorCollider"]
+position = Vector3(0, -0.55, 0)
+shape = SubResource("FloorShape")
+
+[node name="WarmShelf" type="Marker3D" parent="."]
+position = Vector3(-3.02, 0.57, 3.33)
+
+[node name="FrostberryBush" type="Marker3D" parent="."]
+position = Vector3(-4.82, 0.13, 2.24)
+
+[node name="SteamVent" type="Marker3D" parent="."]
+position = Vector3(2.63, 0.11, 3.35)
+
+[node name="LanternLight" type="OmniLight3D" parent="."]
+position = Vector3(-3.52, 0.92, 3.51)
+light_color = Color(1, 0.64, 0.33, 1)
+light_energy = 1.36
+omni_range = 4.0
+omni_attenuation = 1.35
+
+[node name="SpringAmbience" type="Node3D" parent="."]
+script = ExtResource("3_stream")
+lake_radius = 8.5
+max_volume_db = -25.0
+fade_start = 2.1
+fade_end = 0.65
+in_water_boost_db = 4.0

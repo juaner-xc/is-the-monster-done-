@@ -1,0 +1,14 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://scripts/bat_visual.gd" id="1_bat"]
+
+[node name="BatModel" type="Node3D"]
+script = ExtResource("1_bat")
+
+[node name="ModelRoot" type="Node3D" parent="."]
+
+[node name="WingPivotL" type="Node3D" parent="ModelRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24, 0.12, 0)
+
+[node name="WingPivotR" type="Node3D" parent="ModelRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.24, 0.12, 0)

@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=4]
+
+[ext_resource type="Script" path="res://scripts/nandina_visual.gd" id="1_nandina"]
+
+[node name="Nandina" type="Node3D"]
+script = ExtResource("1_nandina")
+stem_count = 9
+stem_height = 2.25
+stem_radius = 0.015
+tier_count = 9
+leaflet_half = 0.11
+seed = 23

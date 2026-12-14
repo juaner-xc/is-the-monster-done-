@@ -1,0 +1,69 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+[model] plant.glb raw_h=3.08 scale=0.357
+[model] plant.glb raw_h=3.08 scale=0.324
+[model] plant.glb raw_h=3.08 scale=0.357
+[model] plant.glb raw_h=3.08 scale=0.292
+[model] plant.glb raw_h=3.08 scale=0.422
+[model] robot.glb raw_h=2.14 scale=1.007
+  [PASS] 场景、营地、小厨房、玩家都已就位
+  [PASS] 营地厨台已生成
+  [PASS] 小厨房料理台已生成
+  [PASS] 小厨房料理台伸手够得到
+  [PASS] 能源接给灶台时料理台是热的
+  [PASS] 热灶的提示不写冷灶
+  [PASS] 能源接给奶蛙的锅时料理台变冷
+  [PASS] 冷灶仍然能备餐，不锁内容
+  [PASS] 营地里那份巧克力在场景里
+  [PASS] 拾取食材进料理背包
+  [PASS] 拾取食材不再加攻击力
+  [PASS] 拾取食材会写持久化旗标
+  [PASS] 巧克力 + 糖能做成熔岩硬糖
+  [PASS] 正常出锅给一份
+  [PASS] 做过的菜写进料理手记
+  [PASS] 再等半格多出一份
+  [PASS] 再烧第二格糊锅
+  [PASS] 糊锅留下糊掉的东西
+  [PASS] 糊掉的东西能配出一份黑暗料理
+  [PASS] 第二章背包已挂上
+  [PASS] 吃下硬糖后记进 timed
+  [PASS] 吃下硬糖后伤害倍率真的提高（1.15）
+  [PASS] 料理界面能打开
+  [PASS] 冷灶时「再烧半格」是灰的
+  [PASS] 冷灶照样能出锅
+  [PASS] 料理手记页已生成
+  [PASS] 翻一页到配方一览
+  [PASS] 再翻一页到料理手记
+  [PASS] 手记页记下做过的熔岩硬糖
+  [PASS] 手记页给了已记 / 未记的进度
+  [PASS] 第三页翻回锅边
+  [PASS] 第一次烧糊会记一条见闻
+  [PASS] 第一次开锅会记一条见闻
+  [PASS] 同一条见闻只记一次
+  [PASS] 冷灶备餐会记一条见闻
+  [PASS] 六道菜齐了会记一条总会话
+  [PASS] 见闻都点亮了
+  [PASS] 手记页有见闻区
+  [PASS] 见闻区写进了那条记录
+  [PASS] 料理界面能关上
+  [PASS] 做出甜点后料理支线自动收起
+  [PASS] 低区已生成
+  [PASS] 低区有两处会长回来的采集点
+  [PASS] 采集点带冷却时间
+  [PASS] 采集点不写旗标，所以会重新长出来
+  [PASS] 采集点照样进背包
+  [PASS] 采集点拿走不消失，等冷却
+  [PASS] 采集点冷却期间藏起来
+  [PASS] 冷却期间不提示可拾取
+  [PASS] 冷却期间重复按 F 拿不到东西
+  [PASS] 帐篷已生成（那锅汤在这儿）
+  [PASS] 汤做完会盛一碗带走
+  [PASS] 同一锅汤只盛一次
+  [PASS] 汤记进了料理手记
+  [PASS] 汤喝下去真的在回血
+  [PASS] 手记第一行是那锅汤
+  [PASS] 千席宴炉已生成（料理要能对上 Boss）
+  [PASS] 没有硬糖时，过载窗口挨 10 点伤害
+  [PASS] 兜里揣着硬糖，过载窗口打得进去（10 → 15）
+  [PASS] 吃了乳酱，Boss 喷出来的焦块变钝（8.0 → 5.6）
+[check_ch02_cook] PASS 全部通过

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=4]
+
+[ext_resource type="Script" path="res://scripts/ice_cave_bat_test.gd" id="1_test"]
+
+[node name="IceCaveBatTest" type="Node3D"]
+script = ExtResource("1_test")

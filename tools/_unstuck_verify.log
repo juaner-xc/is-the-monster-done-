@@ -1,0 +1,14 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+SCRIPT ERROR: Compile Error: Identifier not found: RunState
+   at: GDScript::reload (res://scripts/player.gd:97)
+SCRIPT ERROR: Compile Error: Identifier not found: Ch02State
+   at: GDScript::reload (res://scripts/chapter2/cave_player.gd:324)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://tools/_unstuck_verify.gd:0)
+ERROR: Failed to load script "res://tools/_unstuck_verify.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript_resource_format.cpp:46)
+SCRIPT ERROR: Invalid call. Nonexistent function 'new' in base 'GDScript'.
+   at: verify (res://tools/_unstuck_verify.gd:14)
+   GDScript backtrace (most recent call first):
+       [0] verify (res://tools/_unstuck_verify.gd:14)

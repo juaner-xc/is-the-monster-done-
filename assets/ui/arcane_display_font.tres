@@ -1,0 +1,9 @@
+[gd_resource type="FontVariation" load_steps=3 format=3]
+
+[ext_resource type="FontFile" path="res://assets/ui/study/ye_font_liu_ye_ti.ttf" id="1_magic"]
+[ext_resource type="FontVariation" path="res://assets/ui/arcane_ui_font.tres" id="2_readable"]
+
+[resource]
+base_font = ExtResource("1_magic")
+variation_embolden = 0.22
+fallbacks = Array[Font]([ExtResource("2_readable")])

@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://addons/atmolux_fx/nodes_3d/atmolux_fireflies_3d.gd" id="1"]
+[ext_resource type="Resource" path="res://addons/atmolux_fx/palettes/forest.tres" id="2"]
+
+[node name="AtmoluxFireflies3D" type="Node3D"]
+script = ExtResource("1")
+box = Vector3(10.0, 4.0, 8.0)
+count = 90
+blink_period = 3.5
+palette = ExtResource("2")

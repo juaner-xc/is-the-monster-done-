@@ -1,0 +1,106 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/game.gd" id="1_game"]
+[ext_resource type="AudioStream" path="res://assets/Audio/chapter1_snowstorm.mp3" id="2_snowstorm"]
+[ext_resource type="PackedScene" path="res://assets/models/plum_tree/plum_tree_model.tscn" id="3_plum_tree"]
+[ext_resource type="PackedScene" path="res://assets/models/plum_tree/plum_tree_gnarled.tscn" id="4_plum_gnarl"]
+[ext_resource type="Script" path="res://scripts/pine_to_plum_replacer.gd" id="5_replacer"]
+[ext_resource type="PackedScene" path="res://assets/models/silver_tree/silver_tree_model.tscn" id="6_silver_tree"]
+[ext_resource type="PackedScene" path="res://assets/models/holly_tree/holly_tree_model.tscn" id="7_holly_tree"]
+[ext_resource type="PackedScene" path="res://assets/models/firethorn_tree/firethorn_tree_lod.tscn" id="8_firethorn_tree"]
+[ext_resource type="PackedScene" path="res://assets/models/nandina/nandina_lod.tscn" id="9_nandina"]
+[ext_resource type="PackedScene" path="res://assets/models/cedar_tree/cedar_tree_lod.tscn" id="10_cedar_tree"]
+[ext_resource type="Script" path="res://scripts/tree_ring_layout.gd" id="11_tree_rings"]
+[ext_resource type="PackedScene" path="res://assets/models/rime_tree/rime_tree_model.tscn" id="12_rime_tree"]
+
+[node name="Game" type="Node3D"]
+script = ExtResource("1_game")
+
+[node name="SnowstormAmbience" type="AudioStreamPlayer" parent="."]
+process_mode = 1
+stream = ExtResource("2_snowstorm")
+volume_db = -17.0
+autoplay = true
+
+[node name="PlumTreeDecor" parent="." instance=ExtResource("3_plum_tree")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, -9, 0, 6)
+
+[node name="PlumTreeDecor2" parent="." instance=ExtResource("3_plum_tree")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, -26, 0, 20)
+seed = 13
+
+[node name="PlumTreeDecor3" parent="." instance=ExtResource("3_plum_tree")]
+transform = Transform3D(1.35, 0, 0, 0, 1.35, 0, 0, 0, 1.35, -17, 0, -18)
+seed = 21
+
+[node name="PlumTreeDecor4" parent="." instance=ExtResource("3_plum_tree")]
+transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, 20, 0, 25)
+seed = 5
+
+[node name="PlumTreeDecor5" parent="." instance=ExtResource("3_plum_tree")]
+transform = Transform3D(1.4, 0, 0, 0, 1.4, 0, 0, 0, 1.4, 29, 0, -13)
+seed = 33
+
+[node name="PlumTreeDecor6" parent="." instance=ExtResource("3_plum_tree")]
+transform = Transform3D(1.25, 0, 0, 0, 1.25, 0, 0, 0, 1.25, -38, 0, -32)
+seed = 17
+
+[node name="PlumTreeDecor7" parent="." instance=ExtResource("3_plum_tree")]
+transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 10, 0, 36)
+seed = 29
+
+[node name="PlumTreeDecor8" parent="." instance=ExtResource("3_plum_tree")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 42, 0, 12)
+seed = 41
+
+[node name="GnarledPlumDecor" parent="." instance=ExtResource("4_plum_gnarl")]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 5, 0, 12)
+
+[node name="PineToPlumReplacer" type="Node3D" parent="."]
+script = ExtResource("5_replacer")
+
+[node name="SilverTreeDecor" parent="." instance=ExtResource("6_silver_tree")]
+transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, -14, 0, 8)
+
+[node name="SilverTreeDecor2" parent="." instance=ExtResource("6_silver_tree")]
+transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, -34, 0, 6)
+seed = 19
+
+[node name="SilverTreeDecor3" parent="." instance=ExtResource("6_silver_tree")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 20, 0, 10)
+seed = 31
+
+[node name="SilverTreeDecor4" parent="." instance=ExtResource("6_silver_tree")]
+transform = Transform3D(1.0, 0, 0, 0, 1.0, 0, 0, 0, 1.0, -8, 0, -22)
+seed = 5
+
+[node name="SilverTreeDecor5" parent="." instance=ExtResource("6_silver_tree")]
+transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, 32, 0, 22)
+seed = 13
+
+[node name="SilverTreeDecor6" parent="." instance=ExtResource("6_silver_tree")]
+transform = Transform3D(1.25, 0, 0, 0, 1.25, 0, 0, 0, 1.25, -46, 0, -12)
+seed = 41
+
+[node name="SilverTreeDecor7" parent="." instance=ExtResource("6_silver_tree")]
+transform = Transform3D(1.05, 0, 0, 0, 1.05, 0, 0, 0, 1.05, 14, 0, -30)
+seed = 27
+
+[node name="HollyTreeDecor" parent="." instance=ExtResource("7_holly_tree")]
+transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, -2, 0, -10)
+
+[node name="FirethornTreeDecor" parent="." instance=ExtResource("8_firethorn_tree")]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85, -18, 0, 18)
+
+[node name="NandinaDecor" parent="." instance=ExtResource("9_nandina")]
+transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, -12, 0, 20)
+
+[node name="CedarTreeDecor" parent="." instance=ExtResource("10_cedar_tree")]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 0.85, -30, 0, 12)
+
+[node name="RimeTreeDecor" parent="." instance=ExtResource("12_rime_tree")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, 18)
+
+[node name="TreeRingLayout" type="Node3D" parent="."]
+script = ExtResource("11_tree_rings")
+

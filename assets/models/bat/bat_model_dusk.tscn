@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=4]
+
+[ext_resource type="Script" path="res://scripts/bat_visual_dusk.gd" id="1_dusk"]
+
+[node name="BatModelDusk" type="Node3D"]
+script = ExtResource("1_dusk")
+
+[node name="ModelRoot" type="Node3D" parent="."]
+
+[node name="WingPivotL" type="Node3D" parent="ModelRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24, 0.12, 0)
+
+[node name="WingPivotR" type="Node3D" parent="ModelRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.24, 0.12, 0)

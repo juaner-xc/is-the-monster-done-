@@ -1,0 +1,14 @@
+[gd_scene load_steps=2 format=4]
+
+[ext_resource type="Script" path="res://scripts/plum_tree_gnarled.gd" id="1_gnarl"]
+
+[node name="PlumTreeGnarled" type="Node3D"]
+script = ExtResource("1_gnarl")
+trunk_height = 2.0
+trunk_radius = 0.16
+branch_depth = 3
+blossom_count = 1100
+blossom_size = 0.045
+seed = 23
+root_count = 6
+branch_count = 7

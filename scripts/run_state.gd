@@ -2,6 +2,8 @@ extends Node
 
 const SAVE_PATH := "user://adventure.cfg"
 const PERSIST_PROGRESS := false
+const FROST_RECIPE_FRAGMENT := "golden_recipe_frost_fragment"
+const FROST_RECIPE_INSCRIPTION := "黄金从不在火候里。\n当一个人愿意为另一个人留下一份热食时，食谱才会显形。\n——最后一席"
 const LAKESIDE_FIREWOOD := "lakeside_firewood"
 const LIGHTNING_WOOD := "lightning_wood"
 const LAKESIDE_STOVE_LIT := "_lakeside_stove_lit"

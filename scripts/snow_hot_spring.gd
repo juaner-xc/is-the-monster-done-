@@ -5,12 +5,15 @@ const STEAM := preload("res://assets/shaders/snow_hot_spring_steam.gdshader")
 const GROUND := preload("res://assets/shaders/snow_hot_spring_ground.gdshader")
 const SNOW_TEXTURE := preload("res://assets/Textures/Snow/7/7_diffuseOriginal.bmp")
 const SFX := preload("res://scripts/ui_sfx.gd")
+const THAWABLE := preload("res://scripts/thawable_object.gd")
 const SURFACE_Y := -0.13
 const HARVEST_FLAG := "_snow_hot_spring_frostberries"
 const REACH := 1.65
 const VENT_REACH := 0.93
 const EFFECT_RANGE := 35.0
 const RIPPLE_LIFETIME := 2.4
+
+enum RelicAction { NONE, CARRY, GUIDE, PLACE, THAWING, COLLECT }
 
 var host
 var _water: ShaderMaterial
@@ -28,11 +31,17 @@ var _bubble_pool: Array[MeshInstance3D] = []
 var _bubble_ages := PackedFloat32Array()
 var _bubble_cursor := 0
 var _near_camera := false
+var _relic_steam: GPUParticles3D
 var _rng := RandomNumberGenerator.new()
 
 @onready var _shelf: Marker3D = $WarmShelf
 @onready var _bush: Marker3D = $FrostberryBush
 @onready var _vent: Marker3D = $SteamVent
+@onready var _relic: THAWABLE = $ThawableGoldenRelic
+@onready var _relic_origin: Marker3D = $RelicOrigin
+@onready var _relic_approach: Marker3D = $RelicApproach
+@onready var _relic_drop: Marker3D = $RelicDrop
+@onready var _immersion_marker: Label3D = $RelicApproach/Marker
 
 
 func _ready() -> void:
@@ -84,6 +93,15 @@ func _ready() -> void:
 	_prompt.outline_modulate = Color("233136")
 	_prompt.hide()
 	add_child(_prompt)
+	$ThawWater.collision_mask = THAWABLE.HEAT_RECEIVER_LAYER
+	$ThawWater.area_entered.connect(_on_heat_receiver.bind(true))
+	$ThawWater.area_exited.connect(_on_heat_receiver.bind(false))
+	_relic.set_rest_position(_relic_origin.global_position)
+	_relic.thaw_completed.connect(_on_relic_thawed)
+	_relic_steam = _steam_at(_relic_drop.position + Vector3.UP * 0.62, 8, 1.45, Vector3(0.24, 0.18, 0.24), Vector2(0.75, 0.95), 0.52, Vector3(0.19, 0.69, 0.06))
+	if RunState.has_item(_relic.thaw_result):
+		_relic.queue_free()
+		_relic = null
 
 
 func surface_height() -> float:
@@ -165,6 +183,12 @@ func _process(delta: float) -> void:
 		for cloud in _vapour:
 			cloud.emitting = near
 		$LanternLight.visible = near
+	if is_instance_valid(_relic) and _relic.is_carried() and is_instance_valid(host):
+		var player: CharacterBody3D = host.player
+		if not is_instance_valid(player) or player.health <= 0.0 or player.global_position.distance_squared_to(global_position) > 484.0:
+			_relic.return_to_rest()
+	_immersion_marker.visible = near and is_instance_valid(_relic) and _relic.is_carried()
+	_relic_steam.emitting = near and is_instance_valid(_relic) and _relic.is_heating()
 	if not near:
 		_prompt.hide()
 		return
@@ -180,13 +204,15 @@ func _is_near(point: Vector3, marker: Node3D, radius: float) -> bool:
 	return absf(diff.y) < 0.67 and Vector2(diff.x, diff.z).length_squared() < radius * radius
 
 
-func _current_target() -> Marker3D:
+func _can_interact() -> bool:
 	if not is_instance_valid(host) or not host.can_use_snow_side_activity():
-		return null
+		return false
 	var player: CharacterBody3D = host.player
-	if host.snow_town.in_town or player.has_meta("opening_combat") or player.cooking or player.health <= 0.0:
-		return null
-	var at := player.global_position
+	return not host.snow_town.in_town and not player.has_meta("opening_combat") and not player.cooking and player.health > 0.0
+
+
+func _current_target() -> Marker3D:
+	var at: Vector3 = host.player.global_position
 	if _is_near(at, _vent, VENT_REACH):
 		return _vent
 	if _berry_splash.visible and _is_near(at, _bush, REACH):
@@ -195,6 +221,15 @@ func _current_target() -> Marker3D:
 
 
 func _update_prompt() -> void:
+	_prompt.hide()
+	if not _can_interact():
+		return
+	var action := _relic_action()
+	if action != RelicAction.NONE:
+		_prompt.text = _relic_prompt(action)
+		_prompt.show()
+		_prompt.global_position = _relic.global_position + Vector3.UP * (1.5 if _relic.is_thawed else 1.95)
+		return
 	var target := _current_target()
 	_prompt.visible = target != null
 	if target == null:
@@ -208,7 +243,77 @@ func _update_prompt() -> void:
 		_prompt.text = "空格  蒸汽弹跳" if _jump_lock <= 0.0 else "地热喷口蓄压中"
 
 
+func _relic_action() -> RelicAction:
+	if not is_instance_valid(_relic) or _relic.is_queued_for_deletion():
+		return RelicAction.NONE
+	var at: Vector3 = host.player.global_position
+	if _relic.is_carried():
+		return RelicAction.PLACE if _is_near(at, _relic_approach, 1.36) else RelicAction.GUIDE
+	if _relic.is_heating():
+		return RelicAction.THAWING if at.distance_squared_to(_relic.global_position) < 36.0 else RelicAction.NONE
+	var target: Node3D = _relic_approach if _relic.is_thawed else _relic_origin
+	if not _is_near(at, target, REACH):
+		return RelicAction.NONE
+	return RelicAction.COLLECT if _relic.is_thawed else RelicAction.CARRY
+
+
+func _relic_prompt(action: RelicAction) -> String:
+	match action:
+		RelicAction.CARRY: return "F  搬起大冰块"
+		RelicAction.GUIDE: return "带到水边的标记处"
+		RelicAction.PLACE: return "F  放入温泉"
+		RelicAction.THAWING: return "解冻中  %d%%" % floori(_relic.thaw_progress * 100.0)
+		RelicAction.COLLECT: return "F  拾取黄金食谱残页"
+	return ""
+
+
+func interact_relic() -> bool:
+	if not _can_interact():
+		return false
+	var action := _relic_action()
+	match action:
+		RelicAction.CARRY:
+			if not _relic.pick_up(host.player):
+				return false
+			host.hud.show_notice("把冰块搬到水边标记，再按 F 放入温泉。")
+		RelicAction.PLACE:
+			_relic.drop_at(_relic_drop.global_position)
+			enter_water(_relic_drop.global_position, -4.0)
+		RelicAction.COLLECT:
+			var id := _relic.thaw_result
+			if RunState.has_item(id):
+				_relic.queue_free()
+				return true
+			RunState.give_item(id)
+			if RunState.save_progress() != OK:
+				RunState.take_item(id)
+				host.hud.show_notice("残页领取失败，请再按 F 拾取。")
+				return true
+			var title := _relic.result_display_name
+			_relic.queue_free()
+			_immersion_marker.hide()
+			_prompt.hide()
+			SFX.play_pickup(self)
+			host.hud.show_notice("获得：" + title)
+			host.snow_town.open_snow_journal()
+		_:
+			return false
+	return true
+
+
+func _on_heat_receiver(receiver: Area3D, entering: bool) -> void:
+	var thawable := receiver.get_parent() as THAWABLE
+	if thawable != null:
+		thawable.set_heat_source($ThawWater, entering)
+
+
+func _on_relic_thawed() -> void:
+	enter_water(_relic.global_position, -2.5)
+
+
 func interact() -> bool:
+	if not _can_interact():
+		return false
 	match _current_target():
 		_bush:
 			var inv := RunState.cooking_inventory

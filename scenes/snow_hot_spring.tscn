@@ -4,6 +4,11 @@
 [ext_resource type="Script" path="res://scripts/snow_hot_spring.gd" id="2_script"]
 [ext_resource type="Script" path="res://scripts/lake_ambience.gd" id="3_stream"]
 
+[ext_resource type="PackedScene" path="res://scenes/thawable_golden_relic.tscn" id="4_relic"]
+
+[sub_resource type="BoxShape3D" id="ThawWaterShape"]
+size = Vector3(2.3, 0.65, 1.42)
+
 [node name="SnowHotSpring" type="Node3D"]
 script = ExtResource("2_script")
 
@@ -17,6 +22,37 @@ position = Vector3(-4.82, 0.13, 2.24)
 
 [node name="SteamVent" type="Marker3D" parent="."]
 position = Vector3(2.63, 0.11, 3.35)
+
+[node name="RelicOrigin" type="Marker3D" parent="."]
+position = Vector3(0.26, 0.03, 5.42)
+
+[node name="RelicApproach" type="Marker3D" parent="."]
+position = Vector3(-0.17, 0.10, 3.31)
+
+[node name="Marker" type="Label3D" parent="RelicApproach"]
+visible = false
+position = Vector3(0, 0.73, 0)
+billboard = 1
+pixel_size = 0.005
+font_size = 40
+outline_size = 9
+modulate = Color(1, 0.90, 0.69, 1)
+outline_modulate = Color(0.13, 0.18, 0.20, 1)
+text = "▼ 入水处"
+
+[node name="RelicDrop" type="Marker3D" parent="."]
+position = Vector3(-0.17, -0.33, 2.25)
+
+[node name="ThawWater" type="Area3D" parent="."]
+position = Vector3(-0.17, -0.17, 2.13)
+collision_layer = 0
+collision_mask = 0
+monitorable = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="ThawWater"]
+shape = SubResource("ThawWaterShape")
+
+[node name="ThawableGoldenRelic" parent="." instance=ExtResource("4_relic")]
 
 [node name="LanternLight" type="OmniLight3D" parent="."]
 position = Vector3(-3.52, 0.92, 3.51)

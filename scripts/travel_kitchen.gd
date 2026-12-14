@@ -278,6 +278,7 @@ const QUEST_ART := {
 	"fuel": ["热气球燃油","燃油","热气球出行所需的燃料。"],
 	"ferris_ticket": ["摩天轮门票","摩天轮票","持有后可在雪原摩天轮入口乘坐。"],
 	"protective_gear": ["滑雪护具","滑雪护具","用于雪地滑行的防护用品。"],
+	RunState.FROST_RECIPE_FRAGMENT: ["黄金食谱残页（雪原温泉）","食谱残页",RunState.FROST_RECIPE_INSCRIPTION,"document"],
 	"ch02_warehouse_gold_page": ["黄金食谱残页（旧退货仓）","食谱残页","在火山洞窟旧退货仓发现的残页，保留了尚未解明的文字。"],
 	"ch02_warehouse_w_c073": ["旧运输记录 W-C073","运输记录","旧退货仓的运输记录，箱号 W-C073，是后续调查的证据。"],
 }

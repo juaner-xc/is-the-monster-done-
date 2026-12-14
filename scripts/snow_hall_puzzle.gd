@@ -175,6 +175,8 @@ func open_journal() -> void:
 		entries.append("随车货单　第 07 线，终点名称被涂去了。")
 	if RunState.has_item("snow_transport_record"):
 		entries.append("随车运输记录　山口有一条旧接驳道，沿它可以继续向前。")
+	if RunState.has_item(RunState.FROST_RECIPE_FRAGMENT):
+		entries.append("黄金食谱残页（雪原温泉）\n" + RunState.FROST_RECIPE_INSCRIPTION)
 	var body := "查到的运输线索会记在这里。" if entries.is_empty() else "\n\n".join(entries)
 	_open_card("雪原线索手记", body)
 

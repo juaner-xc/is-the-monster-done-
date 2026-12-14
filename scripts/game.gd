@@ -197,6 +197,11 @@ func _input(event: InputEvent) -> void:
 	if cinematic_entry or recipe_arrival_active:
 		return
 	if kitchen.page != "": return
+
+	if event.is_action_pressed("interact") and not event.is_echo() and is_instance_valid(snow_hot_spring):
+		if snow_hot_spring.interact_relic():
+			get_viewport().set_input_as_handled()
+			return
 	# M 键：开/收雪原布局图（关闭在暂停态由地图自身处理）
 	if event is InputEventKey and event.pressed and not event.echo:
 		if (event.keycode == KEY_M or event.physical_keycode == KEY_M) \
@@ -294,7 +299,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("show_snow_guide") and snow_guide.reveal():
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("snow_journal") and not event.is_echo() and RunState.magic_recipe_received and not is_snow_objective_obscured() and not recipe_book.is_open():
+	if event.is_action_pressed("snow_journal") and not event.is_echo() \
+			and (RunState.magic_recipe_received or RunState.has_item(RunState.FROST_RECIPE_FRAGMENT)) \
+			and not is_snow_objective_obscured() and not recipe_book.is_open():
 		snow_town.open_snow_journal()
 		get_viewport().set_input_as_handled()
 		return

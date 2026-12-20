@@ -192,13 +192,19 @@ func _run() -> void:
 		_check(bool(state.call("get_flag", "ch02.soup_done", false)), "同一份汤出锅并写入存档")
 		_stop_dialogue(tent)
 
-	# 4) 任务阶段：车撞 → 计数 → 仓库 → 小厨房 → 帐篷 → 主炉
+	# 4) 任务阶段：车撞 → 拿扳手 → 计数 → 仓库 → 小厨房 → 帐篷 → 主炉
 	state.call("set_flag", "ch02.soup_done", false)
 	state.call("set_flag", "ch02.tent_seen", false)
 	state.call("set_flag", "ch02.crash", true)
 	var objective: Script = load("res://scripts/chapter2/ch02_objective.gd")
 	var hud_stage: Dictionary = objective.stage()
-	_check(String(hud_stage.get("id", "")) == "clear", "车撞之后任务变成清运输线")
+	# 车撞之后先去餐车取检修扳手（阀门扭矩门槛），再进清运输线阶段
+	_check(String(hud_stage.get("id", "")) == "meet"
+			and String(hud_stage.get("lines", [""])[0]).contains("扳手"),
+			"车撞之后任务先指向餐车的检修扳手")
+	state.call("set_flag", "ch02.wrench_taken", true)
+	hud_stage = objective.stage()
+	_check(String(hud_stage.get("id", "")) == "clear", "拿到扳手后任务变成清运输线")
 	_check(String(hud_stage.get("where", "")).contains("运输站"),
 		"任务卡写清往哪走（北面运输站）")
 	var rows: Array = hud_stage.get("lines", [])
@@ -252,10 +258,12 @@ func _run() -> void:
 			"方位词真的画到任务卡上（%s）" % (where_label.text if where_label != null else "无"))
 
 	# 4e) 支线单独一栏：陶陶卡阀的时候，主线不能被顶掉
-	# 这一段只验卡阀那条，先把料理支线置为「已完成」，免得两条支线抢同一个卡位
+	# 这一段只验卡阀那条，先把料理支线置为「已完成」，免得两条支线抢同一个卡位。
+	# 完成判据是「背包里有任意一道火山篇家常菜」（不是第一章那四道甜点），
+	# 用现在真的能做得出来的咖喱饭。
 	var inv := RunState.cooking_inventory
-	var pudding_before := inv.dish_count("dish_lava_pudding")
-	inv.add_dish("dish_lava_pudding", 1)
+	var done_before := inv.dish_count("dish_curry_rice")
+	inv.add_dish("dish_curry_rice", 1)
 	state.call("set_flag", "ch02.valve_seen", true)
 	state.call("set_flag", "ch02.valve_shift", false)
 	state.call("set_flag", "ch02.boss_down", false)
@@ -281,19 +289,22 @@ func _run() -> void:
 		var side_box_after: VBoxContainer = side_card.get("_side_box")
 		_check(side_box_after != null and not side_box_after.visible, "支线做完后下半区收起")
 	state.call("set_flag", "ch02.valve_seen", false)
-	inv.dishes["dish_lava_pudding"] = pudding_before
-	if pudding_before <= 0:
-		inv.dishes.erase("dish_lava_pudding")
+	inv.dishes["dish_curry_rice"] = done_before
+	if done_before <= 0:
+		inv.dishes.erase("dish_curry_rice")
 	inv.changed.emit()
 
-	# 4f) 料理支线：进了小厨房、灶上还空着才出现；做出甜点就收
+	# 4f) 料理支线：进了小厨房、灶上还空着才出现；做出一道火山菜就收
 	state.call("set_flag", "ch02.area_kitchen", true)
 	side = objective.side()
 	_check(String(side.get("id", "")) == "cook", "小厨房里出现料理支线")
 	_check(String(side.get("title", "")).contains("灶"), "料理支线卡面写的是灶")
-	inv.add_dish("dish_lava_candy", 1)
-	_check((objective.side() as Dictionary).is_empty(), "做出甜点后料理支线收掉")
-	inv.dishes["dish_lava_candy"] = 0
+	var side_dish_before := inv.dish_count("dish_tomato_egg")
+	inv.add_dish("dish_tomato_egg", 1)
+	_check((objective.side() as Dictionary).is_empty(), "做出一道火山菜后料理支线收掉")
+	inv.dishes["dish_tomato_egg"] = side_dish_before
+	if side_dish_before <= 0:
+		inv.dishes.erase("dish_tomato_egg")
 	inv.changed.emit()
 
 	# 4c) 战后选了「留下」，任务卡要出现接燃料这一段
@@ -316,6 +327,15 @@ func _run() -> void:
 		_check(transport_valves is Array and (transport_valves as Array).size() == 3,
 				"运输站有三个可关的喷气阀")
 		if transport_valves is Array and (transport_valves as Array).size() == 3:
+			# 阀门现在有门槛：没拿扳手拧不动，1 号阀要先清守卫，2 号阀要从外侧够。
+			# 这段本来只测分步指引与进度通告：先把前置补齐，再点「离玩家最近」那个阀。
+			var player: Node3D = scene.get("player")
+			state.call("set_flag", "ch02.wrench_taken", true)
+			var line_holders = blocks_node.get("_enemies")
+			if line_holders is Array and (line_holders as Array).size() > 0:
+				var guard = (line_holders as Array)[0]
+				if is_instance_valid(guard):
+					guard.take_damage(999.0, Vector3.ZERO)
 			blocks_node.call("_refresh_valve_hint")
 			var lit: Array = []
 			for valve in transport_valves:
@@ -324,8 +344,12 @@ func _run() -> void:
 					lit.append(valve)
 			_check(lit.size() == 1, "三个喷气阀里只亮一个红轮（%d）" % lit.size())
 			if lit.size() == 1:
-				var first: Node = lit[0]
-				first.call("interact", null)
+				var first: Node3D = lit[0]
+				# 站到这只阀的 +X 外侧，并把蒸汽相位放到停歇期
+				if player != null:
+					player.global_position = first.global_position + Vector3(1.4, 0.0, 0.0)
+				blocks_node.set("_steam_phase", 2.5)
+				first.call("interact", player)
 				blocks_node.call("_refresh_valve_hint")
 				var next_lit: Array = []
 				for valve in transport_valves:

@@ -291,49 +291,93 @@ func _run() -> void:
 	var state := get_node_or_null("/root/Ch02State")
 	_check(state != null, "Ch02State 已注册")
 
-	# 0) 关一个阀，只该停对应的那一个喷口
-	if valves is Array and (valves as Array).size() >= 2:
-		(valves as Array)[0].interact(null)
-		_check(not _vent_on((vents as Array)[0]), "关一个阀只停对应喷口")
-		_check(_vent_on((vents as Array)[1]), "其它喷口仍在喷气")
+	# 运输站阀门有三道门槛（ch02_blocks._transport_valve_block）：
+	# 先在陶陶餐车拿检修扳手；1 号阀要清掉守卫；2 号阀要从管线外侧够；
+	# 3 号阀要等蒸汽停歇。老测试直接 interact(null)，碰不到这些门槛，
+	# 所以就算玩法是通的也会全红。
+	var valve_list: Array = valves if valves is Array else []
+	var vent_list: Array = vents if vents is Array else []
+	if valve_list.size() >= 3 and vent_list.size() >= 3:
+		var valve0: Node3D = valve_list[0]
+		var valve1: Node3D = valve_list[1]
+		var valve2: Node3D = valve_list[2]
 
-	# 1) 关全部喷气阀
-	if valves is Array:
-		for valve in valves:
-			valve.interact(null)
-	_check(_vent_emitting(vents) == false, "关阀后喷口停止喷气")
-	_check(not bool(blocks.get("_cleared")), "只关阀、没清怪时捷径门不开")
+		# 没拿扳手：哪个阀都拧不动
+		valve1.interact(player)
+		_check(not bool(valve1.get("closed")) and _vent_on(vent_list[1]),
+				"没拿检修扳手时阀门拧不动")
+		Ch02State.set_flag("ch02.wrench_taken", true)
 
-	# 2) 清怪
-	if enemies is Array:
-		for enemy in (enemies as Array).duplicate():
-			if is_instance_valid(enemy):
-				enemy.take_damage(999.0, Vector3.ZERO)
+		# 守卫还活着，1 号阀（index 0）不许关
+		valve0.interact(player)
+		_check(not bool(valve0.get("closed")), "守卫还守着时 1 号阀拧不动")
+
+		# 先清掉守卫（enemies[0] 就是 1 号阀边那只）
+		if enemies is Array and (enemies as Array).size() > 0:
+			var guard = (enemies as Array)[0]
+			if is_instance_valid(guard):
+				guard.take_damage(999.0, Vector3.ZERO)
+		_check(not bool(blocks.get("_guard_alive")), "清掉守卫后 1 号阀解锁")
+
+		# 2 号阀（index 1）从管线外侧够：玩家站在阀的 +X 一侧
+		player.global_position = valve1.global_position + Vector3(1.2, 0.0, 0.0)
+		valve1.interact(player)
+		_check(bool(valve1.get("closed")) and not _vent_on(vent_list[1]),
+				"从外侧关 2 号阀，只停它对应的喷口")
+		_check(_vent_on(vent_list[0]), "其它喷口仍在喷气")
+
+		# 3 号阀（index 2）要等蒸汽停歇：相位 < 2.1 时是猛喷期
+		blocks.set("_steam_phase", 0.2)
+		valve2.interact(player)
+		_check(not bool(valve2.get("closed")), "蒸汽猛喷时 3 号阀拧不动")
+		blocks.set("_steam_phase", 2.5)
+		valve2.interact(player)
+		_check(bool(valve2.get("closed")) and not _vent_on(vent_list[2]),
+				"等蒸汽停歇后关 3 号阀")
+
+		_check(not bool(blocks.get("_cleared")), "阀没关完、怪还在时捷径门不开")
+
+		# 清掉剩下的敌人（守卫已死，从 index 1 开始）
+		if enemies is Array:
+			for i in range(1, (enemies as Array).size()):
+				var enemy = (enemies as Array)[i]
+				if is_instance_valid(enemy):
+					enemy.take_damage(999.0, Vector3.ZERO)
+		_check(not bool(blocks.get("_cleared")), "怪清完了但 1 号阀没关，捷径门仍不开")
+
+		# 补关 1 号阀 → 三个阀全关 + 运输线清干净
+		player.global_position = valve0.global_position + Vector3(1.2, 0.0, 0.0)
+		valve0.interact(player)
+		_check(not _vent_emitting(vents), "关阀后喷口停止喷气")
 	_check(state != null and bool(state.call("has", "ch02.area_transport")),
 			"清完敌人写入 area_transport")
 	_check(bool(blocks.get("_cleared")), "关阀 + 清怪都完成，捷径门才开")
 	_check(blocks.get("_minecart") != null, "运输线恢复后小车开始运转")
 
 	var upgrade = blocks.get("_upgrade")
-	_check(upgrade != null and upgrade.visible, "食材升级出现")
+	_check(upgrade != null and upgrade.visible, "运输站配料箱出现")
 	if upgrade != null:
 		var pickup: Node = upgrade.get_node("IngredientPickup")
 		var inventory := RunState.cooking_inventory
-		var chocolate := inventory.ingredient_count("chocolate")
-		var sugar := inventory.ingredient_count("sugar")
-		var candy := inventory.dish_count("dish_lava_candy")
+		# 配料箱按 §9.5 从巧克力+糖换成了本章的咖喱粉+大米（做咖喱饭，过载窗口增伤）
+		var curry := inventory.ingredient_count("curry")
+		var rice := inventory.ingredient_count("rice")
+		var curry_rice := inventory.dish_count("dish_curry_rice")
 		pickup.call("interact", null)
 		pickup.call("interact", null)
-		_check(inventory.ingredient_count("chocolate") == chocolate + 1
-				and inventory.ingredient_count("sugar") == sugar + 1,
-				"运输站奖励只发放一次，巧克力和糖进入料理背包")
+		_check(inventory.ingredient_count("curry") == curry + 1
+				and inventory.ingredient_count("rice") == rice + 1,
+				"运输站奖励只发放一次，咖喱粉和大米进入料理背包")
 		var cooking := CookingSystem.new()
 		add_child(cooking)
 		cooking.setup(inventory)
-		cooking.craft("chocolate", "sugar")
-		_check(inventory.dish_count("dish_lava_candy") == candy + 1,
-				"运输站奖励可合成熔岩硬糖")
-		inventory.dishes["dish_lava_candy"] = candy
+		var made: Dictionary = cooking.craft("rice", "curry")
+		var yield_n := FoodData.batch_yield("dish_curry_rice")
+		_check(bool(made.get("ok", false)) and inventory.dish_count("dish_curry_rice") >= curry_rice + yield_n,
+				"运输站奖励可合成咖喱饭（×%d）" % yield_n)
+		inventory.dishes["dish_curry_rice"] = curry_rice
+		inventory.ingredients["curry"] = curry
+		inventory.ingredients["rice"] = rice
 
 	# 3) 控制台
 	var origin: Vector3 = blocks.get("origin")
@@ -420,29 +464,29 @@ func _run() -> void:
 			_check(bool(Ch02State.get_flag("ch02.fuel_delivered", false)),
 					"接上应急燃料写入存档")
 
-	# 淡出 → 黑屏旁白 → 传回生活区 → 淡入 → 播残页对白，整段大约 4.5 秒
+	# 淡出 → 黑屏旁白 → 传回生活区 → 淡入 → 播章末对白，整段大约 4.5 秒
 	await get_tree().create_timer(4.2).timeout
 	var ending_dialogue = hub.get("dialogue")
 	_check(ending_dialogue != null and bool(ending_dialogue.call("is_playing")),
-			"战后会自动播放残页对白")
+			"战后会自动播放章末对白")
 	if ending_dialogue != null and bool(ending_dialogue.call("is_playing")):
 		var ending_lines: Array = ending_dialogue.get("_lines")
-		# 收尾对白必须是残页那段，不是被顶在前面的战前通话（那段只有 5 句）
-		var has_manuscript := false
+		# 收尾对白必须是章末那段（交代返程空车与检修灯），不是被顶在前面的战前通话（那段只有 5 句）
+		var has_return_cue := false
 		for line in ending_lines:
-			if String(line.get("text", "")).contains("帐篷里找到的那本"):
-				has_manuscript = true
-		_check(ending_lines.size() >= 8 and has_manuscript,
-				"收尾播的是残页对白（%d 句）" % ending_lines.size())
+			if String(line.get("text", "")).contains("空车"):
+				has_return_cue = true
+		_check(ending_lines.size() >= 7 and has_return_cue,
+				"收尾播的是章末对白（%d 句）" % ending_lines.size())
 		ending_dialogue.call("stop")
 
-		# 章节完成写回存档（先记下原状态，测完还原）
+		# 章节进度改由岩缝穿越写回（ch02_rift._cross）：生活区收尾只负责把玩家送去岩缝，
+		# 这里不该提前记通关。原来调用的 hub._record_chapter_complete 已经删掉了。
 		var had_chapter := "second" in RunState.completed_chapters
-		hub.call("_record_chapter_complete")
-		_check("second" in RunState.completed_chapters, "通关会写进章节进度")
-		if not had_chapter:
-			RunState.completed_chapters.erase("second")
-			RunState.save_progress()
+		_check(("second" in RunState.completed_chapters) == had_chapter,
+				"收尾对白期间不提前写通关（要等穿过岩缝）")
+		var rift: Node = blocks.get("_rift")
+		_check(rift != null and rift.is_in_group("ch02_rift"), "岩缝出口还在场景里（章节进度在那边写）")
 		_check(String(state.call("get_flag", "ch02.energy", "")) == "pot",
 				"战后沿用小厨房那次选择，写进 ch02.energy = pot")
 

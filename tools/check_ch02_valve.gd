@@ -67,12 +67,22 @@ func _run() -> void:
 	_check(bool(dialogue.call("is_playing")), "初遇对白开始")
 	_advance_all()
 
-	# 2) 说完就该搬到 D
+	# 2) 说完她起身走去 D 的工位（不再是瞬移）：等走完再验位置
+	var target: Vector3 = terrace.call("get", "taotao_spot")
+	var walk_tween: Variant = hub.get("_taotao_walk_tween")
+	_check(walk_tween != null, "初遇结束后陶陶起身往 D 走")
+	Engine.time_scale = 8.0
+	var walk_guard := 0
+	while taotao.global_position.distance_to(target) > 0.6 and walk_guard < 600:
+		await get_tree().process_frame
+		walk_guard += 1
+	Engine.time_scale = 1.0
 	var state := get_node_or_null("/root/Ch02State")
 	_check(state != null and bool(state.call("has", "met_taotao")), "初遇写入 met_taotao")
 	var junction: Vector3 = terrace.call("junction_position")
 	var moved: Vector3 = taotao.get("global_position")
-	_check(moved.distance_to(junction) < 4.0, "对白结束后陶陶搬到了 D 的接口旁")
+	_check(moved.distance_to(target) < 0.9, "对白结束后陶陶走到了 D 的工位（差 %.1f m）" % moved.distance_to(target))
+	_check(moved.distance_to(junction) < 4.0, "工位就在 D 的接口旁")
 	_check(moved.distance_to(start_pos) > 5.0, "她确实离开了原来的位置")
 
 	# 3) 玩家走近接口 → 触发「手卡住」

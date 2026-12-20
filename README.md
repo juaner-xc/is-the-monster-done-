@@ -596,3 +596,4 @@ Q、E 和 F 已预留输入映射，后续分别用于副料理和交互。
 - **来源与授权**：新建 `assets/Audio/CREDITS.md` 逐文件登记。按 ID3 标签，第二章配乐 `chapter2_central_square.mp3` 是《火山的女儿》原声集《嘈杂的中央广场》，第三首两首 MP3 也是可识别的商业作品；仓库内没有任何音频授权文件，用户 2026-12-20 确认本项目非商用、三首保留使用，转商用或公开发行前须取得授权或替换。`music_loop.mp3`、`sfx-ice-impact.ogg`、`sfx_ice_shatter.wav` 当前无引用；其余 WAV/OGG 来源不明，已在 CREDITS 标「❓ 待确认」。第二章 25 条音效全部运行时合成，不涉外部素材。
 - **人工验收仍待做**：headless 只能验数据，需人耳过一遍试听页与实机叠音（清单见 `docs/第二章音频实施方案_2026-11-30.md` 第八节）。
 - **自检**：13 套场景自检共 840 条全 PASS（`check_ch02_hub` 63、`check_ch02_slice` 140、`check_ch02_story` 101 等），`check_ch02_bgm` / `check_ch02_ride` / `check_ch02_audio` 脚本自检 PASS；`volcano_cave.tscn` 冒烟无脚本报错。
+- **人工验收与清理**：用户试听确认「听起来 ok」；经确认删除 3 个无引用音频 `music_loop.mp3`、`sfx-ice-impact.ogg`、`sfx_ice_shatter.wav`（含 `.import`），CREDITS 同步标为已删除。

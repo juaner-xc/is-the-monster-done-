@@ -14,7 +14,6 @@
 | `chapter3_gufeng_yinyou.mp3` | TPE1 鸣潮先约电台/jkinss；TALB 幻昼狂想；TIT2 故风吟游之地 | 第三章终宴大厅配乐，`scenes/final_banquet_hall.tscn` | `2c390f4` 2026-12-07（Chunting Wang） | 商业作品相关曲目，无授权文件；用户 2026-12-20 确认**非商用使用**。若转商用/公开发行须取得授权或替换 |
 | `chapter3_haru_no_haruka.mp3` | TPE1 sasakure.UK/DAZBEE；TIT2 はるのはるか (feat. ダズビー) | 第三章上菜音乐，`scripts/final_banquet_hall.gd::COURSE_MUSIC_FILES` | `e5ec61d` 2026-11-30（junnar-xc） | 商业发行歌曲，无授权文件；用户 2026-12-20 确认**非商用使用**。若转商用/公开发行须取得授权或替换 |
 | `chapter1_snowstorm.mp3` | 无 ID3v2 标签 | 第一章（`scenes/main.tscn`） | `2c390f4` 2026-12-07（Chunting Wang） | ❓ 来源不明，待补来源或替换 |
-| `music_loop.mp3` | 无 ID3v2 标签，7:08 | **当前无任何代码/场景引用**（方案 B 曾考虑作探索底乐，未采用） | `abe50de` 2026-11-04（初始导入） | ❓ 来源不明，建议删除或确认来源后再用 |
 | `bard_dance.ogg` | 无 ID3 标签 | 海岸吟游诗人场景，`scenes/npcs/winds_of_the_coast.tscn` | `69465eb` 2026-11-24（junnar-xc） | ❓ 来源不明，待补 |
 
 ## 二、第二章音效（全部运行时合成，无外部素材）
@@ -53,11 +52,11 @@
 | `bookroom_theme.wav` | `scenes/front_end.tscn` 标题主题 | `e5ec61d` 2026-11-30 | ❓ 来源不明 |
 | `furnace_please_stay.wav` | `scripts/furnace_rage_form.gd` 烤炉台词 | `abe50de` 2026-11-04 | ❓ 来源不明（若为语音合成，请注明工具与商用条款） |
 
-### 未被任何代码/场景引用的文件（可删除或确认后再用）
+### 已删除的无引用文件（2026-12-20，经用户确认）
 
-| 文件 | 说明 | 引入提交 |
+| 文件 | 删除前说明 | 引入提交 |
 |---|---|---|
-| `music_loop.mp3` | 7:08，无 ID3，无引用 | `abe50de` |
+| `music_loop.mp3` | 7:08，无 ID3，全项目无引用 | `abe50de` |
 | `sfx-ice-impact.ogg` | 与 `sfx-ice-impact.wav` 同名不同容器，代码只用 `.wav` | `a5815ef` |
 | `sfx_ice_shatter.wav` | 无引用（战斗冰碎用的是 `sfx-ice-impact.wav`） | `a5815ef` |
 
@@ -65,7 +64,7 @@
 
 1. **授权补齐**：给上表每个「❓ 来源不明」条目补充 作者 / 来源 URL / 许可类型 / 是否需署名；拿不到来源的按「不可发行」处理。
 2. ~~**三首商业曲目**~~ → 用户 2026-12-20 确认本项目不商用，三首保留使用；仅当转为商用/公开发行时再购买授权或替换为 CC0 / 已授权曲目（替换后同步改 `.import` 与引用路径）。
-3. **未引用文件清理**：确认 `music_loop.mp3`、`sfx-ice-impact.ogg`、`sfx_ice_shatter.wav` 是否删除。
+3. ~~**未引用文件清理**~~ → 已于 2026-12-20 删除 `music_loop.mp3`、`sfx-ice-impact.ogg`、`sfx_ice_shatter.wav`（含 `.import`）。
 4. **第二章配乐兜底**：当前代码直接加载该 mp3，未做开关；若未来需要无音乐版本，可在 `_start_chapter_bgm()` 加开关或替换为合成底噪。
 
 ## 五、维护约定

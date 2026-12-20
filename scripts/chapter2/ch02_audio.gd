@@ -14,7 +14,7 @@ const IDS := [
 	"bell", "bell_cart", "clank", "lid_knock", "plate_clink",
 	"pipe_suck", "valve_turn", "cart_roll", "slime_hit", "slime_die",
 	"player_hurt", "step", "boss_roar", "amb_lava", "pot_bubble", "cook_fail",
-	"ice_crack", "lift_motor", "paper_take",
+	"ice_crack", "lift_motor", "paper_take", "radio_hum",
 	# 战斗料理：挥锅破风、油火滋响、钝击命中、远程发射、吃喝
 	"dish_swing", "dish_sizzle", "dish_thud", "dish_shot", "dish_sip",
 ]
@@ -232,6 +232,9 @@ static func _make(id: String) -> AudioStreamWAV:
 				silence(0.04),
 				noise(0.20, 14.0, 0.16, 983, 0.68),
 			])
+		"radio_hum":
+			# 旧料理机械脚边那台收音机：很轻的电流声，像远处有人说话
+			return radio_hum(2.4)
 		"dish_swing":
 			# 挥锅破风：高频噪声压着一条下滑的正弦，像厚布兜了一下空气。
 			# 比 clank 长、比 pipe_suck 干，落在「呼呼」而不是「嗡」上。
@@ -371,6 +374,26 @@ static func loop_ambience(dur: float) -> AudioStreamWAV:
 			var dt := t - float(b)
 			if dt >= 0.0 and dt < 0.45:
 				v += sin(TAU * (70.0 - 90.0 * dt) * dt) * exp(-dt * 9.0) * 0.42
+		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	return _wav(out, true)
+
+
+## 收音机电流声：低通噪声底 + 100/150Hz 嗡声 + 很轻的起伏。
+## 2.4 秒时长内周期取整数个，循环接缝处不跳周。
+static func radio_hum(dur: float) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedByteArray()
+	out.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1601
+	var grain := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		grain = lerpf(grain, rng.randf_range(-1.0, 1.0), 0.12)
+		var hum := sin(TAU * 100.0 * t) * 0.10 + sin(TAU * 150.0 * t) * 0.05
+		var breath := 0.6 + 0.4 * sin(TAU * (1.0 / dur) * t)
+		var voice := sin(TAU * (4.0 / dur) * t) * 0.04
+		var v := (grain * 0.32 + hum + voice) * breath * 0.34
 		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
 	return _wav(out, true)
 

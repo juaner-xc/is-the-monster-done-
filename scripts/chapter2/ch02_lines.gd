@@ -393,6 +393,16 @@ static func prop(key: String) -> Array:
 				{"who": "", "text": "柱子上嵌着一截黄铜管，喇叭口朝外。"},
 				{"who": "", "text": "管口有一层热气，另一头有人。"},
 			]
+		"elevator_gauge":
+			return [
+				{"who": "", "text": "压力表的针顶在红区尽头，还在轻轻抖。"},
+				{"who": "", "text": "主炉还在抽热。针不落回去，升降台的锁扣就松不开。"},
+			]
+		"elevator_gauge_open":
+			return [
+				{"who": "", "text": "表针落回了绿区。"},
+				{"who": "", "text": "锁扣松开了，升降台可以动了。"},
+			]
 		"heat_valve":
 			return [
 				{"who": "", "text": "黄铜手轮上刻着一道槽，槽里还留着粉笔灰。"},

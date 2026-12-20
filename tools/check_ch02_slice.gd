@@ -420,6 +420,12 @@ func _run() -> void:
 		_check(elevator != null, "升降平台已生成")
 		if elevator != null:
 			_check(String(elevator.call("get_prompt")).contains("锁"), "Boss 未倒下时升降台锁着")
+			_check(elevator.find_child("ElevatorGauge", true, false) != null, "升降台旁有压力表")
+			var gauge_prop: Node = elevator.find_child("Prop_elevator_gauge", true, false)
+			_check(gauge_prop != null and String(gauge_prop.get("prop_key")) == "elevator_gauge",
+					"锁着时压力表是可查看的锁定版")
+			_check(float(elevator.get("_needle_deg")) >= 28.0,
+					"锁着时表针顶在红区（%.1f°）" % float(elevator.get("_needle_deg")))
 		boss.call("_spit_fan")
 		var fans := get_tree().get_nodes_in_group("boss_projectiles")
 		_check(fans.size() >= 5, "Boss 第三招会喷出一排焦块（%d 发）" % fans.size())
@@ -429,6 +435,11 @@ func _run() -> void:
 		if elevator != null:
 			await get_tree().create_timer(2.0).timeout
 			_check(not String(elevator.call("get_prompt")).contains("锁"), "Boss 倒下后升降台解锁")
+			_check(float(elevator.get("_needle_deg")) <= -22.0,
+					"解锁后表针落回绿区（%.1f°）" % float(elevator.get("_needle_deg")))
+			var open_prop: Node = elevator.find_child("Prop_elevator_gauge", true, false)
+			_check(open_prop != null and String(open_prop.get("prop_key")) == "elevator_gauge_open",
+					"解锁后压力表文案换成已松开")
 
 	# 5) 能源：新流程里只在小厨房选一次，Boss 倒下不再重复问
 	var choice = hub.get("_choice")

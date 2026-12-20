@@ -586,3 +586,13 @@ Q、E 和 F 已预留输入映射，后续分别用于副料理和交互。
   - `valve`：陶陶初遇后是**走去**台地 D 工位（tween），不再瞬移；测试等走完再验位置。
 - **新增 `tools/check_ch02_supply.gd/.tscn`（57 条）**：覆盖仓库配给柜 / 小灶陶封坛 / 运输站货运箱三只 `Ch02SupplyCache` —— 锁定时按 F 不可取、三种解锁条件（清守卫组 / 火圈 `receive_fire_ring` / `ch02.freight_matched`）、开箱只发一次奖与一次 `opened`、食材揭出并回到原落点、旗标已写时读档只恢复已开状态不重复发奖。
 - **全量自检**：13 套场景自检共 817 条全 PASS，`check_ch02_bgm` / `check_ch02_ride` 脚本自检 PASS；`volcano_cave.tscn` 冒烟无脚本报错。
+
+## 第二章生活区收尾：机器小物、伤员、压力表红区与音频清单（2026-12-20 第二轮）
+
+- **机器三件小物**：`robot.glb` 原来的 yaw 让从西侧进场看到的是背面，改为 `-PI * 0.5` 面朝餐车与玩家来路；凳子挪开。`MachineParts` 下补出台词里点名的三样东西：胸前托架上缺口的 `MachineBowl`（`CSGCombiner3D` 减法）、肩侧张到一半卡住的 `MachineTongs`（两个 pivot 在 ±0.07 弧度间轻摆）、脚边带会闪调谐窗的 `MachineRadio`，并给它挂上循环电流底噪 `radio_hum`（-22dB / 7.5m）。
+- **伤员**：`ch02_npc.gd` 新增 `body_kind="wounded"` 与 `wounded_pose`（`sit` 靠坐 / `lie` 平躺），程序化搭出铺盖、毯子、吊带绷带与头部绷带；生活区餐车东侧放 `Npc_wounded_a`（靠坐）与 `Npc_wounded_b`（平躺），旁边一只歪锅 `WoundedPot` 对上「锅没洒。锅还在。」；提示「按 [F] 看看伤员」。
+- **升降台压力表红区**：`ch02_elevator.gd` 新增 `ElevatorGauge`（立柱 + 黄铜表盘 + 绿/黄/红三段弧 + 刻度 + 指针 `GaugeNeedle` + 可查看 `Prop_elevator_gauge`）。锁定（`boss_down=false`）时指针钉在红区 46° 并快速抖动，表下文案说明「针不落回去，锁扣就松不开」；Boss 倒地解锁时先 `_open_gauge()` 把指针 tween 回绿区 -42°、文案换成 `elevator_gauge_open`，再开闸门。读档已 `boss_down` 时同步落回绿区。
+- **音频**：`ch02_audio.gd` 增 `radio_hum`，配方 24 → 25；`check_ch02_story` 的条数断言跟着改。新增 `tools/check_ch02_audio.gd`（波形 16 位 22050Hz、25 条无削顶、时长误差、循环标签、总线与池、缓存）与 `tools/export_ch02_audio_preview.gd`（导出 25 条 wav + `output/ch02_audio_preview/index.html` 试听页）。
+- **来源与授权**：新建 `assets/Audio/CREDITS.md` 逐文件登记。按 ID3 标签，第二章配乐 `chapter2_central_square.mp3` 是《火山的女儿》原声集《嘈杂的中央广场》，第三首两首 MP3 也是可识别的商业作品；仓库内没有任何音频授权文件，**公开发行前必须取得授权或替换**。`music_loop.mp3`、`sfx-ice-impact.ogg`、`sfx_ice_shatter.wav` 当前无引用；其余 WAV/OGG 来源不明，已在 CREDITS 标「❓ 待确认」。第二章 25 条音效全部运行时合成，不涉外部素材。
+- **人工验收仍待做**：headless 只能验数据，需人耳过一遍试听页与实机叠音（清单见 `docs/第二章音频实施方案_2026-11-30.md` 第八节）。
+- **自检**：13 套场景自检共 840 条全 PASS（`check_ch02_hub` 63、`check_ch02_slice` 140、`check_ch02_story` 101 等），`check_ch02_bgm` / `check_ch02_ride` / `check_ch02_audio` 脚本自检 PASS；`volcano_cave.tscn` 冒烟无脚本报错。

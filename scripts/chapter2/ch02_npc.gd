@@ -8,8 +8,10 @@ signal interact_requested(npc: Node)
 
 const INTERACT_GROUP := "interactable"
 
-## resident / taotao / machine
+## resident / taotao / machine / wounded
 @export var body_kind := "resident"
+## 伤员体态：sit（靠坐）/ lie（平躺）
+@export var wounded_pose := "sit"
 @export var food_model: PackedScene
 @export var display_name := "居民"
 @export var body_color := Color("7b8f74")
@@ -39,6 +41,8 @@ func get_prompt() -> String:
 			return "按 [F] 看看这台旧料理机械"
 		"taotao":
 			return "按 [F] 和陶陶说话"
+		"wounded":
+			return "按 [F] 看看伤员"
 	return "按 [F] 和%s说话" % display_name
 
 
@@ -81,6 +85,8 @@ func _build() -> void:
 			_build_machine()
 		"taotao":
 			_build_person(Color("d8b08a"), apron_color, true)
+		"wounded":
+			_build_wounded()
 		_:
 			if food_model != null:
 				_body_root.add_child(food_model.instantiate())
@@ -185,6 +191,183 @@ func _build_machine() -> void:
 		arm.size = Vector3(0.065, 0.065, 0.32)
 		_add_mesh(pivot, arm, Vector3(0, 0, -0.16), metal)
 		_clamps.append(pivot)
+
+
+## 伤员：一个靠坐着、一个平躺着。台词只有一句「……锅没洒。锅还在。」，
+## 所以体态要让人一眼看出是摔下来后被人挪到餐车边的。
+func _build_wounded() -> void:
+	var skin := _mat(Color("d8b08a"), 0.88)
+	var cloth := _mat(body_color, 0.92)
+	var blanket := _mat(apron_color, 0.96)
+	var bandage := _mat(Color("efe8d8"), 0.93)
+	var dark := _mat(Color("2a2018"), 0.85)
+	if wounded_pose == "lie":
+		_build_wounded_lying(skin, cloth, blanket, bandage, dark)
+	else:
+		_build_wounded_sitting(skin, cloth, blanket, bandage, dark)
+
+
+func _build_wounded_sitting(skin: Material, cloth: Material, blanket: Material,
+		bandage: Material, dark: Material) -> void:
+	# 背后垫着的铺盖卷
+	var roll := CylinderMesh.new()
+	roll.top_radius = 0.14
+	roll.bottom_radius = 0.14
+	roll.height = 0.52
+	var roll_node := _add_mesh(_body_root, roll, Vector3(0, 0.34, 0.34), blanket)
+	roll_node.rotation.z = PI * 0.5
+
+	# 两条腿伸向前方
+	for side in [-1.0, 1.0]:
+		var leg := CapsuleMesh.new()
+		leg.radius = 0.095
+		leg.height = 0.58
+		var leg_node := _add_mesh(_body_root, leg, Vector3(0.125 * side, 0.15, -0.34), cloth)
+		leg_node.rotation.x = -PI * 0.5
+		var shoe := BoxMesh.new()
+		shoe.size = Vector3(0.17, 0.12, 0.24)
+		_add_mesh(_body_root, shoe, Vector3(0.125 * side, 0.08, -0.64), dark)
+
+	# 上身往后靠
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.27
+	torso.height = 0.8
+	var torso_node := _add_mesh(_body_root, torso, Vector3(0, 0.63, 0.08), cloth)
+	torso_node.rotation.x = 0.3
+
+	# 毯子盖住腿
+	var cover := BoxMesh.new()
+	cover.size = Vector3(0.54, 0.11, 0.68)
+	_add_mesh(_body_root, cover, Vector3(0, 0.19, -0.36), blanket)
+	var fold := BoxMesh.new()
+	fold.size = Vector3(0.56, 0.05, 0.14)
+	_add_mesh(_body_root, fold, Vector3(0, 0.255, -0.06), blanket)
+
+	# 没伤的那条手臂垂在身侧
+	var arm := CapsuleMesh.new()
+	arm.radius = 0.072
+	arm.height = 0.48
+	var arm_node := _add_mesh(_body_root, arm, Vector3(-0.35, 0.66, -0.02), cloth)
+	arm_node.rotation.z = -0.24
+
+	# 伤臂吊在胸前，缠着绷带和吊带
+	var sling := CapsuleMesh.new()
+	sling.radius = 0.075
+	sling.height = 0.46
+	var sling_node := _add_mesh(_body_root, sling, Vector3(0.06, 0.74, -0.26), bandage)
+	sling_node.rotation.z = 1.12
+	var strap := BoxMesh.new()
+	strap.size = Vector3(0.07, 0.42, 0.04)
+	var strap_node := _add_mesh(_body_root, strap, Vector3(0.12, 0.86, -0.23), bandage)
+	strap_node.rotation.z = -0.34
+
+	_head = Node3D.new()
+	_head.name = "Head"
+	_head.position = Vector3(0, 1.08, 0.17)
+	_body_root.add_child(_head)
+	var skull := SphereMesh.new()
+	skull.radius = 0.235
+	skull.height = 0.47
+	_add_mesh(_head, skull, Vector3.ZERO, skin)
+	# 头上缠了一圈绷带，斜着压住额角
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.19
+	ring.outer_radius = 0.25
+	ring.rings = 20
+	ring.ring_segments = 8
+	var ring_node := _add_mesh(_head, ring, Vector3(0, 0.075, 0.0), bandage)
+	ring_node.name = "Bandage"
+	var strip := BoxMesh.new()
+	strip.size = Vector3(0.46, 0.055, 0.33)
+	var strip_node := _add_mesh(_head, strip, Vector3(0, 0.105, -0.045), bandage)
+	strip_node.rotation.z = 0.24
+	strip_node.name = "Bandage"
+	var eye := SphereMesh.new()
+	eye.radius = 0.038
+	eye.height = 0.076
+	_add_mesh(_head, eye, Vector3(-0.085, 0.015, -0.208), dark)
+	_add_mesh(_head, eye, Vector3(0.085, 0.015, -0.208), dark)
+
+
+func _build_wounded_lying(skin: Material, cloth: Material, blanket: Material,
+		bandage: Material, dark: Material) -> void:
+	# 身下的铺盖
+	var mat := BoxMesh.new()
+	mat.size = Vector3(0.78, 0.06, 1.72)
+	_add_mesh(_body_root, mat, Vector3(0, 0.03, 0.1), cloth)
+
+	# 躯干平躺，头在 -Z 那端
+	var torso := CapsuleMesh.new()
+	torso.radius = 0.26
+	torso.height = 0.8
+	var torso_node := _add_mesh(_body_root, torso, Vector3(0, 0.27, 0.02), cloth)
+	torso_node.rotation.x = PI * 0.5
+
+	# 两条腿伸直
+	for side in [-1.0, 1.0]:
+		var leg := CapsuleMesh.new()
+		leg.radius = 0.092
+		leg.height = 0.58
+		var leg_node := _add_mesh(_body_root, leg, Vector3(0.12 * side, 0.13, 0.62), cloth)
+		leg_node.rotation.x = PI * 0.5
+		var shoe := BoxMesh.new()
+		shoe.size = Vector3(0.16, 0.12, 0.22)
+		_add_mesh(_body_root, shoe, Vector3(0.12 * side, 0.09, 0.92), dark)
+
+	# 毯子盖到腰
+	var cover := BoxMesh.new()
+	cover.size = Vector3(0.58, 0.18, 0.82)
+	_add_mesh(_body_root, cover, Vector3(0, 0.2, 0.58), blanket)
+	var fold := BoxMesh.new()
+	fold.size = Vector3(0.6, 0.06, 0.16)
+	_add_mesh(_body_root, fold, Vector3(0, 0.31, 0.2), blanket)
+
+	# 头枕在卷起的布卷上，脸朝上
+	var pillow := CylinderMesh.new()
+	pillow.top_radius = 0.14
+	pillow.bottom_radius = 0.14
+	pillow.height = 0.54
+	var pillow_node := _add_mesh(_body_root, pillow, Vector3(0, 0.14, -0.68), bandage)
+	pillow_node.rotation.z = PI * 0.5
+	var head := Node3D.new()
+	head.name = "Head"
+	head.position = Vector3(0, 0.26, -0.64)
+	head.rotation.x = PI * 0.5
+	_body_root.add_child(head)
+	var skull := SphereMesh.new()
+	skull.radius = 0.235
+	skull.height = 0.47
+	_add_mesh(head, skull, Vector3.ZERO, skin)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.19
+	ring.outer_radius = 0.25
+	ring.rings = 20
+	ring.ring_segments = 8
+	var ring_node := _add_mesh(head, ring, Vector3(0, 0.075, 0.0), bandage)
+	ring_node.name = "Bandage"
+	var strip := BoxMesh.new()
+	strip.size = Vector3(0.46, 0.055, 0.33)
+	var strip_node := _add_mesh(head, strip, Vector3(0, 0.105, -0.045), bandage)
+	strip_node.rotation.z = 0.24
+	strip_node.name = "Bandage"
+	var eye := SphereMesh.new()
+	eye.radius = 0.038
+	eye.height = 0.076
+	_add_mesh(head, eye, Vector3(-0.085, 0.015, -0.208), dark)
+	_add_mesh(head, eye, Vector3(0.085, 0.015, -0.208), dark)
+
+	# 一条胳膊搭在肚子上，前臂缠着绷带
+	var arm := CapsuleMesh.new()
+	arm.radius = 0.07
+	arm.height = 0.44
+	var arm_node := _add_mesh(_body_root, arm, Vector3(0.04, 0.46, -0.04), bandage)
+	arm_node.rotation.z = 1.15
+	# 另一条摊在地上
+	var other := CapsuleMesh.new()
+	other.radius = 0.072
+	other.height = 0.52
+	var other_node := _add_mesh(_body_root, other, Vector3(-0.38, 0.11, -0.12), cloth)
+	other_node.rotation.x = PI * 0.5
 
 
 func _add_mesh(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material) -> MeshInstance3D:

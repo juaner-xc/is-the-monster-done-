@@ -98,6 +98,9 @@ var _taotao_body: Node3D
 var _taotao_walk_tween: Tween
 var _taotao_conversation := false
 var _robot_prop: Node3D
+var _machine_clamps: Array[Node3D] = []
+var _radio_panel_mat: StandardMaterial3D
+var _machine_time := 0.0
 var _after_stuck := false
 var _after_rest := false
 var _main_light: OmniLight3D
@@ -124,6 +127,7 @@ func _ready() -> void:
 		_build_garden()
 		_build_loading_dock()
 		_build_residents()
+		_build_wounded()
 		_build_living_props()
 		_build_taotao()
 		_build_machine()
@@ -137,6 +141,7 @@ func _ready() -> void:
 	_build_garden()
 	_build_loading_dock()
 	_build_residents()
+	_build_wounded()
 	_build_living_props()
 	_build_taotao()
 	_build_machine()
@@ -163,6 +168,7 @@ func bind_host(host_player: CavePlayer, host_camera: Camera3D) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_machine_parts(delta)
 	if not docked and game_camera != null and player != null:
 		game_camera.follow(player, delta, Vector3.ZERO)
 	if docked:
@@ -1151,6 +1157,44 @@ func _add_hand_bowl(npc: Node3D) -> void:
 	npc.add_child(node)
 
 
+## 餐车东侧的两名伤员：陶陶那句「我把伤员和锅先挪开」的实物。
+## 一个是靠坐的，一个是平躺的，旁边还搁着那口「没洒的锅」。
+func _build_wounded() -> void:
+	var sit := _make_npc("wounded", "伤员", Vector3(7.55, _living_floor_offset(), 3.85),
+			Color("5d6f77"), Color("7d4034"), 1.15, "wounded", null, "sit")
+	if sit != null:
+		sit.name = "Npc_wounded_a"
+		sit.line_key = "wounded"
+		sit.bob_amp = 0.0
+		sit.interact_range = 2.6
+		_add_box_collider(sit, Vector3(0.85, 0.8, 0.95), Vector3(0, 0.4, -0.05))
+	var lie := _make_npc("wounded", "伤员", Vector3(8.35, _living_floor_offset(), 5.05),
+			Color("6c6357"), Color("6f4a3a"), 0.65, "wounded", null, "lie")
+	if lie != null:
+		lie.name = "Npc_wounded_b"
+		lie.line_key = "wounded"
+		lie.bob_amp = 0.0
+		lie.interact_range = 2.6
+		_add_box_collider(lie, Vector3(0.72, 0.5, 1.55), Vector3(0, 0.25, 0.15))
+		# 那口没洒的锅：歪在地上，锅沿磕掉了一块漆
+		var pot := Node3D.new()
+		pot.name = "WoundedPot"
+		pot.position = Vector3(8.78, _living_floor_offset(), 4.58)
+		add_child(pot)
+		var pot_mesh := _cylinder(0.17, 0.24)
+		var pot_body := _add_mesh_part(pot, pot_mesh, Vector3(0, 0.12, 0), _metal)
+		pot_body.rotation.z = 0.18
+		var pot_rim := CylinderMesh.new()
+		pot_rim.top_radius = 0.19
+		pot_rim.bottom_radius = 0.17
+		pot_rim.height = 0.035
+		var rim_node := _add_mesh_part(pot, pot_rim, Vector3(-0.022, 0.245, 0), _metal)
+		rim_node.rotation.z = 0.18
+		var handle := _add_box_part(pot, Vector3(0.26, 0.035, 0.045),
+				Vector3(0.18, 0.22, 0), _metal)
+		handle.rotation.z = 0.45
+
+
 ## 生活区里的三件「台词点了名」的公用物：长凳、校印木箱、通话管。
 func _build_living_props() -> void:
 	# 长凳：火盆边上那条，谁都能坐
@@ -1373,11 +1417,13 @@ func _build_machine() -> void:
 	_add_cylinder_collider(_machine, 0.5, 1.7, Vector3(0, 0.85, 0))
 	_machine.bob_amp = 0.0
 	_machine.interact_range = 3.0
-	# 用建模参考里的 robot.glb 换掉程序化外壳：交互逻辑不变，只换外观
+	# 用建模参考里的 robot.glb 换掉程序化外壳：交互逻辑不变，只换外观。
+	# 模型正面朝局部 +Z，yaw = -90° 让它面朝西（餐车与玩家进场的方向），
+	# 胸前的碗、肩侧的夹钳、脚边的收音机才看得见。
 	var procedural_body: Node = _machine.get_node_or_null("Body")
 	if procedural_body != null:
 		procedural_body.visible = false
-	_robot_prop = _place_model("robot.glb", to_global(seat), 2.15, PI * 0.5)
+	_robot_prop = _place_model("robot.glb", to_global(seat), 2.15, -PI * 0.5)
 
 	var stool := CylinderMesh.new()
 	stool.top_radius = 0.26
@@ -1385,14 +1431,137 @@ func _build_machine() -> void:
 	stool.height = 0.46
 	var stool_node := MeshInstance3D.new()
 	stool_node.mesh = stool
-	stool_node.position = seat + Vector3(-0.65, 0.23, 0.0)
+	stool_node.position = seat + Vector3(0.15, 0.23, -0.95)
 	if _stone != null:
 		stool_node.material_override = _stone
 	add_child(stool_node)
 	_add_box_collider(stool_node, Vector3(0.4, 0.45, 0.4))
 
-	_add_box_part(self, Vector3(0.28, 0.2, 0.16), seat + Vector3(0.7, 0.86, 0.0), _metal)
+	_build_machine_parts(seat)
 	_add_omni(seat + Vector3(0.0, 1.4, -1.3), Color(1.0, 0.72, 0.46), 1.8, 7.0)
+
+
+## 退休料理机械身上的三件小物：托架里的缺口碗、肩侧卡住的夹钳、脚边闪着的收音机。
+## 对白里点了三样东西（Ch02Lines.machine），这里把它们做成看得见的实物。
+## 机器人模型 `robot.glb` 正面朝 +X（seat 为原点）：x+ 是胸前，z- 是它左肩一侧。
+func _build_machine_parts(seat: Vector3) -> void:
+	var parts := Node3D.new()
+	parts.name = "MachineParts"
+	parts.position = seat
+	# 整个挂件跟机器人一起转 180°：局部 +X 始终是「机器人正面」
+	parts.rotation.y = PI
+	add_child(parts)
+
+	# ---- 托架 + 缺口的碗
+	_add_box_part(parts, Vector3(0.32, 0.045, 0.58), Vector3(0.53, 0.955, 0.0), _panel)
+	var bowl_mat := StandardMaterial3D.new()
+	bowl_mat.albedo_color = Color(0.82, 0.77, 0.65)
+	bowl_mat.roughness = 0.72
+	bowl_mat.emission_enabled = true
+	bowl_mat.emission = Color(0.5, 0.45, 0.35)
+	bowl_mat.emission_energy_multiplier = 0.12
+	var bowl_root := Node3D.new()
+	bowl_root.name = "MachineBowl"
+	bowl_root.position = Vector3(0.57, 0.985, 0.0)
+	parts.add_child(bowl_root)
+	var bowl := CSGCombiner3D.new()
+	bowl.name = "ChippedBowl"
+	bowl_root.add_child(bowl)
+	var bowl_body := CSGCylinder3D.new()
+	bowl_body.radius = 0.155
+	bowl_body.height = 0.13
+	bowl_body.sides = 18
+	bowl_body.position = Vector3(0, 0.065, 0)
+	bowl_body.material = bowl_mat
+	bowl.add_child(bowl_body)
+	var notch := CSGBox3D.new()
+	notch.name = "Chip"
+	notch.size = Vector3(0.12, 0.11, 0.12)
+	notch.position = Vector3(0.035, 0.125, 0.13)
+	notch.rotation = Vector3(0.0, 0.55, 0.3)
+	notch.operation = CSGShape3D.OPERATION_SUBTRACTION
+	bowl.add_child(notch)
+	var soup := CylinderMesh.new()
+	soup.top_radius = 0.115
+	soup.bottom_radius = 0.095
+	soup.height = 0.014
+	soup.radial_segments = 16
+	_add_mesh_part(bowl_root, soup, Vector3(0, 0.132, 0), _black)
+
+	# ---- 肩侧伸出来的夹钳：两片张到一半就卡住的金属
+	var tongs_root := Node3D.new()
+	tongs_root.name = "MachineTongs"
+	tongs_root.position = Vector3(-0.04, 1.55, -0.5)
+	parts.add_child(tongs_root)
+	var tongs_mat := StandardMaterial3D.new()
+	tongs_mat.albedo_color = Color(0.62, 0.6, 0.56)
+	tongs_mat.metallic = 0.6
+	tongs_mat.roughness = 0.35
+	for i in 2:
+		var pivot := Node3D.new()
+		pivot.name = "MachineClamp%d" % i
+		pivot.rotation.z = (1.0 if i == 0 else -1.0) * 0.26
+		tongs_root.add_child(pivot)
+		var arm := BoxMesh.new()
+		arm.size = Vector3(0.6, 0.055, 0.05)
+		_add_mesh_part(pivot, arm, Vector3(0.3, 0.0, 0.0), tongs_mat)
+		var tip := BoxMesh.new()
+		tip.size = Vector3(0.1, 0.095, 0.065)
+		_add_mesh_part(pivot, tip, Vector3(0.62, 0.0, 0.0), tongs_mat)
+		_machine_clamps.append(pivot)
+	var joint := CylinderMesh.new()
+	joint.top_radius = 0.05
+	joint.bottom_radius = 0.05
+	joint.height = 0.12
+	var joint_node := _add_mesh_part(tongs_root, joint, Vector3.ZERO, tongs_mat)
+	joint_node.rotation.x = PI * 0.5
+
+	# ---- 脚边的收音机：一只小箱子 + 会闪的调谐窗 + 很轻的电流声
+	var radio := Node3D.new()
+	radio.name = "MachineRadio"
+	radio.position = Vector3(0.62, 0.11, 0.8)
+	parts.add_child(radio)
+	var radio_body := StandardMaterial3D.new()
+	radio_body.albedo_color = Color(0.3, 0.25, 0.2)
+	radio_body.roughness = 0.75
+	radio_body.metallic = 0.2
+	_add_box_part(radio, Vector3(0.34, 0.22, 0.24), Vector3.ZERO, radio_body)
+	_add_box_part(radio, Vector3(0.02, 0.13, 0.14), Vector3(0.172, -0.02, 0.0), _black)
+	_radio_panel_mat = StandardMaterial3D.new()
+	_radio_panel_mat.albedo_color = Color(0.3, 0.19, 0.1)
+	_radio_panel_mat.roughness = 0.45
+	_radio_panel_mat.emission_enabled = true
+	_radio_panel_mat.emission = Color(1.0, 0.62, 0.25)
+	_radio_panel_mat.emission_energy_multiplier = 0.7
+	_add_box_part(radio, Vector3(0.024, 0.075, 0.055), Vector3(0.172, 0.01, -0.085),
+			_radio_panel_mat)
+	var antenna := CylinderMesh.new()
+	antenna.top_radius = 0.006
+	antenna.bottom_radius = 0.008
+	antenna.height = 0.38
+	var antenna_node := _add_mesh_part(radio, antenna, Vector3(-0.1, 0.26, 0.06), _metal)
+	antenna_node.rotation.z = -0.32
+	var hum := AUDIO.play_3d_loop(self, "radio_hum",
+			parts.to_global(radio.position + Vector3(0, 0.05, 0)), -22.0, 7.5, 0.0)
+	if hum != null:
+		hum.name = "MachineRadioHum"
+
+
+## 机器小物的持续小动作：收音机窗口忽明忽暗，夹钳一直试着合拢又卡住。
+func _update_machine_parts(delta: float) -> void:
+	_machine_time += delta
+	if _radio_panel_mat != null:
+		var glow := 0.62 + 0.22 * sin(_machine_time * 5.3) \
+				+ 0.16 * sin(_machine_time * 13.7 + 1.1)
+		_radio_panel_mat.emission_energy_multiplier = clampf(glow, 0.2, 1.1)
+	if not _machine_clamps.is_empty():
+		var twitch := sin(_machine_time * 1.15) * 0.07
+		for i in _machine_clamps.size():
+			var pivot: Node3D = _machine_clamps[i]
+			if not is_instance_valid(pivot):
+				continue
+			var side := 1.0 if i == 0 else -1.0
+			pivot.rotation.z = side * (0.26 + twitch)
 
 
 func _build_furnace_backdrop() -> void:
@@ -1441,7 +1610,7 @@ func _apply_face_targets() -> void:
 
 
 func _make_npc(key: String, label: String, pos: Vector3, color: Color, apron: Color,
-		yaw: float, kind := "resident", model: PackedScene = null) -> Ch02Npc:
+		yaw: float, kind := "resident", model: PackedScene = null, pose := "") -> Ch02Npc:
 	var npc := NpcScript.new()
 	npc.name = "Npc_" + key
 	npc.line_key = key
@@ -1450,6 +1619,8 @@ func _make_npc(key: String, label: String, pos: Vector3, color: Color, apron: Co
 	npc.apron_color = apron
 	# body_kind 必须在上树之前定好：外观是在 _ready 里一次性搭出来的
 	npc.body_kind = kind
+	if not pose.is_empty():
+		npc.wounded_pose = pose
 	npc.food_model = model
 	npc.scale = Vector3.ONE * 1.12
 	# 洞穴里环境光比独立场景亮得多，角色反照率要跟着压下去

@@ -96,6 +96,59 @@ func _run() -> void:
 		if bool(dialogue.call("is_playing")):
 			dialogue.call("stop")
 
+	# 机械身上的三件小物：托架里的缺口碗、肩侧卡住的夹钳、脚边闪着的收音机
+	var machine_parts := scene.find_child("MachineParts", true, false)
+	_check(machine_parts != null, "料理机械身上搭了三件小物")
+	for part_name in ["MachineBowl", "MachineTongs", "MachineRadio"]:
+		_check(scene.find_child(part_name, true, false) != null, "%s 在场景里" % part_name)
+	var clamps: Array = scene.get("_machine_clamps")
+	_check(clamps.size() == 2, "夹钳是两片金属（%d）" % clamps.size())
+	var panel: StandardMaterial3D = scene.get("_radio_panel_mat") as StandardMaterial3D
+	_check(panel != null and panel.emission_enabled, "收音机调谐窗会自发光")
+	if panel != null:
+		var glow_before := panel.emission_energy_multiplier
+		scene.call("_update_machine_parts", 0.37)
+		_check(absf(panel.emission_energy_multiplier - glow_before) > 0.001,
+				"收音机调谐窗亮度在闪")
+	if clamps.size() == 2:
+		var first_clamp: Node3D = clamps[0]
+		var clamp_before := first_clamp.rotation.z
+		scene.call("_update_machine_parts", 0.37)
+		_check(absf(first_clamp.rotation.z - clamp_before) > 0.001, "夹钳还在试着合拢")
+	var radio_hum := scene.find_child("MachineRadioHum", true, false) as AudioStreamPlayer3D
+	_check(radio_hum != null and radio_hum.stream != null, "收音机有电流声在播")
+
+	# 餐车东侧的两名伤员：有绷带、能查看，旁边搁着那口「没洒的锅」
+	var wounded_nodes: Array[Node] = []
+	for wounded_name in ["Npc_wounded_a", "Npc_wounded_b"]:
+		var wounded := scene.find_child(wounded_name, true, false)
+		if wounded == null:
+			_fail("%s 不在场景里" % wounded_name)
+			continue
+		wounded_nodes.append(wounded)
+		_check(wounded.find_child("Bandage", true, false) != null,
+				"%s 缠着绷带" % wounded_name)
+		_check(String(wounded.get("line_key")) == "wounded", "%s 接的是伤员台词" % wounded_name)
+		_check(String(wounded.call("get_prompt")).contains("伤"),
+				"%s 的提示是查看伤员" % wounded_name)
+	_check(wounded_nodes.size() == 2, "餐车东侧有两名伤员")
+	for wounded_line in Ch02Lines.resident("wounded"):
+		if String((wounded_line as Dictionary).get("text", "")).is_empty():
+			_fail("伤员台词为空")
+	_check(scene.find_child("WoundedPot", true, false) != null, "伤员旁边有那口没洒的锅")
+	if wounded_nodes.size() == 2 and player != null:
+		var cart_node := scene.find_child("TaotaoFoodCart", true, false) as Node3D
+		if cart_node != null:
+			var east_ok := true
+			for wounded in wounded_nodes:
+				if (wounded as Node3D).global_position.x < cart_node.global_position.x + 1.0:
+					east_ok = false
+			_check(east_ok, "两名伤员都在餐车东侧")
+		scene.call("_on_npc_talk", wounded_nodes[0])
+		_check(bool(dialogue.call("is_playing")), "伤员可以交互")
+		if bool(dialogue.call("is_playing")):
+			dialogue.call("stop")
+
 	# 玩家必须被放回可操作状态
 	_check(player != null and not bool(player.get("movement_locked")), "对话结束后玩家解锁")
 

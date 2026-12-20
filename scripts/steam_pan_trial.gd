@@ -3,9 +3,9 @@ extends Node3D
 const Vent := preload("res://scripts/steam_pan_vent.gd")
 const Steam := preload("res://scripts/snow_steam.gd")
 const UiSfx := preload("res://scripts/ui_sfx.gd")
-const MAX_RISE := 8.0
-const MIN_LIFT := 0.36
-const FUEL_BURN_RATE := 0.026
+const MIN_LIFT := 0.18
+const PRESSURE_BURN_RATE := 0.035
+const PRESSURE_PER_HIT := 0.24
 const HEAT_RANGE := 36.0
 const HEAT_SHOT_SUPPLY := 20
 const HEAT_MASK := 3 | Vent.HEAT_LAYER
@@ -32,7 +32,13 @@ var _rider_visual_offset := 0.0
 var _landing := false
 var _heading := 0.0
 var _lift := 0.0
-var _fuel := 0.0
+var _pressure := 0.0
+var _flight_hud: CanvasLayer
+var _flight_panel: PanelContainer
+var _flight_pressure: ProgressBar
+var _flight_status: Label
+var _flight_hint: Label
+var _low_pressure_notified := false
 
 
 func _ready() -> void:
@@ -55,6 +61,7 @@ func _ready() -> void:
 	_prompt.outline_size = 9
 	_prompt.pixel_size = 0.007
 	add_child(_prompt)
+	_build_flight_hud()
 	_touchdown = Steam.make_plume(true)
 	add_child(_touchdown)
 	_purge = Steam.make_plume(true)
@@ -85,7 +92,7 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(_rider) and (_rider.health <= 0.0 or not _in_trial_volume(_rider)):
 		_end_ride(false)
 	var flying := is_instance_valid(_rider)
-	_fuel = move_toward(_fuel, 0.0, delta * (FUEL_BURN_RATE if flying else 0.0))
+	_pressure = move_toward(_pressure, 0.0, delta * (PRESSURE_BURN_RATE if flying else 0.0))
 	var ready_count := 0
 	var total := 0.0
 	var minimum := 1.0
@@ -95,20 +102,24 @@ func _physics_process(delta: float) -> void:
 		total += vent.pressure
 		minimum = minf(minimum, vent.pressure)
 	# Uneven pressure across the launch vents reduces how much lift they can supply.
-	_lift = maxf(_fuel, 0.65 * (total / _vents.size()) + 0.35 * minimum)
+	var vent_pressure := 0.65 * (total / _vents.size()) + 0.35 * minimum
+	_lift = maxf(_pressure, vent_pressure)
 	for jet in _jets:
 		jet.emitting = (flying and _lift > 0.05) or _fuel > 0.0
 		jet.speed_scale = lerpf(0.65, 1.2, _lift) if flying else 0.38
 
 	var hero: CharacterBody3D = game.get("player") if _available(game) else null
 	_prompt.visible = not flying and _on_deck(hero)
+	_flight_hud.visible = flying
+	if flying:
+		_update_flight_hud()
 	_ammo_prompt.visible = not flying and _near_ammo_chest(hero)
 	if _ammo_prompt.visible:
 		var ammo := RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT)
 		_ammo_prompt.text = "热弹补给箱 · F 补充\n背包 %d / %d" % [ammo, HEAT_SHOT_SUPPLY]
 	if flying:
 		return
-	var ready := _fuel >= MIN_LIFT or ready_count == _vents.size()
+	var ready := _pressure >= MIN_LIFT or ready_count == _vents.size()
 	var hover := _lift * 0.22 if ready else 0.0
 	var blend := 1.0 - exp(-6.0 * delta)
 	_pan.position = _pan.position.lerp(_dock + Vector3.UP * hover, blend)
@@ -118,7 +129,7 @@ func _physics_process(delta: float) -> void:
 	if _near_dock(hero):
 		_prompt.text = "%s\nE 添入备用干柴 · 燃料 %d%%" % [
 			"F 登上飞行锅" if ready else "飞行锅 · 蒸汽不足",
-			roundi(_fuel * 100.0),
+			roundi(_pressure * 100.0),
 		]
 	else:
 		_prompt.text = "试飞喷口 %d/%d 就绪 · 也可到锅边添柴\n红果木杖 · 右键瞄准 / 左键发射热弹" % [ready_count, _vents.size()]
@@ -128,8 +139,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
 	var interact := event.is_action_pressed("interact")
-	var add_fuel: bool = event is InputEventKey and event.pressed and event.physical_keycode == KEY_E
-	if not interact and not add_fuel:
+	if not interact:
 		return
 	var game := get_tree().current_scene
 	if not _available(game):
@@ -149,21 +159,75 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _near_dock(hero):
 		return
 	get_viewport().set_input_as_handled()
-	if add_fuel:
-		if _fuel >= 0.99:
-			game.hud.show_notice("锅里的干柴已经装满。", "迎风试飞高台")
-		else:
-			_fuel = 1.0
-			game.hud.show_notice("已往锅里添入甲板备用干柴 · 蒸汽就绪，按 F 登锅", "迎风试飞高台")
-		return
-	if _fuel < MIN_LIFT:
+	if _pressure < MIN_LIFT:
 		for vent in _vents:
 			if vent.pressure < Vent.READY_PRESSURE:
-				game.hud.show_notice("按 E 给锅添柴，或用热弹加热三处试飞喷口。", "迎风试飞高台")
+				game.hud.show_notice("使用法杖发射热弹，击中雪地或试飞喷口收集蒸汽。", "迎风试飞高台")
 				return
 	_lift = maxf(_lift, _fuel)
 	_mount(hero)
-	game.hud.show_notice("WASD 移动 · 空格上升 · Ctrl 下降 · F 降落下锅\n按住右键，左键朝雪地发射热弹", "迎风试飞高台")
+	game.hud.show_notice("WASD 移动 · 空格上升 · Ctrl 下降 · F 降落\n右键瞄准 · 左键发射热弹", "迎风试飞高台")
+
+
+func add_steam(amount: float = PRESSURE_PER_HIT) -> void:
+	_pressure = clampf(_pressure + amount, 0.0, 1.0)
+	_lift = maxf(_lift, _pressure)
+	_low_pressure_notified = false
+
+
+func _build_flight_hud() -> void:
+	_flight_hud = CanvasLayer.new()
+	_flight_hud.layer = 30
+	_flight_hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_flight_hud)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flight_hud.add_child(root)
+	_flight_panel = PanelContainer.new()
+	_flight_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_flight_panel.position = Vector2(-350, 26)
+	_flight_panel.custom_minimum_size = Vector2(320, 154)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.055, 0.105, 0.13, 0.91)
+	style.border_color = Color("a7c8d6")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(9)
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	_flight_panel.add_theme_stylebox_override("panel", style)
+	root.add_child(_flight_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 7)
+	_flight_panel.add_child(column)
+	var title := Label.new()
+	title.text = "逐风计划  /  蒸汽飞行锅"
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", Color("ffe5af"))
+	column.add_child(title)
+	_flight_pressure = ProgressBar.new()
+	_flight_pressure.custom_minimum_size.y = 13
+	_flight_pressure.max_value = 100
+	_flight_pressure.show_percentage = false
+	column.add_child(_flight_pressure)
+	_flight_status = Label.new()
+	_flight_status.add_theme_font_size_override("font_size", 14)
+	_flight_status.add_theme_color_override("font_color", Color("f5f4ef"))
+	column.add_child(_flight_status)
+	_flight_hint = Label.new()
+	_flight_hint.text = "WASD 移动   Space 上升   Ctrl 下降\nF 安全降落   右键瞄准   左键发射热弹"
+	_flight_hint.add_theme_font_size_override("font_size", 13)
+	_flight_hint.add_theme_color_override("font_color", Color("c6dce5"))
+	column.add_child(_flight_hint)
+	_flight_hud.hide()
+
+
+func _update_flight_hud() -> void:
+	_flight_pressure.value = _pressure * 100.0
+	_flight_status.text = "蒸汽压力  %d%%   ·   %s" % [roundi(_pressure * 100.0), "压力不足，正在下降" if _pressure < MIN_LIFT else "飞行中"]
+	_flight_pressure.modulate = Color("e36c58") if _pressure < MIN_LIFT else Color("79c8df")
 
 
 func _near_ammo_chest(hero: CharacterBody3D) -> bool:
@@ -208,19 +272,20 @@ func fly_step(hero: CharacterBody3D, delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var climb := float(Input.is_action_pressed("jump")) - float(Input.is_physical_key_pressed(KEY_CTRL))
 	var game := get_tree().current_scene
-	if _lift < MIN_LIFT and not _landing and _available(game):
-		game.hud.show_notice("蒸汽压力不足，飞行锅正在下降。", "迎风试飞高台")
-	if _lift < MIN_LIFT or not _available(game):
+	if _pressure < MIN_LIFT and not _landing:
+		_landing = true
+		if not _low_pressure_notified and _available(game):
+			game.hud.show_notice("蒸汽耗尽，飞行锅正在缓慢下降！", "逐风计划")
+			_low_pressure_notified = true
+	if not _available(game):
 		_landing = true
 	var camera: Camera3D = hero.camera
 	var yaw := atan2(camera.global_basis.z.x, camera.global_basis.z.z) if camera != null else 0.0
 	var motion := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, yaw)
 	var local := to_local(hero.global_position)
 	var local_motion := global_basis.inverse() * motion
-	# Stay over the deck so an empty boiler can always land safely.
-	var target := Vector3(clampf(local.x + local_motion.x * 2.0, -3.8, 3.8), local.y,
-		clampf(local.z + local_motion.z * 2.0, -3.15, 2.9))
-	motion = global_basis * ((target - local) * 0.5)
+	# 自由飞行不再受试飞台范围限制；玩家碰撞体负责阻挡建筑、树木与山体。
+	motion = motion.normalized() if motion.length_squared() > 1.0 else motion
 	if _landing:
 		motion = Vector3.ZERO
 	hero.velocity.x = move_toward(hero.velocity.x, motion.x * _lift * 5.0, delta * 9.0)
@@ -228,9 +293,7 @@ func fly_step(hero: CharacterBody3D, delta: float) -> void:
 	var desired_y := climb * 3.3 * _lift
 	if _landing:
 		desired_y = -2.5
-	elif local.y >= _dock.y + MAX_RISE:
-		desired_y = minf(desired_y, -0.35)
-	elif local.y < _dock.y + 0.18 and climb <= 0.0:
+	elif local.y < 0.35 and climb <= 0.0:
 		desired_y = -0.6
 	hero.velocity.y = move_toward(hero.velocity.y, desired_y, delta * 6.5)
 	hero.move_and_slide()
@@ -266,6 +329,8 @@ func _end_ride(on_deck: bool) -> void:
 		vent.release()
 	_rider = null
 	_landing = false
+	_low_pressure_notified = false
+	_flight_hud.visible = false
 
 
 func _exit_tree() -> void:
@@ -287,7 +352,7 @@ func _on_deck(hero: CharacterBody3D) -> bool:
 
 func _in_trial_volume(hero: CharacterBody3D) -> bool:
 	var local := to_local(hero.global_position)
-	return absf(local.x) < 5.1 and absf(local.z) < 4.7 and local.y > _dock.y - 0.75 and local.y < _dock.y + MAX_RISE + 2.0
+	return true
 
 
 func _available(game: Node) -> bool:

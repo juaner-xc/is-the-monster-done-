@@ -113,7 +113,7 @@ func _build_page(stats: Dictionary, bgm_len: float) -> String:
 	var bgm_card := """
       <article class="card wide">
         <div class="head"><h3>第二章配乐 · 嘈杂的中央广场</h3><span class="id">chapter2_central_square.mp3</span></div>
-        <p>循环播放，-14 dB，走 BGM 总线；时长 %s。来源按 ID3 标签识别为《火山的女儿》原声集，仓库内没有授权文件——公开发行前需取得授权或替换（详见 assets/Audio/CREDITS.md）。</p>
+        <p>循环播放，-14 dB，走 BGM 总线；时长 %s。来源按 ID3 标签识别为《火山的女儿》原声集；用户确认本项目非商用、保留使用，若转商用/公开发行需授权或替换（详见 assets/Audio/CREDITS.md）。</p>
         <audio controls preload="none" src="../../assets/Audio/chapter2_central_square.mp3"></audio>
       </article>""" % bgm_dur
 	return """<!doctype html>
@@ -149,7 +149,7 @@ func _build_page(stats: Dictionary, bgm_len: float) -> String:
 <main>
   <h1>第二章音频试听</h1>
   <p class="lead">这里是 <code>scripts/chapter2/ch02_audio.gd</code> 在运行时合成的全部 25 条音效（已导出为 WAV），以及当前实际挂着的第二章配乐。headless 自检只能验波形、电平、路由和循环设置，<strong>响不响、像不像、叠起来乱不乱，还需要人耳过一遍</strong>。</p>
-  <div class="notice">本页是内部验收材料。配乐来源与授权状态见 <code>assets/Audio/CREDITS.md</code>；其中已识别的商业作品原声在公开发行前必须取得授权或替换。</div>
+  <div class="notice">本页是内部验收材料。配乐来源与使用说明见 <code>assets/Audio/CREDITS.md</code>；已识别的商业作品原声仅按用户确认的非商用范围使用，转商用或公开发行前须取得授权或替换。</div>
   <section>
     <h2>配乐</h2>
     <div class="grid">%s

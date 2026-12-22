@@ -11,6 +11,7 @@ extends Node
 ##   met_taotao（裸名）· ch02.crash · ch02.area_transport
 ##   ch02.valves_closed（0-3）· ch02.valve_<n>_closed · ch02.line_kills（0-5）
 ##   ch02.line_enemy_<n>_down · ch02.wrench_taken · ch02.freight_matched
+##   ch02.station_cart_checked · ch02.golden_learned · ch02.farewell_done
 ##   player_has_transport_record（裸名）· ch02.has_energy · ch02.energy
 ##   ch02.energy_branch（"stove" 或分流对象 id）· ch02.energy_branch_set
 ##   ch02.tent_seen · ch02.diary_read · ch02.recipe_found · ch02.soup_done

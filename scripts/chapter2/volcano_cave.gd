@@ -107,11 +107,9 @@ var _map_refresh_t := 0.0
 func _ready() -> void:
 	_start_chapter_bgm()
 	_entry_handoff_active = CinematicFlow.from_film
-	# 转场影片（包括跳过影片）演的就是「陶陶初遇」，进场时这一章已经算认识她了：
-	# 闸门随营地一起打开，走近她听到的是工坊简报，不会再被拉着初遇一次。
-	# 必须在 _build_workshop_hub 之前写，hub 的 bind_host 会据此决定开不开门。
-	if _entry_handoff_active:
-		Ch02State.set_flag("met_taotao", true)
+	# 影片只负责抵达，餐车问路后才开放运输线。兼容旧版影片提前写入的标记。
+	if Ch02State.has("met_taotao") and not Ch02State.has("ch02.crash") and not Ch02State.has("ch02.area_transport") and not Ch02State.has("ch02.energy_branch_set") and not Ch02State.has("ch02.boss_down"):
+		Ch02State.set_flag("met_taotao", false)
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_ensure_input_actions()
 	_brighten_cave()
@@ -1397,15 +1395,35 @@ func _show_goal_direction() -> void:
 
 func _goal_direction_point() -> Vector3:
 	var at := player.global_position
+	var stage_id := String(OBJECTIVE_SCRIPT.stage().get("id", ""))
+	if stage_id == "farewell":
+		var tao := get_node_or_null("TaoTao") as Node3D
+		if is_instance_valid(tao):
+			return tao.global_position
+	if stage_id == "fuel":
+		if at.y >= 12.3:
+			return Vector3(STAIR_CORE_X, L3_Y, -65.0) if absf(at.x - STAIR_CORE_X) > 1.6 else Vector3(STAIR_CORE_X, L2_Y, STAIR_CORE_Z)
+		if at.y >= 8.0:
+			return Vector3(STAIR_HUB_X, L2_Y, -27.0) if absf(at.x - STAIR_HUB_X) > 1.6 else Vector3(STAIR_HUB_X, L1_Y, STAIR_HUB_Z)
+		var fuel: Node3D = terrace_b.get("_fuel_point")
+		return fuel.global_position if is_instance_valid(fuel) else terrace_b.get("center")
+	if stage_id == "station_cart" and at.y >= 8.0:
+		var cart: Node3D = workshop_hub.get("_blocks").get("_minecart")
+		if is_instance_valid(cart):
+			return cart.global_position
 	if not Ch02State.has("met_taotao"):
 		var tao := get_node("TaoTao") as Node3D
 		return tao.global_position
 	if at.y < 3.5:
 		return Vector3(AXIS_X, L0_Y, 0.0) if absf(at.x - AXIS_X) > 1.6 else Vector3(AXIS_X, L1_Y, -7.5)
-	var need_transport := not Ch02State.has("ch02.area_transport")
+	var need_transport := not Ch02State.has("ch02.area_transport") or stage_id == "station_cart"
 	if not need_transport and (not Ch02State.has("ch02.has_energy") or not Ch02State.has("ch02.energy_branch_set")):
 		if at.y >= 8.0:
 			return Vector3(STAIR_HUB_X, L1_Y, STAIR_HUB_Z + 0.8) if absf(at.x - AXIS_X) < 1.6 else Vector3(STAIR_HUB_X, L2_Y, -27)
+		if not Ch02State.has("ch02.golden_learned") and not Ch02State.has("ch02.energy_branch_set"):
+			var ledger := terrace_c.get_node_or_null("TransportRecord_0") as Node3D
+			if is_instance_valid(ledger):
+				return ledger.global_position
 		var terrace: Node3D = terrace_b if Ch02State.has("ch02.has_energy") else terrace_c
 		var point: Node3D = terrace.get("_split_point") if terrace == terrace_b else terrace.get("_energy_pickup")
 		return point.global_position if is_instance_valid(point) else terrace.get("center")
@@ -1429,6 +1447,8 @@ func _goal_direction_point() -> Vector3:
 		var elevator: Node3D = blocks.get("_elevator")
 		if is_instance_valid(elevator):
 			return elevator.global_position
+	if stage_id in ["tent", "soup"] and is_instance_valid(tent_marker):
+		return tent_marker.global_position
 	var console: Node3D = blocks.get("_console")
 	if not Ch02State.has("ch02.console") and is_instance_valid(console):
 		return console.global_position
@@ -1571,7 +1591,12 @@ func _dismount_from_cart() -> void:
 	player.dodge_cooldown = maxf(player.dodge_cooldown, 0.30)
 	player.velocity = cart_forward * 2.3 + Vector3.UP * 4.4
 	_hide_ride_hint()
+	_arrival_thought()
 
+
+func _arrival_thought() -> void:
+	if not Ch02State.has("met_taotao"):
+		_notice("奶蛙：地图上就是这里了。既然有车能运东西过来……也有回去的车吧？")
 
 func _show_ride_hint() -> void:
 	if _ride_hint != null:
@@ -1675,6 +1700,10 @@ func _ch02_map_markers() -> Array:
 	if workshop_hub != null:
 		markers.append(_ch02_marker("camp", "生活区营地", "camp",
 			workshop_hub.global_position, target))
+		if Ch02State.has("ch02.boss_down") and not Ch02State.has("ch02.farewell_done"):
+			var tao := get_node_or_null("TaoTao") as Node3D
+			if is_instance_valid(tao):
+				markers.append(_ch02_marker("farewell", "陶陶", "farewell", tao.global_position, target))
 	var blocks_node: Node = workshop_hub.get("_blocks") if workshop_hub != null else null
 	if blocks_node != null:
 		# 三个台地在三层拓扑里被整体搬过家，按 offset 算坐标会偏出一百多米，
@@ -1760,9 +1789,9 @@ func _ch02_objective_kind() -> String:
 	var stage: Dictionary = OBJECTIVE_SCRIPT.stage()
 	var pid := String(stage.get("id", ""))
 	match pid:
-		"meet", "clear":
+		"meet", "clear", "station_cart":
 			return "camp" if pid == "meet" else "station"
-		"warehouse":
+		"warehouse", "seekers":
 			return "warehouse"
 		"kitchen", "fuel":
 			return "kitchen"
@@ -1771,6 +1800,8 @@ func _ch02_objective_kind() -> String:
 		# 任务写的是「去主炉控制区」，控制台在控制区里，不是炉膛本身。
 		"boss":
 			return "core"
+		"farewell":
+			return "farewell"
 		"after", "return_cart", "return_switch":
 			return "elevator"
 		"rift":
@@ -2005,7 +2036,7 @@ func _notice(text: String) -> void:
 	if _notice_tween != null:
 		_notice_tween.kill()
 	_notice_tween = create_tween()
-	_notice_tween.tween_interval(1.5)
+	_notice_tween.tween_interval(4.5 if text.length() > 28 else 1.5)
 	_notice_tween.tween_property(_notice_panel, "modulate:a", 0.0, 0.55)
 
 
@@ -2053,7 +2084,9 @@ func _build_low_zone() -> void:
 	zone_holder.add_child(low_zone)
 
 	# 重生点落在洞口外的站台上（营地地台外缘），不再直接塞进生活区
-	player.respawn_point = cave_entrance.mouth_position + cave_entrance.cart_forward * 5.5 + Vector3.UP * 0.8
+	player.respawn_point = Vector3(-39.0, 0.70, 30.0)
+	DeathRespawn.bind(self, player, player.respawn_point, "火山工坊入口")
+	_setup_death_checkpoints.call_deferred()
 
 	var target: Vector3 = player.global_position
 	if workshop_hub != null:
@@ -2385,6 +2418,7 @@ func _finish_meeting_entry() -> void:
 		player.global_position = tao.global_position + Vector3(-2.5, 0.15, 1.5)
 		player.velocity = Vector3.ZERO
 		player.respawn_point = player.global_position
+		DeathRespawn.activate(player, "中央广场", player.respawn_point, false)
 		player.movement_locked = true
 		var toward := tao.global_position - player.global_position
 		player.rotation.y = atan2(-toward.x, -toward.z)
@@ -2397,12 +2431,9 @@ func _finish_meeting_entry() -> void:
 	if CinematicFlow.hold.visible:
 		await CinematicFlow.dissolve_hold(CinematicFlow.hold_dissolve)
 	_entry_handoff_active = false
-	if workshop_hub != null and not bool(Ch02State.get_flag("met_taotao", false)):
-		# The movie replaces the first meeting; continue with her workshop briefing.
-		# 第三个参数是「这段对话是跟陶陶说的」：说完她才会自己走去工位。
-		workshop_hub.call("_start_dialogue", Ch02Lines.taotao_briefing(), "met_taotao", "taotao")
-	elif player != null:
+	if player != null:
 		player.movement_locked = false
+	_arrival_thought()
 
 
 func _build_volcanic_ground() -> void:
@@ -3232,3 +3263,18 @@ func _build_abandoned_warehouse() -> void:
 	abandoned_warehouse.name = "AbandonedReturnWarehouse"
 	add_child(abandoned_warehouse)
 	abandoned_warehouse.setup(self, player)
+
+func _setup_death_checkpoints() -> void:
+	DeathRespawn.add_checkpoint("火山工坊入口", player.respawn_point, 8.0)
+	if is_instance_valid(workshop_hub):
+		DeathRespawn.add_checkpoint("中央广场", workshop_hub.global_position, 12.0)
+	var blocks: Node = workshop_hub.get("_blocks") if is_instance_valid(workshop_hub) else null
+	if blocks != null:
+		for entry in [["Checkpoint_Transport", "熔岩运输站"], ["Checkpoint_Core", "主炉控制区"], ["Checkpoint_Boss", "千席宴炉入口"]]:
+			var at: Variant = _ch02_landmark(blocks, entry[0])
+			if at != null:
+				DeathRespawn.add_checkpoint(entry[1], at, 6.0)
+
+func prepare_checkpoint_respawn() -> void:
+	if riding:
+		_dismount_from_cart()

@@ -148,13 +148,14 @@ func apply_lighting(rows: int, shutdown: bool, animate := true) -> Tween:
 	var restored := current_stage >= HallStage.MAGIC_RESTORED
 	var memory_awake := current_stage >= HallStage.MEMORY_AWAKENED
 	var defending: bool = hall.phase == hall.Phase.DEFENSE
-	var light_factor := [0.08, 0.30, 0.44, 0.75, 0.84][current_stage] as float
+	var light_factor := [0.42, 0.48, 0.54, 0.75, 0.84][current_stage] as float
 	var ambient_color := Color("9ba7c4").lerp(Color("d1b89c"), light_factor)
+	if current_stage == HallStage.ARRIVAL and not defending: ambient_color = Color("c6a789")
 	if motion != null:
 		motion.tween_property(environment, "ambient_light_color", ambient_color, 1.1)
 	else:
 		environment.ambient_light_color = ambient_color
-	_value(motion, environment, "ambient_light_energy", maxf(0.16, 0.36 * light_factor), 1.0)
+	_value(motion, environment, "ambient_light_energy", maxf(0.29 if current_stage == HallStage.ARRIVAL else 0.16, 0.36 * light_factor), 1.0)
 	for i in hall.hall_lights.size():
 		var lamp: Light3D = hall.hall_lights[i]
 		var group: int = i % 3
@@ -171,7 +172,7 @@ func apply_lighting(rows: int, shutdown: bool, animate := true) -> Tween:
 		_value(motion, lamp, "light_energy", hall.light_levels[i] * area_factor * dim, 0.75)
 	for i in hall.seat_flames.size():
 		var flame: MeshInstance3D = hall.seat_flames[i]
-		var lit: bool = (restored or (memory_awake and i in [1, 4, 7])) and (i % 3) >= rows
+		var lit: bool = (restored or (memory_awake and i in [1, 4, 7]) or (current_stage == HallStage.ARRIVAL and not defending and i in [2, 5, 8])) and (i % 3) >= rows
 		flame.show()
 		_value(motion, flame.material_override, "albedo_color:a", 1.0 if lit else 0.0, 0.6 + i * 0.03)
 	for i in candle_lights.size():

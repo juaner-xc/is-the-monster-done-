@@ -2,6 +2,9 @@ extends RefCounted
 
 var hall
 var stage := 0
+var freight_read := false
+var manuscript_read := false
+var menu_found := false
 var read_seats: Dictionary = {}
 var restored_memories: Dictionary = {}
 var order: Array[int] = []
@@ -17,6 +20,12 @@ var lab_potato: MeshInstance3D
 var rift: MeshInstance3D
 var projection: Sprite3D
 const MEMORY_SEATS := [2, 4, 9, 13]
+const KEY_NOTES := {
+	2: "初代为闪了腰的师傅做了芝士面包，吃下后竟能搬起那袋面粉。他第一次发现，具体的愿望能够成为魔法的一部分。",
+	4: "姨母想吃软饼，初代喜欢脆饼。魔法无法满足所有人，却可以让两个人各自得到一点。料理不必完美，也能回应愿望。",
+	9: "初代循一碗被退回的豆汤找到魔力裂隙。被丢弃的料理和未完成的愿望聚成异界；那里的孩子仍然喜欢这碗豆汤。",
+	13: "初代将十四年积攒的魔力汇入无名料理。那团光回应了他，他给它取名末席，并披上外套。料理被判定为异端，封存前他只来得及说：末席，等我回来。"
+}
 const MEMORY_CHOICES := [
 	["替师傅搬动那一袋面粉", "做出成色均匀的面包", "从此搬得动所有重物"],
 	["让两个人都吃到同一种口感", "让同一块饼各有脆面与软面", "把整块饼烤到同样酥脆"],
@@ -81,41 +90,61 @@ func build_station(id: String, pos: Vector3) -> void:
 		root.add_child(projection)
 
 func available() -> Array:
-	match stage:
-		0: return ["guest_seat"]
-		1: return ["history"]
-		2,3,4: return ["laboratory"]
-		5: return ["origin"]
-		6: return ["revolution"]
-		7: return ["pages"]
-	return []
+	var ids: Array = ["records", "memory_box", "guest_seat"]
+	if ready_for_host(): ids.append("final_boss")
+	return ids
+
 
 func guide() -> String:
-	if stage == 0:
-		for i in 14:
-			if not read_seats.has(i):
-				return "banquet_plate_%d" % i
-	return available()[0] if not available().is_empty() else "guest_seat"
+	for i in MEMORY_SEATS:
+		if not read_seats.has(i): return "banquet_plate_%d" % i
+	if not freight_read: return "records"
+	if not manuscript_read: return "memory_box"
+	return "final_boss"
+
 
 func objective() -> String:
-	if stage == 0:
-		return "十四席 · %d/14" % read_seats.size()
-	if stage == 1 and restored_memories.size() < MEMORY_SEATS.size():
-		return "历史档案室 · 复原四组料理记忆 %d/4" % restored_memories.size()
-	return OBJECTIVES[mini(stage, 7)]
+	if ready_for_host(): return "关键线索齐全 · 回去找末席"
+	var next_title := ""
+	for i in MEMORY_SEATS:
+		if not read_seats.has(i):
+			next_title = "\n下一道：" + String(hall.COURSES[i][0])
+			break
+	return "关键料理 %d/4 · 货运底单 %s · 初代手稿 %s" % [key_count(), "✓" if freight_read else "未读", "✓" if manuscript_read else "未读"] + next_title
+
 
 func read_course(i: int) -> void:
-	if stage != 0:
-		return
 	read_seats[i] = true
-	if read_seats.size() == 14:
-		AchievementBook.unlock("hall_seats")
-		stage = 1
-		hall._set_phase(hall.Phase.INVESTIGATE)
-	hall._update_status()
+	if i in MEMORY_SEATS: restored_memories[i] = true
+	if read_seats.size() == 14: AchievementBook.unlock("hall_seats")
+	refresh_progress()
+
 
 func resolved_experiments() -> int:
-	return clampi(stage - 2, 0, 3)
+	# The compact investigation reveals the same three principles without minigames.
+	return mini(key_count(), 3)
+
+func key_count() -> int:
+	var count := 0
+	for i in MEMORY_SEATS:
+		if read_seats.has(i): count += 1
+	return count
+
+func ready_for_host() -> bool:
+	return key_count() == 4 and freight_read and manuscript_read
+
+func refresh_progress() -> void:
+	stage = 2 if ready_for_host() else (1 if key_count() == 4 else 0)
+	if ready_for_host(): AchievementBook.unlock("hall_history")
+	hall._set_phase(hall.Phase.INVESTIGATE)
+
+func read_freight() -> void:
+	freight_read = true
+	refresh_progress()
+
+func read_manuscript() -> void:
+	manuscript_read = true
+	refresh_progress()
 
 
 func inspect(id: String) -> void:

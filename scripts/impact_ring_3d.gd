@@ -32,6 +32,10 @@ const FIRE_HIT_PRESET := {
 
 ## 生成并播放一个火圈命中特效（给 fire_ring_effect.gd 调用）
 static func spawn_fire_hit(parent: Node, world_pos: Vector3) -> Node3D:
+	var budget := parent.get_tree().get_first_node_in_group("ch01_vfx_budget")
+	if is_instance_valid(budget):
+		CombatSfx.play_fire_hit(parent, world_pos)
+		return budget.spawn_combat_hit(world_pos)
 	var fx: Node3D = (load("res://scripts/impact_ring_3d.gd") as GDScript).new() as Node3D
 	for key: String in FIRE_HIT_PRESET:
 		fx.set(key, FIRE_HIT_PRESET[key])

@@ -720,3 +720,28 @@ func _install_furnace_visual() -> void:
 	furnace_collision.position = Vector3(0.0, 1.0, 0.0)
 	furnace_visual = FURNACE_SCENE.instantiate()
 	add_child(furnace_visual)
+
+
+func reset_after_player_death() -> void:
+	if dead or is_boss:
+		return
+	health = max_health
+	if home_position != Vector3.INF:
+		global_position = home_position
+		reset_physics_interpolation()
+	_hunt_state = HuntState.IDLE
+	velocity = Vector3.ZERO
+	knockback_velocity = Vector3.ZERO
+	windup_time = 0.0
+	dash_time = 0.0
+	_spore_windup_left = 0.0
+	_amber_left = 0.0
+	_frozen_left = 0.0
+	_stagger_left = 0.0
+	slow_time = 0.0
+	slow_multiplier = 1.0
+	attack_cooldown = 2.5
+	special_cooldown = 3.0
+	if is_instance_valid(telegraph):
+		telegraph.hide()
+	_melt_freeze_shell()

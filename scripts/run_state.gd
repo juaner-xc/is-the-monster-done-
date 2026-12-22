@@ -2,12 +2,16 @@ extends Node
 
 const SAVE_PATH := "user://adventure.cfg"
 const PERSIST_PROGRESS := false
+const FROST_RECIPE_FRAGMENT := "golden_recipe_frost_fragment"
+const FROST_RECIPE_INSCRIPTION := "黄金从不在火候里。\n当一个人愿意为另一个人留下一份热食时，食谱才会显形。\n——最后一席"
 const LAKESIDE_FIREWOOD := "lakeside_firewood"
 const LIGHTNING_WOOD := "lightning_wood"
 const LAKESIDE_STOVE_LIT := "_lakeside_stove_lit"
 const MILKFISH_STOVE_HINT := "_milkfish_stove_hint"
 const TOWN_PERFORMANCE_TIP := 6
 const TOWN_RHYTHM_TIP := 5
+const HEAT_SHOT_PACK_SIZE := 5
+const HEAT_SHOT_PACK_PRICE := 5
 const CHAPTERS := [
 	{"id": "snow", "title": "第一章 · 雪原边境", "status": "available", "scene": "res://scenes/main.tscn", "debug_hint": "战斗 / 烤炉二阶段 / 炉芯剧情"},
 	{"id": "second", "title": "第二章 · 火山洞窟", "status": "available", "scene": "res://scenes/chapter2/volcano_cave.tscn", "debug_hint": "工坊剧情 / 战斗 / 三层平台"},
@@ -67,6 +71,7 @@ var snow_dining_restored := false
 var ember_cooking_charges := 0
 var snow_tunnel_seen := false
 var snow_opening_seen := false
+var character_voices_seen: Dictionary = {}
 var snowleaf_rack_claimed := false
 var holiday_coins_claimed := false
 var snowman_nose_returned := false
@@ -75,6 +80,8 @@ var snow_chest_lock_steps: Dictionary = {}
 var snow_lost_items: Dictionary = {}
 var coins := 0
 var curio_owned: Dictionary = {}
+# 0: before Dounai, 1: shop, 2: fuel, 3: discovered, 4: first flight complete.
+var windward_stage := 0
 var town_first_performance_done := false
 var town_tips_collected := 0
 var town_encore_gifts: Dictionary = {}
@@ -161,8 +168,52 @@ func award_coins(amount: int) -> bool:
 	return false
 
 
+# Consumable trade: do not put ammo in the one-time curio ownership table.
+func advance_windward(next: int) -> bool:
+	if next != windward_stage + 1 or next > 4:
+		return false
+	var before := windward_stage
+	var owned_before := curio_owned.has("flying_pan")
+	windward_stage = next
+	if next == 4:
+		curio_owned["flying_pan"] = true
+	if save_progress() == OK:
+		return true
+	windward_stage = before
+	if not owned_before:
+		curio_owned.erase("flying_pan")
+	return false
+
+
+func buy_heat_shot_pack() -> bool:
+	var price := HEAT_SHOT_PACK_PRICE
+	if coins < price:
+		return false
+	var inv := cooking_inventory
+	var id := FoodData.HEAT_SHOT
+	var existed := inv.dishes.has(id)
+	var previous := inv.dish_count(id)
+	var previous_stage := windward_stage
+	if windward_stage == 1:
+		windward_stage = 2
+	coins -= price
+	inv.dishes[id] = previous + HEAT_SHOT_PACK_SIZE
+	if save_progress() == OK:
+		inv.dish_gained.emit(id, inv.dish_count(id))
+		inv.changed.emit()
+		return true
+	coins += price
+	windward_stage = previous_stage
+	if existed:
+		inv.dishes[id] = previous
+	else:
+		inv.dishes.erase(id)
+	progress_changed.emit()
+	return false
+
+
 func trade_curio(id: String, price: int, buying: bool) -> bool:
-	if id not in ["spring_boots", "clockwork_deer", "flying_pan"] or price <= 0:
+	if id not in ["spring_boots", "clockwork_deer"] or price <= 0:
 		return false
 	if buying:
 		if curio_owned.has(id) or coins < price:
@@ -410,6 +461,7 @@ func save_progress() -> Error:
 	config.set_value("snow_story", "cooking_charges", ember_cooking_charges)
 	config.set_value("snow_story", "tunnel_seen", snow_tunnel_seen)
 	config.set_value("snow_story", "table_soup_opening_seen", snow_opening_seen)
+	config.set_value("hero", "character_voices_seen", character_voices_seen)
 	config.set_value("snow_story", "snowleaf_rack_claimed", snowleaf_rack_claimed)
 	config.set_value("snow_story", "holiday_coins_claimed", holiday_coins_claimed)
 	config.set_value("snow_story", "snowman_nose_returned", snowman_nose_returned)
@@ -420,6 +472,7 @@ func save_progress() -> Error:
 	config.set_value("hero", "magic_progress", magic_progress.to_data())
 	config.set_value("hero", "coins", coins)
 	config.set_value("snow_town", "curio_owned", curio_owned)
+	config.set_value("snow_story", "windward_stage", windward_stage)
 	config.set_value("snow_town", "first_performance_done", town_first_performance_done)
 	config.set_value("snow_town", "tips_collected", town_tips_collected)
 	config.set_value("snow_town", "encore_gifts", town_encore_gifts)
@@ -457,6 +510,8 @@ func load_progress() -> void:
 	var config := ConfigFile.new()
 	if config.load(progress_path) != OK:
 		return
+	var saved_voices: Variant = config.get_value("hero", "character_voices_seen", {})
+	character_voices_seen = saved_voices if saved_voices is Dictionary else {}
 	var magic_data: Variant = config.get_value("hero", "magic_progress", {})
 	magic_progress.restore(magic_data if magic_data is Dictionary else {})
 	cooking_inventory.ingredients = config.get_value("cooking","ingredients",{})
@@ -491,6 +546,7 @@ func load_progress() -> void:
 	town_encore_gifts = saved_encore_gifts if saved_encore_gifts is Dictionary else {}
 	town_leave_light_gift = bool(config.get_value("snow_town", "leave_light_gift", false))
 	magic_recipe_received = bool(config.get_value("snow_story", "magic_recipe_received", false))
+	windward_stage = clampi(int(config.get_value("snow_story", "windward_stage", 4 if curio_owned.has("flying_pan") else ((2 if cooking_inventory.dish_count(FoodData.HEAT_SHOT) > 0 else 1) if magic_recipe_received else 0))), 0, 4)
 	snow_portrait_seen = bool(config.get_value("snow_story", "portrait_seen", false))
 	snow_route_unlocked = bool(config.get_value("snow_story", "route_unlocked", false))
 	snow_pass_recipe_taught = bool(config.get_value("snow_story", "pass_recipe_taught", false))
@@ -515,6 +571,8 @@ func load_progress() -> void:
 			match_girl_stage = 2
 		elif has_item("coins"):
 			match_girl_stage = 1
+	if magic_recipe_received and windward_stage == 0:
+		windward_stage = 2 if cooking_inventory.dish_count(FoodData.HEAT_SHOT) > 0 else 1
 	if (magic_recipe_received or has_snow_hall_route_clue()) and not has_item("old_transport_map"):
 		give_item("old_transport_map")
 	recipe_arrival_seen = bool(config.get_value("cinematics", "recipe_arrival_seen", false))
@@ -550,6 +608,7 @@ func load_progress() -> void:
 
 
 func reset_run() -> void:
+	character_voices_seen.clear()
 	magic_progress.restore({})
 	cooking_inventory.clear()
 	guards.clear()
@@ -569,6 +628,7 @@ func reset_run() -> void:
 	snow_lost_items.clear()
 	coins = 0
 	curio_owned.clear()
+	windward_stage = 0
 	town_first_performance_done = false
 	town_tips_collected = 0
 	town_encore_gifts.clear()

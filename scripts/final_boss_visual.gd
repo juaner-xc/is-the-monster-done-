@@ -1,6 +1,7 @@
 extends CharacterBody3D
 signal defeated_now
 signal defense_hit(amount: float)
+signal defense_impact(at: Vector3)
 enum DefenseMove { CHASE, WINDUP, LUNGE, RECOVER, STAGGER, PLATE_WINDUP, PLATE_FLIGHT }
 
 const CHASE_SPEED := 4.9
@@ -11,6 +12,11 @@ const PLATE_SPEED := 20.0
 const PLATE_WIDTH := 1.65
 const LEFT_SHOULDER := Vector3(-0.65, 2.42, 0.0)
 const RIGHT_SHOULDER := Vector3(0.65, 2.42, 0.0)
+const MagicFX = preload("res://scripts/final_boss_magic_fx.gd")
+const PURPLE = Color("d587ff")
+var magic_fx: Node3D
+var hand_glows: Array[MeshInstance3D] = []
+var halo: MeshInstance3D
 const CouncilArena = preload("res://scripts/final_hall_arena.gd")
 
 
@@ -18,6 +24,8 @@ var magic_body: Node3D
 var story_hood: Node3D
 var magic_core_material: StandardMaterial3D
 var magic_core: MeshInstance3D
+var spectral_material: ShaderMaterial
+var spectral_veil: MeshInstance3D
 var magic_sparks: Array[MeshInstance3D] = []
 var magic_material: StandardMaterial3D
 var defense_target: CharacterBody3D
@@ -39,6 +47,8 @@ var warning_zone: MeshInstance3D
 var floor_rings: Array[MeshInstance3D] = []
 var home_position: Vector3
 var model_rest_position: Vector3
+var final_bowl_pose := false
+var compact_original_visibility: Dictionary = {}
 var left_arm_rest: Vector3
 var right_arm_rest: Vector3
 var left_shoulder_rest: Vector3
@@ -121,6 +131,26 @@ func _ready():
 	right_shoulder_rest = right_arm.transform * RIGHT_SHOULDER
 	head_rotation=$FinalBossModel/Head.rotation
 	_build_magic_body()
+	spectral_veil = MeshInstance3D.new()
+	var veil_mesh := SphereMesh.new()
+	veil_mesh.radius = 0.78
+	veil_mesh.height = 2.9
+	veil_mesh.radial_segments = 20
+	veil_mesh.rings = 10
+	spectral_veil.mesh = veil_mesh
+	model.add_child(spectral_veil)
+	spectral_veil.position = Vector3(0,1.75,0)
+	MagicFX.spectral(spectral_veil, Color("c59bf8"), 0.22)
+	magic_fx = MagicFX.aura(self)
+	magic_fx.hide()
+	halo = MagicFX.sigil(model,2.6,Color("b27aff"),Vector3(0,2.5,-0.75),0.85)
+	halo.rotation.x=0.0
+	halo.hide()
+	for arm in [left_arm,right_arm]:
+		var g := MagicFX.glow(arm,Vector3(0,1.7,0),2.15,Color(0.85,0.35,1.0,0.9))
+		g.material_override.albedo_texture=MagicFX.FLARE
+		g.hide()
+		hand_glows.append(g)
 	add_to_group("final_boss_model")
 	for r in [2.5,2.9,3.35]:
 		var circle=MeshInstance3D.new()
@@ -153,6 +183,18 @@ func _process(delta):
 		if is_instance_valid(magic_core):
 			magic_core.scale = Vector3(1.0+sin(elapsed*2.1)*0.12,1.12+sin(elapsed*1.6)*0.15,1.0+cos(elapsed*2.2)*0.10)
 	_animate_defense(delta)
+	var active_fx := defending_valves or defense_challenge
+	magic_fx.visible = active_fx
+	if is_instance_valid(spectral_veil):
+		spectral_veil.material_override.set_shader_parameter("opacity",0.42 if active_fx else 0.18)
+	var casting := defense_move in [DefenseMove.WINDUP,DefenseMove.PLATE_WINDUP]
+	halo.visible = active_fx and model.visible
+	halo.material_override.set_shader_parameter("strength",0.88 if casting else 0.32)
+	magic_fx.get_node("OrbitSigil").rotation.y = elapsed*0.65
+	magic_fx.get_node("MagicLight").light_energy = (1.8 if casting else 0.8)+sin(elapsed*4.0)*0.25
+	for g in hand_glows:
+		g.visible = active_fx and model.visible
+		g.scale = Vector3.ONE*(1.5 if casting else 0.7)*(1.0+sin(elapsed*5.0)*0.13)
 
 func reach_for_place_card() -> void:
 	place_card_gesture = 1.45
@@ -230,7 +272,7 @@ func tick_valve_defense(delta: float) -> void:
 	if defense_move in [DefenseMove.WINDUP, DefenseMove.PLATE_WINDUP] and is_instance_valid(warning_zone):
 		var material := warning_zone.material_override as StandardMaterial3D
 		var tint := material.albedo_color
-		tint.a = lerpf(0.24, 0.62, 1.0 - clampf(move_time / 0.82, 0.0, 1.0))
+		tint.a = lerpf(0.07, 0.19, 1.0 - clampf(move_time / 0.82, 0.0, 1.0))
 		material.albedo_color = tint
 	var target_position := defense_target.global_position
 	target_position.y = global_position.y
@@ -283,9 +325,13 @@ func _wind_up_lunge(goal: Vector3, duration: float) -> void:
 	_face(motion, 1.0)
 	_set_defense_move(DefenseMove.WINDUP, duration)
 	warning_zone.global_position = Vector3(strike_position.x, home_position.y + 0.045, strike_position.z)
+	MagicFX.sigil(warning_zone,STRIKE_RADIUS,Color("ff7860"),Vector3.UP*0.04,1.25)
+	MagicFX.bolt(self,global_position+Vector3.UP*3.1,strike_position+Vector3.UP*0.2,PURPLE,0.10)
 
 
 func _finish_lunge(target_position: Vector3) -> void:
+	MagicFX.burst(self,strike_position+Vector3.UP*0.11,PURPLE,STRIKE_RADIUS)
+	defense_impact.emit(strike_position)
 	var impact := strike_position - defense_target.global_position
 	if Vector2(impact.x, impact.z).length() <= STRIKE_RADIUS and absf(impact.y) < 1.65 and _can_reach(target_position - global_position, 1.25):
 		defense_target.take_damage((14.0 if defense_act == 2 else 18.0) * defense_damage_scale)
@@ -329,6 +375,8 @@ func _wind_up_plate(path: Vector3) -> void:
 	var center := (plate_origin + plate_end) * 0.5
 	warning_zone.global_position = Vector3(center.x, home_position.y + 0.047, center.z)
 	warning_zone.rotation.y = atan2(path.x, path.z)
+	MagicFX.lane(warning_zone,PLATE_WIDTH,path.length(),Color("ffc45c"))
+	MagicFX.sigil(warning_zone,0.8,PURPLE,Vector3(0,0.06,-path.length()*0.5))
 
 
 func _launch_plate() -> void:
@@ -339,6 +387,9 @@ func _launch_plate() -> void:
 	plate_visual = _floor_marker(dish, Color(1.0, 0.71, 0.31, 0.94))
 	plate_visual.global_position = plate_origin
 	plate_visual.rotation.z = 0.23
+	MagicFX.glow(plate_visual,Vector3.ZERO,2.8,PURPLE)
+	MagicFX.motes(plate_visual,Vector3.ZERO,Color("d8aaff"),0.4,22)
+	MagicFX.bolt(self,global_position+Vector3.UP*3.0,plate_origin+Vector3.UP*0.15,PURPLE,0.14)
 
 
 func _tick_plate(delta: float) -> void:
@@ -348,14 +399,17 @@ func _tick_plate(delta: float) -> void:
 	plate_distance = minf(path.length(), plate_distance + delta * PLATE_SPEED)
 	var next := plate_origin + direction * plate_distance
 	plate_visual.global_position = next
+	defense_impact.emit(next)
 	plate_visual.rotation.y += delta * 20.0
 	var target := defense_target.global_position
 	var target_xz := Vector2(target.x, target.z)
 	var closest := Geometry2D.get_closest_point_to_segment(target_xz, Vector2(previous.x, previous.z), Vector2(next.x, next.z))
 	if not plate_hit and target_xz.distance_to(closest) <= PLATE_WIDTH * 0.5 and absf(target.y - previous.y) < 1.35:
 		plate_hit = true
+		MagicFX.burst(self,next,PURPLE,1.25)
 		defense_target.take_damage(15.0 * defense_damage_scale)
 	if defending_valves and is_instance_valid(plate_visual) and plate_distance >= path.length():
+		MagicFX.burst(self,next,PURPLE,1.45)
 		_set_defense_move(DefenseMove.RECOVER, 0.87)
 
 
@@ -372,14 +426,15 @@ func _can_reach(offset: Vector3, stop_short: float) -> bool:
 	return motion.is_zero_approx() or not test_move(global_transform, motion)
 
 
-func face_speaker(listener: Node3D) -> void:
+func face_speaker(listener: Node3D, weight := 1.0) -> void:
 	if not defending_valves:
-		_face(listener.global_position - global_position, 1.0)
+		_face(listener.global_position - global_position, weight)
 
 
 func _face(direction: Vector3, weight: float) -> void:
 	if direction.length_squared() > 0.01:
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(direction.x, direction.z), weight)
+		var local_direction := global_basis.inverse() * direction
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(local_direction.x, local_direction.z), weight)
 
 
 func _set_defense_move(next: DefenseMove, seconds := 0.0) -> void:
@@ -454,6 +509,9 @@ func _animate_defense(delta: float) -> void:
 		tilt = -arm * 0.19
 	hit_flinch = maxf(0.0, hit_flinch - delta)
 	tilt -= hit_flinch * 0.52
+	if final_bowl_pose and not defending_valves:
+		arm = 0.92
+		tilt = 0.12
 	var blend := minf(1.0, delta * 14.0)
 	model.position.y = lerpf(model.position.y, model_rest_position.y + bob, blend)
 	model.rotation.x = lerpf(model.rotation.x, tilt, blend)
@@ -476,7 +534,7 @@ func _build_magic_body() -> void:
 	magic_material.emission_enabled = true
 	magic_material.emission = Color("ffc25c")
 	magic_material.emission_energy_multiplier = 3.2
-	for i in 24:
+	for i in 12:
 		var spark := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
 		mesh.radius = 0.026 + (i % 4) * 0.018
@@ -505,6 +563,7 @@ func _build_magic_body() -> void:
 	magic_core_material.emission_energy_multiplier = 0.85
 	magic_core.material_override = magic_core_material
 	magic_body.add_child(magic_core)
+	spectral_material = MagicFX.spectral(magic_core, Color("f5ae62"), 0.86)
 	var glow := OmniLight3D.new()
 	glow.light_color = Color("ffc05a")
 	glow.light_energy = 1.6
@@ -593,6 +652,9 @@ func _hood_point(a: float, r: Vector4) -> Vector3:
 
 
 func reveal_magic_body() -> void:
+	if compact_original_visibility.is_empty():
+		for part in model.find_children("*", "Node3D", true, false):
+			compact_original_visibility[part] = part.visible
 	if is_instance_valid(story_hood):
 		story_hood.hide()
 	for parent in ["Head","Sauce","LeftArm","RightArm"]:
@@ -604,6 +666,12 @@ func reveal_magic_body() -> void:
 	model.get_node("Cloche").hide()
 	magic_body.show()
 
+func restore_human_body() -> void:
+	for part in compact_original_visibility:
+		if is_instance_valid(part): part.visible = compact_original_visibility[part]
+	compact_original_visibility.clear()
+	final_bowl_pose = false
+
 func release_magic_body(seat: Vector3) -> void:
 	var costume: Node3D = model.get_node("Costume")
 	costume.reparent(get_parent(),true)
@@ -614,6 +682,9 @@ func release_magic_body(seat: Vector3) -> void:
 	tween.tween_property(costume,"rotation_degrees",Vector3(12,18,-10),1.6)
 	tween.tween_property(magic_material,"emission_energy_multiplier",0.0,1.6)
 	tween.tween_property(magic_core_material,"albedo_color:a",0.0,1.6)
+	tween.tween_property(spectral_material,"shader_parameter/dissolve",1.0,1.6)
+	tween.tween_property(spectral_material,"shader_parameter/opacity",0.0,1.6)
+	tween.tween_property(spectral_veil.material_override,"shader_parameter/dissolve",1.0,1.6)
 	tween.tween_property(magic_core_material,"emission_energy_multiplier",0.0,1.6)
 	tween.chain().tween_callback(func():
 		magic_body.hide()

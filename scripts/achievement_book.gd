@@ -10,7 +10,7 @@ const SHORTCUT_SCENES := [
 	"res://scenes/chapter2/volcano_cave.tscn",
 	"res://scenes/final_banquet_hall.tscn",
 ]
-const ENDINGS := ["feast", "confused", "atonement", "upright"]
+const ENDINGS := ["feast", "confused", "atonement", "upright", "true_feast"]
 
 # Alternate between two complete snapshots. An interrupted write leaves the other slot usable.
 const SAVE_SLOTS := ["user://achievements.cfg", "user://achievements.backup.cfg"]
@@ -92,6 +92,7 @@ func close() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if DeathRespawn.active: return
 	if is_open() and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close()

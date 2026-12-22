@@ -141,6 +141,8 @@ func _refresh() -> void:
 func get_prompt() -> String:
 	if not _unlocked:
 		return "升降台锁着：主炉过载"
+	if not Ch02State.has("ch02.farewell_done"):
+		return "先完成救援，与陶陶告别"
 	return "按 [F] 乘升降台上去"
 
 
@@ -149,6 +151,9 @@ func interact(_who: Node) -> void:
 		return
 	if not _unlocked:
 		_announce("主炉过载，升降台锁死了。千席宴炉还在转。")
+		return
+	if not Ch02State.has("ch02.fuel_delivered") or not Ch02State.has("ch02.farewell_done"):
+		_announce("还有居民需要帮助。先去小厨房接上应急燃料，再与陶陶告别。")
 		return
 	_ride()
 

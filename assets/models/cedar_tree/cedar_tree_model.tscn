@@ -1,0 +1,15 @@
+[gd_scene load_steps=2 format=4]
+
+[ext_resource type="Script" path="res://scripts/cedar_tree_visual.gd" id="1_cedar"]
+
+[node name="CedarTree" type="Node3D"]
+script = ExtResource("1_cedar")
+trunk_height = 7.8
+trunk_radius = 0.20
+whorl_count = 14
+branches_per_whorl = 8
+needles_per_cluster = 10
+needle_length = 0.28
+snow_amount = 0.22
+snow_size = 0.10
+seed = 23

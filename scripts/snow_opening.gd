@@ -1,4 +1,6 @@
 extends Node
+
+const UiSfx := preload("res://scripts/ui_sfx.gd")
 ## One-time chapter-one opening. Normal survival waves begin after the route is handed over.
 const SnowGuide := preload("res://scripts/ground_arrows.gd")
 const Balance := preload("res://scripts/combat_balance.gd")
@@ -30,6 +32,7 @@ const HOT_SOUP := "snow_tutorial_hot_soup"
 const SOUP_REACH := 4.7
 const ELDER_WINDOW := Vector3(-2.08, 4.17, 3.85)
 var stage := 0
+var wake_started := false
 var house: Node3D
 var game: Node
 var player: CharacterBody3D
@@ -106,20 +109,24 @@ func setup(room: Node3D, host: Node) -> void:
 	_window_flake.global_position = _bedroom_point("WindowLook") + Vector3.UP * 1.0
 	_build_lamp()
 	_build_traveler()
-	if not game.cinematic_entry:
-		start()
 
-func start() -> void:
+func frame_wake_shot() -> void:
 	player.set_meta("snow_shelter", house)
 	var camera: Camera3D = game.game_camera
 	var bed := _bedroom_point("WakePose")
 	camera.global_position = bed + Vector3(4.14,2.21,-2.70)
 	camera.look_at(bed + Vector3(-0.52,0.47,1.50))
 	house.update_cutaway(true)
+
+func start() -> void:
+	if wake_started:
+		return
+	wake_started = true
+	frame_wake_shot()
 	house.elder.set_stoking(true)
 	_say([
 		["老人","醒了？感觉好点了不？"],
-		["奶蛙","这里是？……"],
+		["奶蛙","你好，请问这里是……？"],
 		["老人","先缓口气。"],
 		["奶蛙","这里是什么地方？我刚才还在厨房。"],
 		["老人","这里叫饥饿异界。我在外面听见一声响，出去就看见你躺在雪里。"],
@@ -335,6 +342,7 @@ func _claim_supplies() -> void:
 		inv.changed.emit()
 		game.hud.show_notice("补给还在箱里 · 再按 F 试一次")
 		return
+	UiSfx.play_chest(self, "chest_opening", "item_collected")
 	var lid: Node3D = house.supply_chest.get_node("Lid")
 	create_tween().tween_property(lid, "rotation_degrees:x", -105.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	stage = 0
@@ -489,7 +497,7 @@ func interact() -> bool:
 		_say([
 			["肯德齐", "杖拿到了？靠近了用锅，够不着就用杖。滚轮往上切法杖，往下切回锅。"],
 			["肯德齐", "拿锅时，左键挥锅，打近处的敌人，也给锅升温。备好了爆炒火圈，右键就能放出去。"],
-			["肯德齐", "换成法杖，按住右键会出现准星。瞄准了按左键，每发消耗背包里一份冰沙弹。"],
+			["肯德齐", "先按 Tab 打开背包，在料理里把冰沙弹装填到法杖上。看到杖头浮着冰沙了，就能按住右键瞄准、左键发射；每发消耗一份。"],
 			["肯德齐", "杖会用了？再看看你的锅。连挥几下，锅沿就会冒火，这叫锅气。趁这时候下料，做得快，还能多做一份。", "wok_preview"],
 			["肯德齐", "火苗蹿高变红，锅就不会自己凉了。赶紧按 Shift 闪一下，94 就能降到 64，刚好回到旺火。要查火候就按 F1。"],
 			["肯德齐", "拿锅拿杖都一样，按 Shift 就能闪开。门边的木箱里有 %d 份爆炒火圈、%d 发冰沙弹，带上吧。" % [STARTER_SUPPLIES["fire_ring"], STARTER_SUPPLIES["ice_shot"]]],
@@ -570,6 +578,7 @@ func tick() -> void:
 		_route_dialogue()
 	elif stage == DELIVERY and player.global_position.distance_to(lamp_position) < 3.1:
 		stage = FIGHT
+		CharacterVoiceManager.play_once("naiwa_first_fight")
 		snow_lull = false
 		player.pan_heat.set_display_visible(true)
 		marker.hide()

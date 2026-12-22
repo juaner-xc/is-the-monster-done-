@@ -409,3 +409,20 @@ func _build_food_visual() -> void:
 	_food_visual.name = "FoodModel"
 	_food_visual.scale = Vector3.ONE * _food_scale
 	add_child(_food_visual)
+
+
+func reset_after_player_death() -> void:
+	if hp <= 0.0:
+		return
+	hp = max_hp
+	global_position = home
+	reset_physics_interpolation()
+	velocity = Vector3.ZERO
+	_melee_timer = 3.0
+	_windup_left = 0.0
+	_rush_left = 0.0
+	_amber_left = 0.0
+	_frozen_left = 0.0
+	if is_instance_valid(_freeze_fx):
+		_freeze_fx.queue_free()
+		_freeze_fx = null

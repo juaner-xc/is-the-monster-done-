@@ -114,6 +114,9 @@ func get_prompt() -> String:
 func interact(_who: Node) -> void:
 	if _crossing:
 		return
+	if not Ch02State.has("ch02.fuel_delivered") or not Ch02State.has("ch02.farewell_done"):
+		_announce("先完成救援并与陶陶告别。")
+		return
 	if bool(Ch02State.get_flag("ch02.rift_crossed", false)):
 		return
 	if not bool(Ch02State.get_flag("ch02.rift_checked", false)):

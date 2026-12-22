@@ -104,6 +104,8 @@ func _build() -> void:
 	_make_materials()
 	wheel = Node3D.new()
 	wheel.name = "Wheel"
+	# Rotated in _process, not in physics ticks.
+	wheel.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	wheel.position.y = support_lift  # 轮轴抬高，支架相应加长
 	add_child(wheel)
 	_build_rim()
@@ -143,6 +145,8 @@ func _mesh_instance(mesh: Mesh, mat: StandardMaterial3D, parent: Node) -> MeshIn
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = mat
+	if mat == _mat_glass:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 
@@ -182,6 +186,8 @@ func _build_spokes() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.material_override = _mat_structure
+		# Thin rotating spokes alias in the shadow map.
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wheel.add_child(mmi)
 
 
@@ -201,6 +207,8 @@ func _build_struts() -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = _mat_structure
+	# Prevent flickering shadows from the tiny rotating crossbars.
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wheel.add_child(mmi)
 
 
@@ -344,7 +352,8 @@ func _build_supports() -> void:
 	# 四个脚垫
 	for fp in foot_points:
 		var p := _mesh_instance(pad, _mat_structure, self)
-		p.position = fp + Vector3(0.0, -0.13, 0.0)
+		# Keep the foundation top 8 cm above the snow, not coplanar with it.
+		p.position = fp + Vector3(0.0, -0.05, 0.0)
 	# 两侧支架之间的底部连梁（前后各一根）
 	for sz in [-1.0, 1.0]:
 		var beam := BoxMesh.new()

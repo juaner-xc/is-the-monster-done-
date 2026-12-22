@@ -1,0 +1,7 @@
+Quaternius — Ultimate Nature Pack
+Source: user-supplied Ultimate Nature Pack by Quaternius.zip, OBJ/PineTree_Snow_1 through 5.
+License: CC0 1.0, see LICENSE.txt.
+Converted to Godot ArrayMesh resources, keeping authored positions, normals and material colors; model bases adjusted to ground level. Polygon faces triangulated during conversion.
+PineTree_Snow_2 and PineTree_Snow_4 replace the two existing decorative grove trees at the IceCastle entrance. All other trees and planting positions are unchanged.
+
+2026-12-19: All five original silhouettes are also reused by the map-wide mixed snow-pine layout; the original castle grove remains intact.

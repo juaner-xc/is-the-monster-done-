@@ -1170,6 +1170,9 @@ func _set_marker(index: int, visible_now: bool) -> void:
 
 # ------------------------------------------------------------------ 演出
 func _on_door() -> void:
+	if not Ch02State.has("ch02.energy_branch_set"):
+		_announce("先在备用小厨房完成能源分流，再来试菜。")
+		return
 	if bool(Ch02State.get_flag("ch02.tent_seen", false)):
 		_announce("帐篷里那盏保温灯还亮着。")
 		return
@@ -1191,6 +1194,9 @@ func _swing_flap() -> void:
 
 
 func _on_diary() -> void:
+	if not Ch02State.has("ch02.energy_branch_set"):
+		_announce("先在备用小厨房完成能源分流，再来试菜。")
+		return
 	Ch02State.set_flag("ch02.diary_read", true)
 	_refresh_markers()
 	_sync_spot_prompts()
@@ -1198,6 +1204,9 @@ func _on_diary() -> void:
 
 
 func _on_drawer() -> void:
+	if not Ch02State.has("ch02.energy_branch_set"):
+		_announce("先在备用小厨房完成能源分流，再来试菜。")
+		return
 	if not Ch02State.get_flag("ch02.recipe_found", false):
 		Ch02State.set_flag("ch02.recipe_found", true)
 		_refresh_markers()
@@ -1225,11 +1234,17 @@ func _on_apron() -> void:
 
 
 func _on_cook() -> void:
+	if not Ch02State.has("ch02.energy_branch_set"):
+		_announce("先在备用小厨房完成能源分流，再来试菜。")
+		return
 	if not bool(Ch02State.get_flag("ch02.tent_seen", false)):
 		_say(LINES.soup_gauge())
 		return
 	if not bool(Ch02State.get_flag("ch02.diary_read", false)):
 		_announce("锅边还摊着那本日记。先看一眼，再动火。")
+		return
+	if not Ch02State.has("ch02.recipe_found"):
+		_announce("日记里缺了火候。看看魔法台下的浅抽屉。")
 		return
 	match _soup_stage:
 		0:
@@ -1306,6 +1321,16 @@ func _finish_soup() -> void:
 	if _valve != null:
 		_valve.window_open = false
 	_grant_tent_soup()
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(3.62, FLOOR + 1.65, 0.12)
+	glow.light_color = Color("ffce60")
+	glow.omni_range = 7.0
+	glow.light_energy = 0.0
+	add_child(glow)
+	var pulse := glow.create_tween()
+	pulse.tween_property(glow, "light_energy", 5.0, 1.0)
+	pulse.tween_property(glow, "light_energy", 0.0, 4.0)
+	pulse.tween_callback(glow.queue_free)
 	_say(LINES.soup_done())
 
 

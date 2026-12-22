@@ -4,7 +4,7 @@ var narration: Label
 var hero_name := ""
 
 func _ready() -> void:
-    next_scene = "res://scenes/chapter_opening.tscn"
+    next_scene = "res://scenes/main.tscn"
     movie_path = "res://assets/cinematics/hero_opening.ogv"
     last_frame_path = "res://assets/cinematics/hero_opening_last.png"
     skip_message = "跳过主角动画，继续雪原初遇？"

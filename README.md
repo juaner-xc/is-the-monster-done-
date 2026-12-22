@@ -10,7 +10,11 @@
 
 ## 近期更新
 
-- **飞行锅** · 第一章迎风试飞高台新增蒸汽飞行锅。靠近时按 **E** 添柴，也可以用热弹加热喷口。蒸汽就绪后按 **F** 登锅，**WASD** 移动，**空格** 上升，**Ctrl** 下降，**F** 降落下锅。按住右键瞄准，左键发射热弹。
+[查看 2026-12-22 最新阶段开发更新记录](docs/CHANGELOG-2026-12-22.md)
+
+[查看 12 月 8 日至 14 日开发周报](docs/weekly-report-2026-12-14.md)
+
+- **飞行锅** · 圣诞小镇当铺购买热弹（5 金币/5 枚），Tab 背包装填后用法杖瞄准积雪发射产生蒸汽，蓄压至少 30% 按 F 登锅。WASD 移动、空格上升、Ctrl 下降、F 降落下锅；骑乘时不能发射热弹。
 - **火山洞窟** · 第二章入口换上黑色玄武岩，楼梯、落台和踏步侧面也补齐石材纹理。入口两侧有四处动态岩浆坑，以及发光裂缝、熔岩瀑布、蒸汽和热浪。
 - **雪原与战斗** · 新增动态天气、雪地脚印和冰原坍塌演出，补充成就界面、燃烧与冻结音效，以及料理流程更新。
 
@@ -598,3 +602,25 @@ Q、E 和 F 已预留输入映射，后续分别用于副料理和交互。
 - **面团加了反方向**：`DoughStep` 自己就是冰靶，冰沙打中任意一块整排冻缩 6 秒不可踩，火让它长、冰让它缩。已经站在上面的人会随台阶消失，所以这条路线要「最后再打」。
 - **过载窗口可以借炉压**：千席宴炉朝场心一侧加了 `Ch02OverloadTap`（黄铜管 + 压力表 + 转轮）。过载那 7.5 秒里按 F 把炉压接到锅上，锅温 +45、同一道菜多出一份；每轮只有一次机会，关阀打断就作废。锅温 ≥60 时拒绝借火 —— 再灌会烧穿锅底。取火口自己盯 `boss.state`，没有给 Boss 加回调依赖。
 - **自检**：`check_ch02_cook` 60→76（琥珀 6 条 + 取火口 10 条），`check_ch02_warehouse` 25→29（联锁与面团冻结）。全量回归零回归，历史红项（slice 11 / story 6 / valve 2 / layout 1 / route 1）与改动前一致。
+
+## 第一章冰湖升级：冻结湖面、裂纹破冰与落水（2026-12-18）
+
+- **保留不变**：奶蛙（奶鱼）模型 `nailong_adventure.glb`、`HeroMotion` 全部动作与控制逻辑、湖面地形/位置/桥/温泉/岸边白树/奶鱼与岸边灶台等既有交互均未替换。旧水面着色器 `snow_lake.gdshader` 已由冰湖着色器取代并删除。
+- **冰面视觉**：`snow_lake_visual.gd` 重建冰面网格（UV=局部 xz 米，UV2=岸线距离），材质 `assets/shaders/lake_ice.gdshader` 使用 tevy.dev CC0《Lake Ice》2K KTX2 贴图（`assets/Textures/Ice/`，来源见 `PROVENANCE.md`），实现岸边浅青→湖心深蓝、半透明冰下深水层（`lake_deep_water.gdshader`）、天然大裂纹（Voronoi）、薄冰区密集裂纹、踩踏裂纹、破洞镂空与再冻结收口，以及岸线雪檐与雪斑。冰面为单网格共享材质，不开阴影。
+- **湖岸岩石与冰晶**：4 种 tevy.dev CC0 岩石（`assets/models/lake_rocks/*.res`，由 `tools/decode_tevy_glb.py` + `tools/import_tevy_rocks.gd` 从 lod1 GLB 解码导入）用 MultiMesh 分三层摆放：湖缘灰蓝大石（`erratic/granite`，较大者带圆柱碰撞）、岸边积雪大石（`snowy-boulder`）、半埋小石（`half-buried-boulder`）；统一走 `lake_rock.gdshader` 冷色调 + 朝上表面覆雪。冰晶簇为程序化六棱晶体（`lake_ice_crystal.gdshader`）用 MultiMesh 点缀水线与岸上角落；岸边另有少量程序化碎冰。岩石避开木桥两侧 6.5 m、西岸奶鱼泉眼、糖油罐/灶台/石碑/热气球位置。
+- **冰湖玩法**（`scripts/lake_ice.gd` + `water_zone.gd` + `player.gd`）：
+  - 冰面可行走，无涉水减速；每走一步在 2.2 m 应力格累积应力并在脚下长出裂纹（`cracks[20]`，三档：裂开 → 蛛网 → 即将破裂），跳跃/闪避落地按落地速度追加冲击应力；木桥、桥两侧 2.4 m 与近岸 1.7 m 厚冰不会破。
+  - 6 处薄冰危险区（避开桥与泉眼，着色器内预显示密集碎裂纹）整片共同承压：站约 2.7 秒、跑动 2 步左右即破。
+  - 应力达到 1.0 时在脚下生成冰洞（`holes[8]`，0 号固定为西岸奶鱼泉眼未结冰水面，半径 2.8 m），碎裂粒子 + 冰裂音效；22 秒后 2.6 秒内再冻结，玩家正在洞内游水时不会合拢。
+  - 落水：玩家进入 `player.gd` 新增的 `LakeState`（FALLING → SWIMMING → CLIMBING），0.34 秒下沉到水面下 0.62 m，沿用 `hero_motion.swim()` 的 SpringPaddle/SpringFloat 动作；洞内可游动（碰冰壁沿边滑动），按跳跃朝移动/面朝方向找最近可站立冰面或岸上爬出（0.45 秒 Climb 动作）。
+  - 落水反馈：蓝色水下滤镜（`lake_underwater_overlay.gdshader`，CanvasLayer）、气泡粒子、水花/碎冰粒子、涟漪环与音效（复用 `sfx-ice-impact.wav` / `sfx_ice_shatter.wav` / `sfx-ice-freeze.mp3`）。
+  - 湿身：爬上岸后 9 秒内移速 ×0.82，身上滴水粒子，头顶「湿身 · 移速下降」提示淡出；再次落水会重新计时，死亡/取消状态时恢复碰撞掩码。
+- **性能**：全部为静态网格 + MultiMesh + 共享材质，不产生实时物理碎片；RTX 4060 / 720p 实测湖面全屏约 13.5 ms/帧，隐藏冰湖视觉约 12.3 ms/帧（增量 ≈1.2 ms）。
+- **验证**：`tools/_lake_walk_test.gd`（真实 `main.tscn` 中驱动输入）确认：薄冰奔跑 93 帧后破洞落水并可跳上岸（湿身计时生效）、普通冰面奔跑 150 帧只裂不破、木桥行走不产生裂纹、走进奶鱼泉眼 17 帧后落水、冰洞 22 秒后再冻结恢复可站立。改前备份在 `backups/lake_ice_20261218/`，验证截图同目录（`view_*.png`、`play_*.png`、`before_lake.png`）。
+
+## 第一章雪原：圣诞矮树替换为雪松树丛（2026-12-18）
+
+- **替换对象**：`scripts/winter_forest_upgrade.gd` 在 6 个地标点（木屋北侧、小镇入口、风车、湖东、冰堡门前）布置的 KayKit 节日矮树（`KayKitChristmas_*`，带星星、拐杖糖、彩球、礼盒与灯笼，共 10 棵）全部移除，树下的 20 个礼盒/灯笼道具一并去掉。
+- **替换素材**：复用雪原已有的 `assets/models/ch01_winter_forest/blue_spruce.res`（蓝云杉）与 `snow_spruce.res`（白雪松），按 8.2–10.4 m 整体缩放交替摆放，命名为 `SnowGroveFir_*`；保留圆柱树干碰撞、`ch01_winter_strike_tree` 分组（可被雷击）与远景合批（与其他 `WinterFirVisual` 共享网格）。
+- **未改动**：木屋前手工制作的 16 m 大圣诞树 `KendeqiChristmasTree`（含 `HolidayPresents` 挂袜/雪人/许愿币互动）保持不变；`assets/models/kaykit_holiday/` 资源文件保留但已无运行时引用。
+- **验证**：实机运行 `CH01_WINTER replaced=24 added=101 tevy=56 grove=10`，场景内 `KayKitChristmas` 与礼盒/灯笼节点为 0；10 棵雪松树丛均有碰撞并注册到昼夜系统；对照截图在 `backups/ch01_christmas_replace_20261218/`（`probe_castle_before.png`、`preview_D_blue_snow.png`、`after_*.png`），改前脚本备份同目录。

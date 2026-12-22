@@ -233,7 +233,7 @@ func _hit_wagon() -> void:
 	motion.tween_property(_wagon_coins, "position", Vector3(0.35, 0.24, -0.24), 0.23)
 	motion.chain().tween_property(_wagon_coins, "position", _wagon.to_local(host.player.global_position + Vector3.UP * 0.70), 0.32)
 	motion.chain().tween_callback(_sync_wagon)
-	UiSfx.play_pickup(self)
+	UiSfx.play_reward(self, "bonus_earned")
 	host.hud.show_notice("零钱从轮子旁滚了出来。获得 6 枚金币。", "旧运输车")
 
 
@@ -307,7 +307,7 @@ func _ring_bucket(index: int) -> void:
 		UiSfx.play_one_shot(self, UiSfx.POT_HOVER, -9.0, 0.07)
 		return
 	if RunState.claim_snow_side_reward(reward_id, BUCKET_REWARDS[index]):
-		UiSfx.play_pickup(self)
+		UiSfx.play_reward(self, "bonus_earned")
 		_sync_bucket(index)
 		var coins := _coin_cluster(bucket, Vector3.UP * 0.75)
 		var bounce := create_tween()

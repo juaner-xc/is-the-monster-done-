@@ -120,28 +120,9 @@ func update_view(delta: float, position: Vector3, blocks: Node, riding: bool,
 		_banner.show_location(Banner.ThemeKind.VOLCANO, ZONES[_zone], false)
 
 
-func objective_for(blocks: Node) -> String:
-	if not Ch02State.has("met_taotao"):
-		return "去工坊营地找陶陶"
-	if not Ch02State.has("ch02.area_transport"):
-		if not is_instance_valid(blocks):
-			return "前往熔岩运输站"
-		var total: int = blocks.get("_valves").size()
-		var closed: int = blocks.get("_valves_closed")
-		if total > 0 and closed < total:
-			return "关闭喷气阀  %d/%d" % [closed, total]
-		var remaining: int = blocks.get("_alive")
-		return "清理运输线  ·  剩余 %d" % remaining if remaining > 0 else "前往熔岩运输站"
-	if not Ch02State.has("ch02.has_energy"):
-		return "去原料仓库寻找能源"
-	if not Ch02State.has("ch02.energy_branch_set"):
-		return "把能源带去备用小厨房"
-	if not Ch02State.has("ch02.boss_down"):
-		return "操作主炉控制台" if not Ch02State.has("ch02.console") else "前往千席宴炉"
-	if not Ch02State.has("ch02.got_page"):
-		return "与陶陶商量剩余能源"
-	return "寻找升降道后的时空裂隙"
-
+func objective_for(_blocks: Node) -> String:
+	var objective := Ch02Objective.stage()
+	return String(objective.get("title", ""))
 
 func _area_at(p: Vector3) -> String:
 	if p.y < 2.5 and p.z >= 3.0 and p.z <= 42.0 and absf(p.x + 39.0) <= 25.0:

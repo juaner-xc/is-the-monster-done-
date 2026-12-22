@@ -80,6 +80,17 @@ func _build_coin_stocking() -> void:
 	rack.position = Vector3(0.05, 0, -3.96)
 	rack.rotation.y = PI - 0.45
 	add_child(rack)
+	# 立杆碰撞：玩家不能穿过圣诞树旁的挂袜木架。
+	var stand_body := StaticBody3D.new()
+	stand_body.name = "StandCollider"
+	var stand_shape := CollisionShape3D.new()
+	var stand_cylinder := CylinderShape3D.new()
+	stand_cylinder.radius = 0.18
+	stand_cylinder.height = 1.8
+	stand_shape.shape = stand_cylinder
+	stand_shape.position.y = 0.9
+	stand_body.add_child(stand_shape)
+	rack.add_child(stand_body)
 	var wood := _material(Color("#704737"))
 	_cylinder(rack, Vector3.UP * 0.07, 0.29, 0.36, 0.14, wood)
 	_cylinder(rack, Vector3.UP * 0.92, 0.082, 0.115, 1.68, wood)
@@ -369,13 +380,14 @@ func open_nearest(point: Vector3, hud: CanvasLayer) -> bool:
 			hud.show_notice("金币暂时无法领取。")
 		return true
 	target.set_meta("opened", true)
+	UiSfx.play_chest(self, "chest_opening")
 	create_tween().tween_property(target.get_node("Lid"), "rotation:x", -1.22, 0.38).set_trans(Tween.TRANS_CUBIC)
 	hud.show_notice("礼物盒里装着肯德齐烤的姜饼。")
 	return true
 
 
 func _spill_stocking(stock: Node3D, player_at: Vector3) -> void:
-	UiSfx.play_pickup(self)
+	UiSfx.play_reward(self, "bonus_earned")
 	for i in 8:
 		var piece := _cylinder(self, Vector3.ZERO, 0.081, 0.081, 0.022, brass)
 		piece.global_position = stock.global_position + Vector3.UP * 0.04
@@ -473,6 +485,16 @@ func _gift(at: Vector3, size: Vector3, wrapping: Material, ribbon: Material, yaw
 	parcel.rotation.y = yaw
 	add_child(parcel, true)
 	parcels.append(parcel)
+	# 礼物盒碰撞：玩家不能从盒身穿过（盖子单独，不影响开箱动画）。
+	var gift_body := StaticBody3D.new()
+	gift_body.name = "GiftCollider"
+	parcel.add_child(gift_body)
+	var gift_shape := CollisionShape3D.new()
+	var gift_box := BoxShape3D.new()
+	gift_box.size = Vector3(size.x, maxf(size.y, 0.18), size.z)
+	gift_shape.shape = gift_box
+	gift_shape.position = Vector3(0, maxf(size.y, 0.18) * 0.5, 0)
+	gift_body.add_child(gift_shape)
 	var wall := 0.028
 	_box(parcel, Vector3.UP * wall * 0.5, Vector3(size.x, wall, size.z), wrapping)
 	for side: float in [-1, 1]:

@@ -14,7 +14,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _can_read(game):
 		return
 	get_viewport().set_input_as_handled()
-	game.hud.show_notice("旧试飞记录 · 热弹打到雪面会冒白汽。给锅里加干柴，或者加热甲板的三处喷口，就能积起足够的蒸汽。")
+	game.hud.show_notice("旧试飞记录：沿绳梯登上高台，查看旧设备。")
 
 
 func _can_read(game: Node) -> bool:

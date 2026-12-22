@@ -1,205 +1,263 @@
 extends Node3D
 
-const Vent := preload("res://scripts/steam_pan_vent.gd")
 const Steam := preload("res://scripts/snow_steam.gd")
-const UiSfx := preload("res://scripts/ui_sfx.gd")
-const MAX_RISE := 8.0
-const MIN_LIFT := 0.36
-const FUEL_BURN_RATE := 0.026
+const MIN_PRESSURE := 30.0
+const LOW_PRESSURE := 25.0
+const PRESSURE_PER_SHOT := 25.0
+const PRESSURE_BURN := 2.4
 const HEAT_RANGE := 36.0
-const HEAT_SHOT_SUPPLY := 20
-const HEAT_MASK := 3 | Vent.HEAT_LAYER
+const MAX_ALTITUDE := 60.0
+const CANOPY_LAYER := 1 << 21
 const OUTLETS := [
 	Vector3(-0.70, 0.16, -0.56), Vector3(0.64, 0.16, -0.56),
 	Vector3(-0.70, 0.16, 0.56), Vector3(0.64, 0.16, 0.56),
 ]
 
-@onready var _ammo_chest: StaticBody3D = $HeatShotChest
-@onready var _ammo_prompt: Label3D = $HeatShotChest/HeatShotPrompt
-@onready var _ammo_lid: Node3D = $HeatShotChest/Lid
 @onready var _pan: Node3D = $Skiff
 @onready var _dock: Vector3 = _pan.position
 @onready var _dock_yaw: float = _pan.rotation.y
 
-var _vents: Array[Vent] = []
+var pressure := 0.0
+var _pending_pressure := 0.0
+var _trial_start := Vector3.ZERO
+var _snow_cover: Node3D
 var _jets: Array[CPUParticles3D] = []
 var _prompt: Label3D
-var _ammo_opening: Tween
-var _touchdown: CPUParticles3D
-var _purge: CPUParticles3D
+var _gauge: Label3D
 var _rider: CharacterBody3D
 var _rider_visual_offset := 0.0
+var _rider_collision_mask := 3
 var _landing := false
-var _heading := 0.0
-var _lift := 0.0
-var _fuel := 0.0
-
+var _flight_collision: CollisionShape3D
+var _head_collision: CollisionShape3D
+var _hud: PanelContainer
+var _bar: ProgressBar
+var _fill: StyleBoxFlat
+var _status: Label
+var _keys: Label
+var _ammo: Label
 
 func _ready() -> void:
 	add_to_group("steam_pan_trial")
-	for at in [Vector3(-3.45, _dock.y, -2.75), Vector3(3.45, _dock.y, -2.75), Vector3(0, _dock.y, 0.65)]:
-		var vent := Vent.new()
-		vent.position = at
-		vent.build(_vents.size() + 1)
-		add_child(vent)
-		_vents.append(vent)
-
 	for outlet: Vector3 in OUTLETS:
-		var direction := Vector3(outlet.x * 0.5, -1.0, outlet.z * 0.46).normalized()
-		_jets.append(Steam.add_jet(_pan, outlet, direction))
+		_jets.append(Steam.add_jet(_pan, outlet, Vector3(outlet.x * 0.5, -1.0, outlet.z * 0.46).normalized()))
+	_prompt = _world_label(self, _dock + Vector3.UP * 2.68)
+	_gauge = _world_label(_pan, Vector3(0, 0.55, -0.88))
+	_gauge.font_size = 28
+	_build_hud()
+	_build_snow_cover()
 
-	_prompt = Label3D.new()
-	_prompt.position = _dock + Vector3.UP * 2.68
-	_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_prompt.font_size = 35
-	_prompt.outline_size = 9
-	_prompt.pixel_size = 0.007
-	add_child(_prompt)
-	_touchdown = Steam.make_plume(true)
-	add_child(_touchdown)
-	_purge = Steam.make_plume(true)
-	_purge.direction = Vector3.DOWN
-	_purge.spread = 50.0
-	_purge.lifetime = 0.78
-	add_child(_purge)
+func _build_snow_cover() -> void:
+	_snow_cover = Node3D.new()
+	_snow_cover.name = "OldSnowCover"
+	_pan.add_child(_snow_cover)
+	var snow := StandardMaterial3D.new()
+	snow.albedo_color = Color("e8f3fc")
+	snow.roughness = 0.92
+	for patch in [
+		[Vector3(-0.35, 1.13, 0), Vector3(0.38, 0.10, 0.30)],
+		[Vector3(-1.05, 0.88, -0.51), Vector3(0.38, 0.10, 0.24)],
+		[Vector3(-0.57, 0.89, -0.86), Vector3(0.40, 0.10, 0.19)],
+		[Vector3(0.33, 0.89, 0.98), Vector3(0.40, 0.09, 0.18)],
+		[Vector3(0.88, 0.86, 0.65), Vector3(0.36, 0.10, 0.20)],
+		[Vector3(1.97, 1.16, 0.0), Vector3(0.28, 0.09, 0.16)]
+	]:
+		var mound := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radial_segments = 12
+		sphere.rings = 6
+		sphere.material = snow
+		mound.mesh = sphere
+		mound.position = patch[0]
+		mound.scale = patch[1] * 2.0
+		_snow_cover.add_child(mound)
+	_snow_cover.visible = RunState.windward_stage < 4
 
+func _world_label(parent: Node3D, at: Vector3) -> Label3D:
+	var label := Label3D.new()
+	label.position = at
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 35
+	label.outline_size = 8
+	label.pixel_size = 0.007
+	parent.add_child(label)
+	return label
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 12
+	add_child(layer)
+	_hud = PanelContainer.new()
+	layer.add_child(_hud)
+	_hud.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hud.offset_left = -260
+	_hud.offset_right = 260
+	_hud.offset_top = -164
+	_hud.offset_bottom = -24
+	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color("172d39ed")
+	paper.border_color = Color("c2a66c")
+	paper.set_border_width_all(1)
+	paper.set_corner_radius_all(9)
+	paper.content_margin_left = 16
+	paper.content_margin_right = 16
+	paper.content_margin_top = 10
+	paper.content_margin_bottom = 10
+	_hud.add_theme_stylebox_override("panel", paper)
+	var stack := VBoxContainer.new()
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_theme_constant_override("separation", 5)
+	_hud.add_child(stack)
+	_status = _hud_label(stack, 19)
+	_bar = ProgressBar.new()
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bar.custom_minimum_size.y = 12
+	_bar.max_value = 100.0
+	_bar.show_percentage = false
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("354854")
+	track.set_corner_radius_all(5)
+	_fill = StyleBoxFlat.new()
+	_fill.bg_color = Color("83d6c9")
+	_fill.set_corner_radius_all(5)
+	_bar.add_theme_stylebox_override("background", track)
+	_bar.add_theme_stylebox_override("fill", _fill)
+	stack.add_child(_bar)
+	_keys = _hud_label(stack, 17)
+	_ammo = _hud_label(stack, 16)
+	_hud.hide()
+
+func _hud_label(stack: VBoxContainer, size: int) -> Label:
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", Color("f7ecd8"))
+	stack.add_child(label)
+	return label
 
 func aimed_heat_target(hero: CharacterBody3D, camera: Camera3D) -> Dictionary:
 	var game := get_tree().current_scene
-	if not _available(game) or game.get("player") != hero or camera == null:
+	if not _available(game) or game.get("player") != hero or camera == null or RunState.windward_stage < 3 or hero.has_meta("steam_pan_trial"):
 		return {}
 	var origin := camera.global_position
-	var query := PhysicsRayQueryParameters3D.create(origin, origin - camera.global_basis.z * HEAT_RANGE, HEAT_MASK, [hero.get_rid()])
-	query.collide_with_areas = true
+	var query := PhysicsRayQueryParameters3D.create(origin, origin - camera.global_basis.z * HEAT_RANGE, 3, [hero.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return {}
-	var vent := hit.collider as Vent
-	if Steam.is_snow_hit(hit) or (vent != null and vent in _vents and (_on_deck(hero) or hero == _rider)):
-		return hit
-	return {}
+	return hit if Steam.is_snow_hit(hit) else {}
 
+# Called only after a real heat projectile hits snowy terrain.
+func collect_steam(shooter: RID) -> void:
+	var game := get_tree().current_scene
+	if game == null or not is_instance_valid(game.get("player")):
+		return
+	var hero: CharacterBody3D = game.get("player")
+	if hero.get_rid() != shooter or hero.health <= 0.0 or DeathRespawn.active:
+		return
+	if RunState.windward_stage < 3:
+		return
+	_pending_pressure = minf(100.0 - pressure, _pending_pressure + PRESSURE_PER_SHOT)
 
 func _physics_process(delta: float) -> void:
 	var game := get_tree().current_scene
-	if is_instance_valid(_rider) and (_rider.health <= 0.0 or not _in_trial_volume(_rider)):
-		_end_ride(false)
+	if is_instance_valid(_rider) and _rider.health <= 0.0:
+		reset_flight()
 	var flying := is_instance_valid(_rider)
-	_fuel = move_toward(_fuel, 0.0, delta * (FUEL_BURN_RATE if flying else 0.0))
-	var ready_count := 0
-	var total := 0.0
-	var minimum := 1.0
-	for vent in _vents:
-		vent.tick(delta, flying)
-		ready_count += int(vent.pressure >= Vent.READY_PRESSURE)
-		total += vent.pressure
-		minimum = minf(minimum, vent.pressure)
-	# Uneven pressure across the launch vents reduces how much lift they can supply.
-	_lift = maxf(_fuel, 0.65 * (total / _vents.size()) + 0.35 * minimum)
+	var intake := minf(_pending_pressure, delta * 42.0)
+	_pending_pressure -= intake
+	pressure = clampf(pressure + intake - (PRESSURE_BURN * delta if flying else 0.0), 0.0, 100.0)
 	for jet in _jets:
-		jet.emitting = (flying and _lift > 0.05) or _fuel > 0.0
-		jet.speed_scale = lerpf(0.65, 1.2, _lift) if flying else 0.38
+		jet.emitting = flying and pressure > 0.0
+		jet.speed_scale = lerpf(0.55, 1.25, pressure / 100.0)
+	_snow_cover.visible = RunState.windward_stage < 4 and pressure <= 0.0 and not flying
+	var hero: CharacterBody3D = game.get("player") if game != null else null
+	var available := _available(game)
+	_prompt.visible = available and RunState.windward_stage >= 2 and not flying and _on_deck(hero)
+	_prompt.text = "F · 查看被雪覆盖的旧飞行锅" if RunState.windward_stage == 2 else ("F · 登锅" if pressure >= MIN_PRESSURE else "Tab 装填热弹 · 蒸汽至少 30%")
+	var color := Color("fa7772") if pressure <= LOW_PRESSURE else (Color("f2c678") if pressure < MIN_PRESSURE else Color("83d6c9"))
+	_gauge.text = "蒸汽 %d%%" % roundi(pressure)
+	_gauge.modulate = color
+	_hud.visible = available and RunState.windward_stage >= 3 and is_instance_valid(hero) and (flying or _on_deck(hero) or pressure > 0.0 or hero.staff_ammo == FoodData.HEAT_SHOT)
+	if _hud.visible:
+		_bar.value = pressure
+		_fill.bg_color = color
+		var state := "正在降落" if _landing else ("低压 · 请准备降落" if flying and pressure <= LOW_PRESSURE else ("飞行中" if flying else ("可以起飞" if pressure >= MIN_PRESSURE else "等待蓄压")))
+		_status.text = "逐风计划  |  蒸汽 %d%%  ·  %s" % [roundi(pressure), state]
+		_keys.text = "WASD 方向   空格 上升   Ctrl 下降\nF / C 降落   鼠标 控制视角" if flying else ("C 召唤飞行锅   ·   Tab 装填热弹" if RunState.windward_stage >= 4 else "Tab 装填热弹 · F 登锅")
+		var id: String = hero.staff_ammo if hero.staff_mode else ""
+		_ammo.text = "骑乘时禁止法杖攻击 · 落地后可发射" if flying else ("法杖：%s  |  Tab 装填 · 右键瞄准 / 左键发射" % ("未装填" if id.is_empty() else "%s ×%d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]))
+		if not flying and RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT) == 0:
+			_ammo.text = "热弹不足 · 前往圣诞小镇雪夜奇物当铺购买"
+	if not flying:
+		_pan.position = _dock
+		_pan.rotation = Vector3(0, _dock_yaw, 0)
 
-	var hero: CharacterBody3D = game.get("player") if _available(game) else null
-	_prompt.visible = not flying and _on_deck(hero)
-	_ammo_prompt.visible = not flying and _near_ammo_chest(hero)
-	if _ammo_prompt.visible:
-		var ammo := RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT)
-		_ammo_prompt.text = "热弹补给箱 · F 补充\n背包 %d / %d" % [ammo, HEAT_SHOT_SUPPLY]
-	if flying:
+func _input(event: InputEvent) -> void:
+	if not is_instance_valid(_rider) or not _available(get_tree().current_scene) or event.is_echo():
 		return
-	var ready := _fuel >= MIN_LIFT or ready_count == _vents.size()
-	var hover := _lift * 0.22 if ready else 0.0
-	var blend := 1.0 - exp(-6.0 * delta)
-	_pan.position = _pan.position.lerp(_dock + Vector3.UP * hover, blend)
-	_pan.rotation.x = lerpf(_pan.rotation.x, 0.0, blend)
-	_pan.rotation.y = lerp_angle(_pan.rotation.y, _dock_yaw, blend)
-	_pan.rotation.z = lerpf(_pan.rotation.z, 0.0, blend)
-	if _near_dock(hero):
-		_prompt.text = "%s\nE 添入备用干柴 · 燃料 %d%%" % [
-			"F 登上飞行锅" if ready else "飞行锅 · 蒸汽不足",
-			roundi(_fuel * 100.0),
-		]
-	else:
-		_prompt.text = "试飞喷口 %d/%d 就绪 · 也可到锅边添柴\n红果木杖 · 右键瞄准 / 左键发射热弹" % [ready_count, _vents.size()]
-
+	if event.is_action_pressed("interact") or (event is InputEventKey and event.pressed and event.physical_keycode == KEY_C):
+		_landing = true
+		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
 	var interact := event.is_action_pressed("interact")
-	var add_fuel: bool = event is InputEventKey and event.pressed and event.physical_keycode == KEY_E
-	if not interact and not add_fuel:
+	var summon: bool = event is InputEventKey and event.pressed and event.physical_keycode == KEY_C
+	if not interact and not summon:
 		return
 	var game := get_tree().current_scene
 	if not _available(game):
 		return
 	if is_instance_valid(_rider):
-		if interact:
-			_landing = true
-			get_viewport().set_input_as_handled()
+		_landing = true
+		get_viewport().set_input_as_handled()
 		return
 	var hero: CharacterBody3D = game.get("player")
 	if not hero.can_board_steam_pan():
 		return
-	if interact and _near_ammo_chest(hero):
-		get_viewport().set_input_as_handled()
-		_refill_heat_shots(game)
+	if not (interact and _near_dock(hero)) and not (summon and RunState.windward_stage >= 4):
 		return
-	if not _near_dock(hero):
+	if RunState.windward_stage < 2:
+		return
+	if RunState.windward_stage == 2:
+		get_viewport().set_input_as_handled()
+		if RunState.advance_windward(3):
+			game.hud.show_notice("旧飞行锅 · Tab 装填热弹，右键瞄准积雪，左键发射；蓄压达到 30% 后按 F 登锅。", "逐风计划")
 		return
 	get_viewport().set_input_as_handled()
-	if add_fuel:
-		if _fuel >= 0.99:
-			game.hud.show_notice("锅里的干柴已经装满。", "迎风试飞高台")
-		else:
-			_fuel = 1.0
-			game.hud.show_notice("已往锅里添入甲板备用干柴 · 蒸汽就绪，按 F 登锅", "迎风试飞高台")
+	if pressure < MIN_PRESSURE:
+		game.hud.show_notice("蒸汽压力不足 · 去圣诞小镇当铺购买热弹，装填后击中积雪（至少 30%）。" if RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT) == 0 else "蒸汽压力不足，请装填热弹并击中积雪（至少 30%）。", "逐风计划")
 		return
-	if _fuel < MIN_LIFT:
-		for vent in _vents:
-			if vent.pressure < Vent.READY_PRESSURE:
-				game.hud.show_notice("按 E 给锅添柴，或用热弹加热三处试飞喷口。", "迎风试飞高台")
-				return
-	_lift = maxf(_lift, _fuel)
 	_mount(hero)
-	game.hud.show_notice("WASD 移动 · 空格上升 · Ctrl 下降 · F 降落下锅\n按住右键，左键朝雪地发射热弹", "迎风试飞高台")
-
-
-func _near_ammo_chest(hero: CharacterBody3D) -> bool:
-	return _on_deck(hero) and hero.global_position.distance_to(_ammo_chest.global_position) <= 1.85
-
-
-func _refill_heat_shots(game: Node) -> void:
-	var inventory := RunState.cooking_inventory
-	var missing := HEAT_SHOT_SUPPLY - inventory.dish_count(FoodData.HEAT_SHOT)
-	if missing <= 0:
-		game.hud.show_notice("背包里的热弹已满。", "热弹补给箱")
-		return
-	inventory.add_dish(FoodData.HEAT_SHOT, missing)
-	UiSfx.play_pickup(self)
-	if _ammo_opening != null:
-		_ammo_opening.kill()
-	_ammo_opening = create_tween()
-	_ammo_opening.tween_property(_ammo_lid, "rotation:x", -1.85, 0.35).set_ease(Tween.EASE_OUT)
-	_ammo_opening.tween_property(_ammo_lid, "rotation:x", 0.0, 0.3).set_delay(0.65)
-	game.hud.show_notice("获得热弹 ×%d · 已放入背包「料理」" % missing, "热弹补给箱")
-
 
 func _mount(hero: CharacterBody3D) -> void:
 	_rider = hero
+	_trial_start = hero.global_position
 	_landing = false
-	_heading = hero.global_rotation.y - global_rotation.y + PI
 	_rider_visual_offset = hero.visual_root.position.y
-	hero.visual_root.position.y += 0.80
+	hero.visual_root.position.y += 0.8
 	hero.set_meta("steam_pan_trial", self)
-	hero.global_position = to_global(_pan.position + Vector3.UP * 0.08)
-	hero.reset_physics_interpolation()
+	_rider_collision_mask = hero.collision_mask
+	hero.collision_mask |= CANOPY_LAYER
 	hero.velocity = Vector3.ZERO
+	# Attach collision to the moving CharacterBody, not the decorative skiff.
+	_flight_collision = CollisionShape3D.new()
+	var hull := CylinderShape3D.new()
+	hull.radius = 0.91
+	hull.height = 0.42
+	_flight_collision.shape = hull
+	_flight_collision.position.y = 0.29
+	hero.add_child(_flight_collision)
+	_head_collision = CollisionShape3D.new()
+	var head := SphereShape3D.new()
+	head.radius = 0.55
+	_head_collision.shape = head
+	_head_collision.position.y = 1.98
+	hero.add_child(_head_collision)
 	_pan.global_position = hero.global_position
-	_pan.rotation.y = _heading
+	_pan.global_rotation.y = hero.global_rotation.y + PI
 	_pan.reset_physics_interpolation()
-
 
 func fly_step(hero: CharacterBody3D, delta: float) -> void:
 	if hero != _rider:
@@ -207,76 +265,79 @@ func fly_step(hero: CharacterBody3D, delta: float) -> void:
 		return
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var climb := float(Input.is_action_pressed("jump")) - float(Input.is_physical_key_pressed(KEY_CTRL))
-	var game := get_tree().current_scene
-	if _lift < MIN_LIFT and not _landing and _available(game):
-		game.hud.show_notice("蒸汽压力不足，飞行锅正在下降。", "迎风试飞高台")
-	if _lift < MIN_LIFT or not _available(game):
-		_landing = true
 	var camera: Camera3D = hero.camera
 	var yaw := atan2(camera.global_basis.z.x, camera.global_basis.z.z) if camera != null else 0.0
 	var motion := Vector3(input.x, 0.0, input.y).rotated(Vector3.UP, yaw)
-	var local := to_local(hero.global_position)
-	var local_motion := global_basis.inverse() * motion
-	# Stay over the deck so an empty boiler can always land safely.
-	var target := Vector3(clampf(local.x + local_motion.x * 2.0, -3.8, 3.8), local.y,
-		clampf(local.z + local_motion.z * 2.0, -3.15, 2.9))
-	motion = global_basis * ((target - local) * 0.5)
-	if _landing:
+	if not _available(get_tree().current_scene):
 		motion = Vector3.ZERO
-	hero.velocity.x = move_toward(hero.velocity.x, motion.x * _lift * 5.0, delta * 9.0)
-	hero.velocity.z = move_toward(hero.velocity.z, motion.z * _lift * 5.0, delta * 9.0)
-	var desired_y := climb * 3.3 * _lift
+		climb = 0.0
+	if pressure <= 0.01:
+		_landing = true
+	var lift := clampf(pressure / LOW_PRESSURE, 0.0, 1.0)
+	var speed := lerpf(3.0, 10.0, lift)
+	hero.velocity.x = move_toward(hero.velocity.x, motion.x * speed, delta * 13.0)
+	hero.velocity.z = move_toward(hero.velocity.z, motion.z * speed, delta * 13.0)
+	var desired_y := climb * 4.5 * lift
 	if _landing:
-		desired_y = -2.5
-	elif local.y >= _dock.y + MAX_RISE:
-		desired_y = minf(desired_y, -0.35)
-	elif local.y < _dock.y + 0.18 and climb <= 0.0:
-		desired_y = -0.6
-	hero.velocity.y = move_toward(hero.velocity.y, desired_y, delta * 6.5)
+		desired_y = -2.2
+	elif lift < 1.0:
+		desired_y -= (1.0 - lift) * 2.2
+	elif hero.global_position.y >= MAX_ALTITUDE and climb > 0.0:
+		desired_y = 0.0
+	hero.velocity.y = move_toward(hero.velocity.y, desired_y, delta * (12.0 if _landing else 7.0))
 	hero.move_and_slide()
+	if RunState.windward_stage == 3 and not hero.is_on_floor() and hero.global_position.y >= _trial_start.y + 1.5:
+		if RunState.advance_windward(4):
+			get_tree().current_scene.hud.show_notice("首次试飞完成 · 已解锁全雪原自由飞行，按 C 随时召唤。", "逐风计划")
 	_pan.global_position = hero.global_position
 	if motion.length_squared() > 0.015:
-		_heading = atan2(motion.x, motion.z) - global_rotation.y
-	_pan.rotation.y = lerp_angle(_pan.rotation.y, _heading, 1.0 - exp(-5.0 * delta))
+		_pan.global_rotation.y = lerp_angle(_pan.global_rotation.y, atan2(motion.x, motion.z), 1.0 - exp(-5.0 * delta))
 	hero.rotation.y = _pan.global_rotation.y + PI
-	var front := (_vents[0].pressure + _vents[1].pressure) * 0.5
-	var rear: float = _vents[2].pressure
-	var roll: float = (_vents[1].pressure - _vents[0].pressure) * 0.17 - input.x * 0.08
-	var levelling := lerpf(3.0, 9.0, _lift)
-	_pan.rotation.x = lerpf(_pan.rotation.x, (front - rear) * 0.17 + input.y * 0.08, 1.0 - exp(-levelling * delta))
-	_pan.rotation.z = lerpf(_pan.rotation.z, roll, 1.0 - exp(-levelling * delta))
-	if hero.is_on_floor() and (_landing or climb < 0.0):
-		_end_ride(true)
+	_pan.rotation.x = lerpf(_pan.rotation.x, input.y * 0.09, delta * 6.0)
+	_pan.rotation.z = lerpf(_pan.rotation.z, -input.x * 0.09, delta * 6.0)
+	if hero.is_on_floor() and (_landing or climb < 0.0 or lift < 0.5):
+		# A flight-only tree crown is not a valid floor once we dismount.
+		for i in hero.get_slide_collision_count():
+			var contact := hero.get_slide_collision(i)
+			var body := contact.get_collider() as CollisionObject3D
+			if body != null and body.collision_layer & _rider_collision_mask != 0 and contact.get_normal().y > 0.6:
+				_end_ride(true)
+				break
 
-
-func _end_ride(on_deck: bool) -> void:
-	_rider.remove_meta("steam_pan_trial")
-	_rider.visual_root.position.y = _rider_visual_offset
-	_rider.velocity = Vector3.ZERO
-	if on_deck:
-		_touchdown.global_position = _rider.global_position + Vector3.UP * 0.20
-		_touchdown.reset_physics_interpolation()
-		_touchdown.restart()
-		_touchdown.emitting = true
-		_purge.global_position = _rider.global_position + Vector3.UP * 0.72
-		_purge.reset_physics_interpolation()
-		_purge.restart()
-		_purge.emitting = true
-	for vent in _vents:
-		vent.release()
+func _end_ride(touchdown: bool) -> void:
+	if is_instance_valid(_rider):
+		_rider.remove_meta("steam_pan_trial")
+		_rider.collision_mask = _rider_collision_mask
+		_rider.visual_root.position.y = _rider_visual_offset
+		_rider.velocity = Vector3.ZERO
+		if touchdown:
+			Steam.burst_on_snow(self, _rider.global_position, Vector3.UP)
+	for shape in [_flight_collision, _head_collision]:
+		if is_instance_valid(shape):
+			shape.set_deferred("disabled", true)
+			shape.queue_free()
+	_flight_collision = null
+	_head_collision = null
 	_rider = null
 	_landing = false
+	for jet in _jets:
+		jet.emitting = false
+	_pan.position = _dock
+	_pan.rotation = Vector3(0, _dock_yaw, 0)
+	_pan.reset_physics_interpolation()
 
+func reset_flight() -> void:
+	pressure = 0.0
+	_pending_pressure = 0.0
+	_end_ride(false)
+	_hud.hide()
 
 func _exit_tree() -> void:
 	if is_instance_valid(_rider):
 		_end_ride(false)
 
-
 func _near_dock(hero: CharacterBody3D) -> bool:
-	return _on_deck(hero) and to_local(hero.global_position).distance_to(_dock) < 2.25 \
-		and _pan.position.distance_to(_dock) < 0.85
-
+	return _on_deck(hero) and to_local(hero.global_position).distance_to(_dock) < 2.25
 
 func _on_deck(hero: CharacterBody3D) -> bool:
 	if not is_instance_valid(hero):
@@ -284,11 +345,5 @@ func _on_deck(hero: CharacterBody3D) -> bool:
 	var local := to_local(hero.global_position)
 	return absf(local.y - _dock.y) < 1.9 and absf(local.x) < 6.1 and absf(local.z) < 5.0
 
-
-func _in_trial_volume(hero: CharacterBody3D) -> bool:
-	var local := to_local(hero.global_position)
-	return absf(local.x) < 5.1 and absf(local.z) < 4.7 and local.y > _dock.y - 0.75 and local.y < _dock.y + MAX_RISE + 2.0
-
-
 func _available(game: Node) -> bool:
-	return game != null and game.has_method("can_use_snow_side_activity") and game.can_use_snow_side_activity()
+	return game != null and game.has_method("can_use_snow_side_activity") and game.can_use_snow_side_activity() and not DeathRespawn.active

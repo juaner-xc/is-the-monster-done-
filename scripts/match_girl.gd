@@ -35,6 +35,17 @@ func _ready() -> void:
 			add_child(_body)
 	_build_prompt()
 	_build_ui()
+	# 实体碰撞：玩家不能从卖火柴姑娘身上穿过。
+	var solid := StaticBody3D.new()
+	solid.name = "BodyCollider"
+	var solid_shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.30
+	capsule.height = 1.6
+	solid_shape.shape = capsule
+	solid_shape.position.y = 0.8
+	solid.add_child(solid_shape)
+	add_child(solid)
 	var area := Area3D.new()
 	var cs := CollisionShape3D.new()
 	var shape := SphereShape3D.new()
@@ -163,6 +174,7 @@ func _on_interact() -> void:
 
 
 func _begin_dialogue() -> void:
+	CharacterVoiceManager.begin_dialogue(self)
 	_index = 0
 	_open = true
 	_saved_mouse = Input.mouse_mode
@@ -174,6 +186,7 @@ func _begin_dialogue() -> void:
 func _update_line() -> void:
 	_text_label.text = _lines[_index]
 	var sp: String = _speakers[_index] if _index < _speakers.size() else ""
+	CharacterVoiceManager.speak_line(self, sp)
 	if sp.is_empty():
 		_name_label.text = "旁白"
 		_name_label.add_theme_color_override("font_color", Color("cfd9e0"))
@@ -194,6 +207,7 @@ func _advance() -> void:
 
 
 func _close() -> void:
+	CharacterVoiceManager.end_dialogue(self)
 	_open = false
 	_panel.hide()
 	_hint_label.hide()
@@ -209,5 +223,6 @@ func _close() -> void:
 
 
 func _exit_tree() -> void:
+	CharacterVoiceManager.end_dialogue(self)
 	if _open:
 		get_tree().paused = false

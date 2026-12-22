@@ -92,22 +92,23 @@ func inspect(id: String) -> void:
 
 func records() -> void:
 	clues["records"] = true
-	if RunState.collect_gear(WARDROBE.MEDAL):
-		hall.show_notice("获得旧铜勋章")
-	hall.show_panel("第一案 · 被涂改的底单",
-		"末席的退回批次：冬末第七批。\n箱角印记：两道相交的弧线。\n\n照片背面：雪原公共食堂，开业留影。落款与食谱的署名一致。\n有人用一张返程票覆盖了原来的销毁令。")
-	var photo := TextureRect.new()
-	photo.texture = PHOTO
-	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	photo.custom_minimum_size.y = 112
-	hall.actions.add_child(photo)
-	if stage == 0:
-		hall.button("在底单上填写箱号与印记", verify_panel, true).disabled = clues.size() < 3
-		if clues.size() < 3:
-			hall.button("还需调查其他物证（%d/3）" % clues.size(), Callable()).disabled = true
-	hall.button("返回大厅", hall.close_panel)
-	hall._update_status()
+	if RunState.collect_gear(WARDROBE.MEDAL): hall.show_notice("获得旧铜勋章")
+	hall.new_story.read_freight()
+	hall.show_panel("旧货运记录 · W-C073", "冬末第七批。两道交弧。原销毁令已被撤回。\n\n初代亲笔更改了返程路线，试图把末席从销毁名单中带走。返程票仍在，但运输车最终空车返回。\n\n末席并不是被他抛弃的。")
+	hall.button("F  合上底单", hall.close_panel, true)
+
+func compact_manuscript() -> void:
+	manuscript_ready = true
+	hall.new_story.read_manuscript()
+	hall.show_panel("初代的手稿", "被丢弃的料理与仍未结束的愿望，在裂隙中聚成了异界。愿望魔法并非用来衡量一道菜，而是为了回应具体的人。\n\n我将这些年积攒的魔力注入无名料理。它回应了我。我叫它末席。\n\n愿你一直温暖，不因任何人的评判而失去存在的意义。等我回来，我们一起完成最后一道料理。")
+	hall.button("F  合上手稿", hall.close_panel, true)
+	hall.button("看看夹层里的旧纸", compact_menu)
+
+func compact_menu() -> void:
+	hall.new_story.menu_found = true
+	hall.show_panel("初代留下的上菜单", "致末席：最后一道，等你上桌。\n\n末席，给我留个座吧。")
+	hall.button("F  收起上菜单", hall.close_panel, true)
+
 
 func press() -> void:
 	clues["pages"] = true

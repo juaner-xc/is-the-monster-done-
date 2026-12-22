@@ -5,7 +5,6 @@
 [ext_resource type="Script" path="res://scripts/windward_station.gd" id="3_station"]
 [ext_resource type="Script" path="res://scripts/steam_pan_trial.gd" id="4_pan_trial"]
 
-[ext_resource type="PackedScene" path="res://scenes/kendeqi_supply_chest.tscn" id="6_ammo_chest"]
 [ext_resource type="QuadMesh" path="res://assets/vfx/steam/steam_billboard.tres" id="5_steam"]
 
 [sub_resource type="BoxShape3D" id="Box_tower"]
@@ -113,19 +112,6 @@ pixel_size = 0.007
 
 [node name="SteamPanTrial" type="Node3D" parent="."]
 script = ExtResource("4_pan_trial")
-
-[node name="HeatShotChest" parent="SteamPanTrial" instance=ExtResource("6_ammo_chest")]
-position = Vector3(4.7, 13, 2.25)
-rotation = Vector3(0, -1.5708, 0)
-
-[node name="HeatShotPrompt" type="Label3D" parent="SteamPanTrial/HeatShotChest"]
-visible = false
-position = Vector3(0, 1.42, 0)
-billboard = 1
-modulate = Color(1, 0.9, 0.72, 1)
-outline_size = 8
-font_size = 32
-pixel_size = 0.007
 
 [node name="Skiff" type="Node3D" parent="SteamPanTrial"]
 position = Vector3(-0.72, 13, 2.65)

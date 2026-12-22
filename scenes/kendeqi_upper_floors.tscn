@@ -3466,14 +3466,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1800003, 6.4463997)
 material_override = SubResource("StandardMaterial3D_413we")
 mesh = SubResource("BoxMesh_ahwnq")
 
-[node name="FloorSign" type="Label3D" parent="ThirdFloor" unique_id=2053606449]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.7427998, 2.04, 5.712)
-pixel_size = 0.009
-billboard = 1
-modulate = Color(0.91764706, 0.827451, 0.654902, 1)
-text = "送货阁楼"
-font_size = 38
-
 [node name="@StaticBody3D@710" type="StaticBody3D" parent="ThirdFloor" unique_id=486963183]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.4348, 1.96, 0)
 

@@ -10,6 +10,7 @@ var cutaway := false
 var dialogue_open := false
 var dialogue_name: Label
 var dialogue_index := 0
+var _voice_line_revision := 0
 var elapsed := 0.0
 var saved_mouse := Input.MOUSE_MODE_CAPTURED
 var saved_camera_lock := false
@@ -68,7 +69,8 @@ func _physics_process(delta: float) -> void:
 	if game != null:
 		game.shelter_active = inside
 	cutaway = inside and to_local(player.global_position).y >= 4.0
-	update_cutaway(cutaway)
+	if game == null or not game.cinematic_entry:
+		update_cutaway(cutaway)
 	$Interior/RoomGlow.light_energy = 0.48 if inside else 0.3
 	var warm_target := 1.0 if RunState.snow_dining_restored else 0.0
 	warmth_blend = move_toward(warmth_blend, warm_target, delta * 0.8)
@@ -99,10 +101,16 @@ func update_cutaway(enabled: bool) -> void:
 	$LodgeProfile/Roofline.visible = not enabled or front_cutaway
 	$LodgeProfile/GableInfill.visible = not enabled
 	$LodgeProfile/SectionBacking.visible = front_cutaway
-	$InnCraft/Entrance.visible = not front_cutaway
-	$InnCraft/HalfTimberedFacade.visible = not front_cutaway
+	# 只要切入室内剖面就收起门廊与木构外立面（含门廊山墙上的积雪），
+	# 否则当镜头在屋子北侧时 front_cutaway 为假，它们会留在场景里穿进二楼卧室。
+	$InnCraft/Entrance.visible = not enabled
+	$InnCraft/HalfTimberedFacade.visible = not enabled
 	$InnCraft/BayWindow/FrontGlazing.visible = not (enabled and view.z > 6.0)
 	$InnCraft/BayWindow/RightPlasterSill.visible = not front_cutaway
+	# 飘窗小顶上的积雪也属于室外装饰，切入室内后同样收起，避免从天花/窗边透进屋里。
+	$InnCraft/BayWindow/EaveSnow.visible = not enabled
+	$InnCraft/BayWindow/EaveSnow2.visible = not enabled
+	$InnCraft/BayWindow/SmallSlateGable.visible = not enabled
 	$UpperFloors/SecondFloor/FrontWall.visible = not front_cutaway
 	$UpperFloors/ThirdFloor/FrontWall.visible = not front_cutaway
 	for rafter: MeshInstance3D in loft_rafters:
@@ -158,6 +166,7 @@ func _show_dialogue() -> void:
 		return
 	dialogue_index = 0
 	dialogue_open = true
+	CharacterVoiceManager.begin_dialogue(self)
 	elder.listening = true
 	saved_mouse = Input.mouse_mode
 	if game != null:
@@ -183,6 +192,15 @@ func _is_wake_dialogue() -> bool:
 
 func _update_line() -> void:
 	dialogue_text.text = lines[dialogue_index]
+	var speaker := String(opening.speaker_names[dialogue_index])
+	var voice_id := ""
+	if _is_wake_dialogue():
+		if dialogue_index == 0:
+			voice_id = "kendzi_wake"
+		elif dialogue_index == 1:
+			voice_id = "naiwa_wake"
+	_voice_line_revision += 1
+	var voice_revision := _voice_line_revision
 	if dialogue_index == opening.choice_line:
 		choice_row = HBoxContainer.new()
 		choice_row.add_theme_constant_override("separation", 8)
@@ -200,6 +218,7 @@ func _update_line() -> void:
 		confirm_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		choice_row.add_child(confirm_hint)
 		choice_row.get_child(0).grab_focus()
+		_play_visible_line_voice(voice_revision, speaker, voice_id)
 		return
 	if dialogue_index == opening.lull_line:
 		opening.snow_lull = true
@@ -215,6 +234,20 @@ func _update_line() -> void:
 			action = "接过热汤"
 	continue_button.text = "F · " + action
 	dialogue_panel.show()
+	_play_visible_line_voice(voice_revision, speaker, voice_id)
+
+
+func _play_visible_line_voice(revision: int, speaker: String, voice_id: String) -> void:
+	# Wait for the actual dialogue panel to be drawn, not merely assigned text.
+	# Loading can block the renderer while the audio thread is already running.
+	await get_tree().process_frame
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+	if not is_inside_tree() or not dialogue_open or revision != _voice_line_revision:
+		return
+	if not dialogue_panel.is_visible_in_tree() or (game != null and (game.startup_initializing or game.cinematic_entry)):
+		return
+	CharacterVoiceManager.speak_line(self, speaker, voice_id)
 
 func _answer(answer: String) -> void:
 	choice_row.get_parent().remove_child(choice_row)
@@ -231,6 +264,8 @@ func close_dialogue() -> void:
 		return
 	if opening.wok_preview_line >= 0:
 		opening.set_wok_lesson_preview(false)
+	_voice_line_revision += 1
+	CharacterVoiceManager.end_dialogue(self)
 	dialogue_open = false
 	elder.listening = false
 	dialogue_panel.hide()
@@ -241,6 +276,7 @@ func close_dialogue() -> void:
 	Input.mouse_mode = saved_mouse
 
 func _exit_tree() -> void:
+	CharacterVoiceManager.end_dialogue(self)
 	if is_instance_valid(player) and player.has_meta("snow_shelter") and player.get_meta("snow_shelter") == self:
 		player.remove_meta("snow_shelter")
 	if dialogue_open:

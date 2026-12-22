@@ -59,7 +59,18 @@ height = 0.06
 radius = 0.045
 height = 0.09
 
+[sub_resource type="CylinderShape3D" id="PostColliderShape"]
+radius = 0.18
+height = 5.0
+
 [node name="LampPost" type="Node3D"]
+
+[node name="PostCollider" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="PostCollider"]
+position = Vector3(0, 2.5, 0)
+shape = SubResource("PostColliderShape")
 
 [node name="Base" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0.12, 0)

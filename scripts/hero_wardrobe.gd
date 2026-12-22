@@ -3,6 +3,7 @@ extends RefCounted
 const LEAF := "snowleaf"
 const LANTERN := "ember_lantern"
 const MEDAL := "banquet_medal"
+const StaffAmmoVisual := preload("res://scripts/staff_ammo_visual.gd")
 
 var skeleton: Skeleton3D
 var collar: Node3D
@@ -14,6 +15,7 @@ var combat_mode := ""
 var pan_received := true
 var staff_hand: Node3D
 var staff_back: Node3D
+var staff_load_visual: StaffAmmoVisual
 var lantern: Node3D
 var medal: Node3D
 var pan: Node3D
@@ -30,6 +32,9 @@ func build(rig: Skeleton3D) -> void:
 	_oval(helmet, Vector3(0, -0.043, 0.027), Vector3(0.25, 0.026, 0.24), _mat(Color("a59059"), 0.44))
 	staff_hand = _socket("Hand.L", "StaffGrip", Vector3(-0.164, 0.227, 0.057))
 	_build_staff(staff_hand)
+	staff_load_visual = StaffAmmoVisual.new()
+	staff_load_visual.name = "LoadedCuisine"
+	staff_hand.add_child(staff_load_visual)
 	staff_back = _socket("Spine", "StaffSling", Vector3(0.025, 0.325, -0.146))
 	staff_back.rotation.z = -0.31
 	_build_staff(staff_back)
@@ -93,6 +98,17 @@ func update(clip: StringName, moving: bool) -> void:
 	pan.visible = not at_table and pan_received and combat_mode != "staff" and (
 		combat_mode == "pan" or clip in [&"PanSwing", &"PanReturn"] or bool(pan.get_meta("overheated", false))
 	)
+
+func update_staff_ammo(id: String, delta: float) -> void:
+	if is_instance_valid(staff_load_visual):
+		staff_load_visual.show_ammo(id if staff_hand.visible else "", delta)
+
+
+func ammo_origin(fallback: Vector3) -> Vector3:
+	if is_instance_valid(staff_load_visual) and staff_load_visual.is_visible_in_tree():
+		return staff_load_visual.global_position
+	return fallback
+
 
 func _socket(bone_name: String, socket_name: String, origin: Vector3) -> Node3D:
 	var index := skeleton.find_bone(bone_name)

@@ -7,3 +7,9 @@
 /output/
 /.slidep/
 /.workbuddy/
+
+# Separately licensed addon; each collaborator installs their own local copy.
+/addons/weather_atmosphere/
+
+# Local editor/test logs
+*.log

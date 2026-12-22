@@ -5,8 +5,8 @@ const Book := preload("res://scripts/book_ui.gd")
 const PRODUCTS := [
 	{"id":"spring_boots","name":"弹簧蛙靴","price":25,"desc":"黄铜魔法弹簧。装备后高跳，并可在空中再跳一次。可在小镇与雪原探索。镇门上方有一个旧礼盒。","file":"spring_frog_boots.glb"},
 	{"id":"clockwork_deer","name":"焦糖机械鹿","price":60,"desc":"木雕与黄铜结合的圣诞驯鹿。骑乘时可快速穿越雪地；接近山口烤炉时自动收回。摩天轮附近的旧路上有邮差遗落的行李。","file":"caramel_clockwork_deer.glb"},
-	{"id":"flying_pan","name":"逐风飞行锅","price":80,"desc":"热料理在锅底产生蒸汽，从四个黄铜喷口喷出。可在小镇低空飞行。篝火广场上空漂着一个节日礼盒。","file":"windward_flying_pan.glb"},
 ]
+const HEAT_PRODUCT := {"id": FoodData.HEAT_SHOT, "name": "热弹 ×%d" % RunState.HEAT_SHOT_PACK_SIZE, "price": RunState.HEAT_SHOT_PACK_PRICE, "desc": "以前飞行实验用的特殊燃料，能够产生大量蒸汽。可重复购买。"}
 var _player: CharacterBody3D
 var _prompt: Label3D
 var _overlay: CanvasLayer
@@ -24,10 +24,8 @@ func _ready() -> void:
 	_model("chestnut_shopkeeper.glb", Vector3(2.1, 0.78, 2.08))
 	_model("spring_frog_boots.glb", Vector3(-0.65, 1.82, 3.12), 0.64)
 	_model("caramel_clockwork_deer.glb", Vector3(-9.35, 0.76, -1.45), 0.78)
-	_model("windward_flying_pan.glb", Vector3(8.81, 0.752, -1.45), 1.0, -86.0)
 	_label("雪夜奇物当铺", Vector3(2.1, 4.42, 4.15), 0.0085)
 	_label("焦糖机械鹿 · 60金币", Vector3(-9.35, 0.90, 0.45), 0.0044)
-	_label("逐风飞行锅 · 80金币", Vector3(9.35, 0.90, 0.45), 0.0044)
 	_prompt = _label("F · 和栗子店主交易", Vector3(2.1, 2.65, 4.25), 0.0067, true)
 	_prompt.hide()
 	_body = StaticBody3D.new()
@@ -101,7 +99,7 @@ func _label(value: String, at: Vector3, pixel: float, billboarded := false) -> L
 func _near() -> bool:
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as CharacterBody3D
-	if _player == null or not _player.is_physics_processing() or _player.health <= 0.0:
+	if _player == null or not _player.is_physics_processing() or _player.health <= 0.0 or _player.has_meta("steam_pan_trial"):
 		return false
 	var p := to_local(_player.global_position)
 	return p.x > -1.5 and p.x < 5.7 and p.z > 3.8 and p.z < 7.0 and absf(p.y) < 1.7
@@ -126,7 +124,7 @@ func _open() -> void:
 	_old_mouse = Input.mouse_mode
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_message.text = "栗子：「旧物也有新旅程。挑一件合适的吧！」"
+	_message.text = "栗子：「这是以前飞行实验用的特殊燃料，能够产生大量蒸汽。不过现在用它的人已经不多了。」"
 	_refresh()
 	_panel.show()
 
@@ -157,7 +155,7 @@ func _build_ui() -> void:
 	card.add_theme_stylebox_override("panel", Book.style(Color("192d29"), Color("c6a269"), 22))
 	center.add_child(card)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
+	column.add_theme_constant_override("separation", 8)
 	card.add_child(column)
 	var heading := Book.label("雪夜奇物当铺", 34, Book.GOLD)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -165,7 +163,7 @@ func _build_ui() -> void:
 	column.add_child(Book.rule())
 	_balance = Book.label("", 20, Book.GOLD)
 	column.add_child(_balance)
-	for data: Dictionary in PRODUCTS:
+	for data: Dictionary in PRODUCTS + [HEAT_PRODUCT]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 14)
 		column.add_child(row)
@@ -174,20 +172,28 @@ func _build_ui() -> void:
 		detail.custom_minimum_size.x = 490.0
 		row.add_child(detail)
 		detail.add_child(Book.label(str(data.name), 24))
-		detail.add_child(Book.paragraph(str(data.desc), 17))
+		detail.add_child(Book.paragraph(str(data.desc), 16))
 		var buy := Book.button("")
 		buy.custom_minimum_size.x = 130
 		buy.pressed.connect(_buy.bind(data))
 		row.add_child(buy)
-		var sell := Book.button("", false)
-		sell.custom_minimum_size.x = 130
-		sell.pressed.connect(_sell.bind(data))
-		row.add_child(sell)
-		_rows.append({"data":data, "buy":buy, "sell":sell})
+		if data.id == FoodData.HEAT_SHOT:
+			var stock := Book.label("", 18, Book.MUTED)
+			stock.custom_minimum_size.x = 130
+			stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			stock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			row.add_child(stock)
+			_rows.append({"data":data, "buy":buy, "stock":stock})
+		else:
+			var sell := Book.button("", false)
+			sell.custom_minimum_size.x = 130
+			sell.pressed.connect(_sell.bind(data))
+			row.add_child(sell)
+			_rows.append({"data":data, "buy":buy, "sell":sell})
 		column.add_child(Book.rule())
 	_message = Book.label("", 18)
 	column.add_child(_message)
-	var controls := Book.label("装备快捷键：Z 蛙靴 / X 机械鹿 / C 飞行锅 · 再按一次收回", 17, Book.MUTED)
+	var controls := Book.label("装备快捷键：Z 蛙靴 / X 机械鹿 · 再按一次收回", 17, Book.MUTED)
 	column.add_child(controls)
 	var close := Book.button("离开当铺", false)
 	close.pressed.connect(_close)
@@ -198,6 +204,11 @@ func _refresh() -> void:
 	_balance.text = "钱袋 · %d 金币" % RunState.coins
 	for row in _rows:
 		var data: Dictionary = row.data
+		if data.id == FoodData.HEAT_SHOT:
+			row.buy.text = "购买 · %d" % int(data.price)
+			row.buy.disabled = RunState.coins < int(data.price)
+			row.stock.text = "背包 ×%d" % RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT)
+			continue
 		var owned: bool = RunState.curio_owned.has(str(data.id))
 		row.buy.text = "已拥有" if owned else "购买 · %d" % int(data.price)
 		row.buy.disabled = owned or RunState.coins < int(data.price)
@@ -205,6 +216,14 @@ func _refresh() -> void:
 		row.sell.disabled = not owned
 
 func _buy(data: Dictionary) -> void:
+	if data.id == FoodData.HEAT_SHOT:
+		var first_purchase := RunState.windward_stage == 1
+		if RunState.buy_heat_shot_pack():
+			_message.text = ("栗子：「旧试飞设备还在迎风试飞高台，去看看吧！」 热弹 +%d" if first_purchase else "热弹 +%d · Tab 打开背包，装填到法杖。") % RunState.HEAT_SHOT_PACK_SIZE
+		else:
+			_message.text = "金币不足或交易未完成。"
+		_refresh()
+		return
 	if RunState.trade_curio(str(data.id), int(data.price), true):
 		_message.text = "栗子：「成交！愿它带你去更远的地方。」"
 	else:

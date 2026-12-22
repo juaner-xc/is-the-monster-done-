@@ -60,6 +60,7 @@ var pause_title_button: Button
 var confirming_return := false
 var _debug_label: Label
 var _debug_refresh_left := 0.0
+var _debug_peak_frame_ms := 0.0
 
 
 func _ready() -> void:
@@ -93,18 +94,26 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if _debug_label == null or not _debug_label.visible:
 		return
+	_debug_peak_frame_ms = maxf(_debug_peak_frame_ms, delta * 1000.0)
 	_debug_refresh_left -= delta
 	if _debug_refresh_left > 0.0:
 		return
 	_debug_refresh_left = 0.25
 	var p := get_tree().get_first_node_in_group("Player") as Node3D
 	if p != null:
-		_debug_label.text = "FPS %d | Draws %d | Triangles %d | Physics %.2f ms\nXYZ %.2f, %.2f, %.2f" % [
-			Engine.get_frames_per_second(),
+		var forest := get_tree().get_first_node_in_group("snow_forest_batcher")
+		var batch_text := ""
+		if forest != null:
+			batch_text = " | Trees %d / %d batches" % [forest.get("batched_trees"),forest.get("active_batches")]
+		_debug_label.text = "FPS %d | Frame peak %.1f ms | Process %.2f ms | Physics %.2f ms\nDraws %d | Triangles %d%s\nXYZ %.2f, %.2f, %.2f | 3D %.0f%%" % [
+			Engine.get_frames_per_second(), _debug_peak_frame_ms,
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
-			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
-			p.global_position.x, p.global_position.y, p.global_position.z]
+			batch_text,p.global_position.x,p.global_position.y,p.global_position.z,
+			get_viewport().scaling_3d_scale * 100.0]
+		_debug_peak_frame_ms = 0.0
 
 
 func update_status(player: Node, recipe_system: Node, time_left: float, wave: int, enemy_count: int) -> void:

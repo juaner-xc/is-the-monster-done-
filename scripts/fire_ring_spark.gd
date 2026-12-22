@@ -61,6 +61,7 @@ func _build_visual() -> void:
 	core_mat.emission = Color(1.0, 0.42, 0.08)
 	core_mat.emission_energy_multiplier = 6.0
 	core.material_override = core_mat
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(core)
 
 	var quad := QuadMesh.new()
@@ -69,12 +70,16 @@ func _build_visual() -> void:
 	_glow.name = "AdditiveGlow"
 	_glow.mesh = quad
 	_glow.material_override = _sprite_material(BEAM_TEX, Color(1.0, 0.55, 0.12), 4.5)
+	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_glow)
 
 	add_child(_make_particles("BrightSparks", BEAM_TEX, Color(5.0, 3.2, 1.2, 1.0), 0.10, 0.24, 28, 0.75, 2.6, 24.0))
 	add_child(_make_particles("DarkSparks", BEAM_TEX, Color(0.9, 0.28, 0.04, 1.0), 0.15, 0.30, 22, 0.60, 1.8, 34.0))
 	add_child(_make_particles("Trail", TRAIL_TEX, Color(4.0, 1.6, 0.4, 1.0), 0.18, 0.45, 46, 0.55, 1.2, 12.0))
 
+	var budget := get_tree().get_first_node_in_group("ch01_vfx_budget")
+	if is_instance_valid(budget) and not budget.try_combat_light(self):
+		return
 	_light = OmniLight3D.new()
 	_light.name = "SparkLight"
 	_light.light_color = Color(1.0, 0.45, 0.1)
@@ -111,6 +116,11 @@ func _make_particles(name: String, tex: Texture2D, tint: Color, scale_min: float
 	particles.randomness = 0.75
 	particles.explosiveness = 0.2
 	particles.fixed_fps = 60
+	var budget := get_tree().get_first_node_in_group("ch01_vfx_budget")
+	if is_instance_valid(budget):
+		particles.amount = maxi(1, roundi(amount * budget.combat_particle_scale()))
+		particles.fixed_fps = 30 if int(budget.quality) < 2 else 60
+		particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	particles.local_coords = true
 	particles.process_material = pm
 	particles.draw_pass_1 = quad
@@ -242,10 +252,14 @@ func _spawn_burst(point: Vector3) -> void:
 
 	var particles := GPUParticles3D.new()
 	particles.amount = 60
+	var budget := get_tree().get_first_node_in_group("ch01_vfx_budget")
+	if is_instance_valid(budget):
+		particles.amount = maxi(1, roundi(60 * budget.combat_particle_scale()))
+		particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	particles.lifetime = 0.7
 	particles.one_shot = true
 	particles.explosiveness = 0.9
-	particles.fixed_fps = 60
+	particles.fixed_fps = 30 if is_instance_valid(budget) and int(budget.quality) < 2 else 60
 	particles.local_coords = false
 	particles.process_material = pm
 	particles.draw_pass_1 = quad
@@ -253,6 +267,11 @@ func _spawn_burst(point: Vector3) -> void:
 	particles.emitting = true
 	burst.add_child(particles)
 
+	if is_instance_valid(budget) and not budget.try_combat_light(burst):
+		var cleanup := burst.create_tween()
+		cleanup.tween_interval(0.7)
+		cleanup.tween_callback(burst.queue_free)
+		return
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.45, 0.1)
 	light.light_energy = 8.0

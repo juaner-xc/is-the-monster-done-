@@ -2072,14 +2072,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18000007, 6.4463997)
 material_override = SubResource("StandardMaterial3D_ictyl")
 mesh = SubResource("BoxMesh_fty1v")
 
-[node name="FloorSign" type="Label3D" parent="." unique_id=532299697]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.7427998, 2.04, -5.712)
-pixel_size = 0.009
-billboard = 1
-modulate = Color(0.91764706, 0.827451, 0.654902, 1)
-text = "旅人客房"
-font_size = 38
-
 [node name="@StaticBody3D@281" type="StaticBody3D" parent="." unique_id=1704939533]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.4348, 1.96, 0)
 

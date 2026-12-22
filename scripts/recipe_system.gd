@@ -68,7 +68,7 @@ const RECIPE_DETAILS := {
 		"ingredients": ["fruit", "ice"], "formula": "魔法水果 + 冰块",
 		"kind": "远程减速", "color": "8dcfdf",
 		"effect": "调味弹命中后，使敌人至少减速 40%，持续 2.5 秒。更高等级的冰块可进一步提高减速。",
-		"usage": "滚轮向上切法杖，右键瞄准，左键消耗一份冰沙弹。",
+		"usage": "在背包料理中装填冰沙弹到法杖，右键瞄准，左键消耗一份冰沙弹。",
 	},
 	"cream_guard": {
 		"ingredients": ["mushroom", "cream"], "formula": "蘑菇 + 奶油",

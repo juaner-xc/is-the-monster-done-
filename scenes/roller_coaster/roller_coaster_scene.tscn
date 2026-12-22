@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=4]
+
+[ext_resource type="Script" path="res://scripts/roller_coaster_visual.gd" id="1_coaster"]
+
+[node name="RollerCoaster" type="Node3D"]
+script = ExtResource("1_coaster")
+samples_per_segment = 20
+cart_speed = 13.0

@@ -42,6 +42,9 @@ func configure(center: Vector3, damage: float, max_radius: float, duration: floa
 	_triggers_cooking = triggers_cooking
 	# 只记录实际造成伤害的施放。
 	if not visual_only and damage > 0.0:
+		var budget := get_tree().get_first_node_in_group("ch01_vfx_budget")
+		if is_instance_valid(budget):
+			budget.note_combat_burst()
 		cast_count += 1
 		_ignite = cast_count % IGNITE_EVERY == 0
 	position = Vector3(center.x, center.y + 0.12 if heats_cooking_surfaces else 0.12, center.z)
@@ -50,6 +53,7 @@ func configure(center: Vector3, damage: float, max_radius: float, duration: floa
 
 
 func _ready() -> void:
+	add_to_group("death_clear_projectiles")
 	_mat = StandardMaterial3D.new()
 	_mat.vertex_color_use_as_albedo = true
 	_mat.emission_enabled = true
@@ -74,9 +78,24 @@ func _ready() -> void:
 		lflicker.tween_property(light, "light_energy", 5.5, 0.05)
 		lflicker.tween_property(light, "light_energy", 1.8, 0.05)
 	var sparks := get_node_or_null("Sparks") as GPUParticles3D
+	var blue := get_node_or_null("BlueSparks") as GPUParticles3D
+	var budget := get_tree().get_first_node_in_group("ch01_vfx_budget")
+	if is_instance_valid(budget):
+		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if glow != null:
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if light != null:
+			light.shadow_enabled = false
+		for particles in [sparks, blue]:
+			if particles == null:
+				continue
+			particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			particles.fixed_fps = 30 if int(budget.quality) < 2 else 60
+			var enhanced_amount := 180 if particles == sparks else 70
+			particles.amount = maxi(1, roundi(enhanced_amount * budget.combat_particle_scale()))
+			particles.amount_ratio = 0.67 if particles == sparks else 0.60
 	if sparks != null:
 		sparks.emitting = true
-	var blue := get_node_or_null("BlueSparks") as GPUParticles3D
 	if blue != null:
 		blue.emitting = true
 
@@ -88,10 +107,18 @@ func _intensify() -> void:
 	var light := get_node_or_null("CoreLight") as OmniLight3D
 	_mat.emission = Color(1.0, 0.30, 0.04)
 	_mat.emission_energy_multiplier = 3.4
-	if sparks != null:
-		sparks.amount = 180
-	if blue != null:
-		blue.amount = 70
+	var budget := get_tree().get_first_node_in_group("ch01_vfx_budget")
+	if is_instance_valid(budget):
+		budget.note_combat_burst()
+		if sparks != null:
+			sparks.amount_ratio = 1.0
+		if blue != null:
+			blue.amount_ratio = 1.0
+	else:
+		if sparks != null:
+			sparks.amount = 180
+		if blue != null:
+			blue.amount = 70
 	if glow != null:
 		glow.scale = Vector3(1.12, 1.0, 1.12)
 	if light != null:

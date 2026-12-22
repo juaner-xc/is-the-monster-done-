@@ -157,12 +157,10 @@ func _cart_prompt() -> String:
 
 
 func _inspect_cart() -> void:
-	if not Ch02State.has("ch02.after_choice") and not Ch02State.has("player_has_golden_fragment"):
-		var cave := get_tree().current_scene
-		var hub: Node = cave.get("workshop_hub") if cave != null else null
-		if hub != null and not hub.has_node("AfterBossChoice"):
-			hub.call("_ask_after_boss")
+	if not Ch02State.has("ch02.fuel_delivered") or not Ch02State.has("ch02.farewell_done"):
+		_notice.call("先接通应急燃料，再和陶陶告别。")
 		return
+
 	if Ch02State.has("player_has_golden_fragment"):
 		AUDIO.play_3d(self, "plate_clink", _cart.global_position + Vector3(0, 0.3, 0), -12.0, 12.0)
 		_notice.call("黄铜槽口刻着「返程」，轮缘上留着一道灰白石粉。去程栏有一人跟车，回程栏只盖了空车印。")
@@ -182,6 +180,9 @@ func _switch_prompt() -> String:
 
 func _throw_switch() -> void:
 	if _moving:
+		return
+	if not Ch02State.has("ch02.fuel_delivered") or not Ch02State.has("ch02.farewell_done"):
+		_notice.call("先完成居民救援并与陶陶告别。")
 		return
 	if _verified:
 		_notice.call("车轮和岩壁下的旧车辙吻合。")

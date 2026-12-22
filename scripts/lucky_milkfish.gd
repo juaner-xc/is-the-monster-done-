@@ -157,6 +157,18 @@ func _open() -> void:
 	_text.custom_minimum_size.y = 50
 	col.add_child(_text)
 	col.add_child(Book.label("F / Enter · 继续",15,Book.MUTED))
+	CharacterVoiceManager.begin_dialogue(self)
+	_play_greeting_after_display(_dialogue)
+
+func _play_greeting_after_display(dialogue: CanvasLayer) -> void:
+	await get_tree().process_frame
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+	if not is_instance_valid(dialogue) or _dialogue != dialogue or _step != 0:
+		return
+	if is_instance_valid(_text) and _text.is_visible_in_tree():
+		CharacterVoiceManager.speak_line(self, "奶鱼")
+
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(_dialogue) or event.is_echo() or _game.kitchen.page != "": return
@@ -174,6 +186,7 @@ func _advance() -> void:
 		RunState.give_item(RunState.MILKFISH_STOVE_HINT)
 		if RunState.save_progress() != OK:
 			RunState.take_item(RunState.MILKFISH_STOVE_HINT)
+	CharacterVoiceManager.end_dialogue(self)
 	_dialogue.queue_free()
 	_dialogue = null
 	_game.shelter_dialogue_active = false
@@ -182,3 +195,7 @@ func _advance() -> void:
 	if received:
 		Sfx.play_pickup(self)
 		_game.hud.show_notice("幸运女神的祝福 · 幸运鳞片 ×1 · 金币 +50")
+
+
+func _exit_tree() -> void:
+	CharacterVoiceManager.end_dialogue(self)

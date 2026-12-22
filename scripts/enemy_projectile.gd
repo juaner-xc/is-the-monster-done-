@@ -8,6 +8,7 @@ var lifetime := 4.0
 
 
 func _ready() -> void:
+	add_to_group("death_clear_projectiles")
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	collision_layer = 8
 	collision_mask = 1

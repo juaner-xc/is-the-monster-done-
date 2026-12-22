@@ -220,27 +220,42 @@ func _tick(delta: float) -> void:
 	elif _fire_time >= 0.0 and not _hit_done:
 		_advance(age)
 	var body_t: float = _body_time()
-	var len_fwd: float = body_length * ts
+	_update_body(_fire_time, ts, maxf(_path_end - 0.07, 0.0) if _hit_done else max_lifetime + 10.0)
+	_push_trail(_trail_mat, 0, age, ts)
+	_push_trail(_sparkle_mat, 1, age, ts)
+	_update_light(age, body_t)
+
+
+## Render the very same crystal body at its current transform without launching it.
+## For a held preview, disable processing and trail/light before adding the preset.
+func update_held_body(shown: bool) -> void:
+	_set_visible(shown and is_visible_in_tree())
+	if not shown:
+		return
+	_time = 1.0
+	_level = 1.0
+	_update_body(0.0, maxf(world_scale(), 0.001), max_lifetime + 10.0)
+	_push_common()
+
+
+func _update_body(burst_start: float, ts: float, hold: float) -> void:
 	if _body_mat:
-		_body_mat.set_shader_parameter("burst_start", _fire_time)
+		_body_mat.set_shader_parameter("burst_start", burst_start)
 		_body_mat.set_shader_parameter("stagger", 0.0)
 		_body_mat.set_shader_parameter("rise_time", 0.07)
 		_body_mat.set_shader_parameter("overshoot", 0.4)
 		# The body stands until it lands, then crumbles in leave_time.
-		_body_mat.set_shader_parameter("hold_time", maxf(_path_end - 0.07, 0.0) if _hit_done else max_lifetime + 10.0)
+		_body_mat.set_shader_parameter("hold_time", hold)
 		_body_mat.set_shader_parameter("leave_time", 0.14)
 		# The body is small and lit by whatever the scene has; without this the trail is the
 		# brightest thing on the screen and the shard itself disappears into it.
 		_body_mat.set_shader_parameter("glow_boost", 2.4)
 		_body_mat.set_shader_parameter("leave_mode", 1)
-		_body_mat.set_shader_parameter("height", len_fwd)
+		_body_mat.set_shader_parameter("height", body_length * ts)
 		_body_mat.set_shader_parameter("radius", body_radius * ts)
 		_body_mat.set_shader_parameter("lean", 0.0)
 		_body_mat.set_shader_parameter("size_var", 0.0)
 		_body_mat.set_shader_parameter("crack_amount", crack_amount)
-	_push_trail(_trail_mat, 0, age, ts)
-	_push_trail(_sparkle_mat, 1, age, ts)
-	_update_light(age, body_t)
 
 
 func _push_trail(m: ShaderMaterial, part: int, age: float, ts: float) -> void:

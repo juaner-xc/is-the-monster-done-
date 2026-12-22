@@ -318,8 +318,9 @@ func _setup_snow_strikes() -> void:
 			if bounds.has_volume():
 				var top := bounds.get_center()
 				top.y = bounds.end.y - 0.15
-				_tree_tops[tree] = top
+				_tree_tops[tree as Node3D] = top
 
+	register_winter_trees()
 	var ring := TorusMesh.new()
 	ring.inner_radius = STRIKE_RADIUS - 0.14
 	ring.outer_radius = STRIKE_RADIUS
@@ -356,6 +357,19 @@ func _can_target_snow_player() -> bool:
 	var player: CharacterBody3D = game.player
 	return not player.has_meta("opening_combat") and not player.has_meta("snow_shelter") \
 		and not player.climbing and player.health > 0.0
+
+
+func register_winter_trees() -> void:
+	for tree in get_tree().get_nodes_in_group("ch01_winter_strike_tree"):
+		if not tree is Node3D:
+			continue
+		var visual := tree.get_node_or_null("WinterFirVisual") as MeshInstance3D
+		if visual == null or visual.mesh == null:
+			continue
+		var bounds: AABB = visual.global_transform * visual.get_aabb()
+		var top := bounds.get_center()
+		top.y = bounds.end.y - 0.15
+		_tree_tops[tree as Node3D] = top
 
 
 func _choose_snow_strike() -> void:

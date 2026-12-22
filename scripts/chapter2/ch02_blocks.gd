@@ -508,6 +508,7 @@ func _build_core_gate() -> void:
 ## 前三个台地：运输站、仓库能源、小厨房分流。缺一项都开不了控制台。
 func _terraces_cleared() -> bool:
 	return bool(Ch02State.get_flag("ch02.area_transport", false)) \
+			and bool(Ch02State.get_flag("ch02.golden_learned", false)) \
 			and bool(Ch02State.get_flag("ch02.has_energy", false)) \
 			and bool(Ch02State.get_flag("ch02.energy_branch_set", false))
 
@@ -713,7 +714,10 @@ func _arena_vent_points(center: Vector3) -> Array:
 	return points
 
 
+var _rockfall_clock := 0.0
+
 func _process(delta: float) -> void:
+	_tick_escape_rocks(delta)
 	_tick_valve_hint(delta)
 	_tick_station_steam(delta)
 	if _boss_lava == null or not is_instance_valid(_boss_lava):
@@ -891,7 +895,7 @@ func _try_open_shortcut() -> void:
 	if _upgrade != null and not Ch02State.has("ch02.upgrade"):
 		_upgrade.show()
 		_upgrade.get_node("IngredientPickup").add_to_group("interactable")
-	_announce("三个喷气阀已关闭，运输线清理完毕。捷径打开，记得领取站台上的食材。")
+	_announce("运输设备恢复了。去站台看看进站的车。")
 	_start_minecart()
 	transport_cleared.emit()
 
@@ -920,18 +924,8 @@ func _add_checkpoint(checkpoint_name: String, at: Vector3, label: String) -> voi
 	shape.shape = box
 	area.add_child(shape)
 	area.set_meta("label", label)
-	area.set_meta("done", false)
-	area.body_entered.connect(_on_checkpoint_entered.bind(area))
-
-
-func _on_checkpoint_entered(body: Node3D, area: Area3D) -> void:
-	if body == null or not (body.get("respawn_point") is Vector3):
-		return
-	if bool(area.get_meta("done", false)):
-		return
-	area.set_meta("done", true)
-	body.set("respawn_point", area.global_position + Vector3(0, -0.2, 0))
-	_announce("重生点已更新：%s" % String(area.get_meta("label", "石台")))
+	# Map landmark; DeathRespawn activates only after checking a grounded safe point.
+	area.monitoring = false
 
 
 # ------------------------------------------------------------------ 搭建工具
@@ -1124,10 +1118,62 @@ func _start_minecart() -> void:
 			wheel.material_override = metal
 			_minecart.add_child(wheel)
 
-	# 来回跑：沿南北轨道往返（轨道已转 90°，与全场轴线同向）
-	var tween := create_tween().set_loops()
-	tween.tween_property(_minecart, "position:x", _minecart.position.x, 0.01)
-	tween.tween_property(_minecart, "position:z", hall.z + 8.0, 6.0) \
-			.set_trans(Tween.TRANS_SINE)
-	tween.tween_property(_minecart, "position:z", hall.z - 8.0, 6.0) \
-			.set_trans(Tween.TRANS_SINE)
+	# 恢复后车辆只进站一次，停稳后才可检查。
+	var tween := create_tween()
+	tween.tween_property(_minecart, "position:z", hall.z + 3.0, 3.0).set_trans(Tween.TRANS_SINE)
+	tween.tween_callback(func():
+		var point := RETURN_LINE.point(_minecart, "InspectStationCart", Vector3(0, 0.8, 0),
+			func() -> String: return "按 [F] 检查空车",
+			func() -> void:
+				Ch02State.set_flag("ch02.station_cart_checked", true)
+				_announce("奶蛙：怎么是空的？去原料仓库看看发件簿。"))
+		point.interact_range = 3.5)
+
+
+
+func _tick_escape_rocks(delta: float) -> void:
+	if not Ch02State.has("ch02.boss_down") or Ch02State.has("ch02.fuel_delivered"):
+		return
+	if not is_instance_valid(player) or player.global_position.y < 12.0 or player.get("movement_locked"):
+		return
+	_rockfall_clock -= delta
+	if _rockfall_clock > 0.0:
+		return
+	_rockfall_clock = 3.2
+	var at := player.global_position + Vector3(randf_range(-0.7, 0.7), 0.08, randf_range(-0.7, 0.7))
+	var marker := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.6
+	disc.bottom_radius = 1.6
+	disc.height = 0.035
+	marker.mesh = disc
+	var warning := StandardMaterial3D.new()
+	warning.albedo_color = Color(1.0, 0.28, 0.05, 0.55)
+	warning.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	warning.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker.material_override = warning
+	add_child(marker)
+	marker.global_position = at
+	await get_tree().create_timer(1.0).timeout
+	if not is_instance_valid(marker):
+		return
+	var rock := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.55
+	mesh.height = 1.05
+	mesh.radial_segments = 6
+	mesh.rings = 3
+	rock.mesh = mesh
+	rock.material_override = _stone
+	add_child(rock)
+	rock.global_position = at + Vector3.UP * 5.0
+	var fall := create_tween()
+	fall.tween_property(rock, "global_position", at + Vector3.UP * 0.45, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await fall.finished
+	marker.queue_free()
+	AUDIO.play_3d(self, "clank", at, -9.0, 18.0)
+	if is_instance_valid(player) and player.global_position.distance_to(at) < 1.6 and not player.get("movement_locked"):
+		player.call("take_damage", 8.0)
+	await get_tree().create_timer(0.7).timeout
+	if is_instance_valid(rock):
+		rock.queue_free()

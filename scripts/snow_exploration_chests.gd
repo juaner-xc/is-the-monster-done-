@@ -190,7 +190,10 @@ func interact() -> bool:
 	opening.tween_property(lid, "rotation:x", OPEN_ANGLE, 0.46).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	opening.parallel().tween_property(light, "light_energy", 0.0, 0.72).set_delay(0.12)
 	opening.tween_callback(light.queue_free)
-	UiSfx.play_pickup(self)
+	var rare := site.has("note") or int(site.coins) >= 20
+	var opening_sound := "treasure_chest_reveal" if rare else ("material_chest_open" if site.has("locks") else "chest_opening")
+	var reward_sound := "reward_notification" if rare else ("collected_item" if site.has("ingredient") else "bonus_earned")
+	UiSfx.play_chest(self, opening_sound, reward_sound)
 	var rewards: PackedStringArray = []
 	if site.coins > 0:
 		rewards.append("%d 枚金币" % site.coins)
@@ -220,7 +223,7 @@ func _apply_cooking(index: int, element: StringName) -> void:
 		return
 	var remaining := _current_lock(index)
 	_update_cooking_lock(index)
-	UiSfx.play_pickup(self)
+	UiSfx.play_chest_unlock(self)
 	if remaining.is_empty():
 		host.hud.show_notice("锁扣松开了 · 靠近后按 F 开箱", site.title)
 	else:

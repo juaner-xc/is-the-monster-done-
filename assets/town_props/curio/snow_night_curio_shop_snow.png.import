@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://42d7wi1xxyta"
-path="res://.godot/imported/snow_night_curio_shop_snow.png-972d3ca74d2912d625b19f9e6c881a88.ctex"
+path.s3tc="res://.godot/imported/snow_night_curio_shop_snow.png-972d3ca74d2912d625b19f9e6c881a88.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d0f0c2df837059fa0bcdcb6284d0f878"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/town_props/curio/snow_night_curio_shop_snow.png"
-dest_files=["res://.godot/imported/snow_night_curio_shop_snow.png-972d3ca74d2912d625b19f9e6c881a88.ctex"]
+dest_files=["res://.godot/imported/snow_night_curio_shop_snow.png-972d3ca74d2912d625b19f9e6c881a88.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

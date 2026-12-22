@@ -590,10 +590,10 @@ func _build_rewards() -> void:
 			_notice("拾取 " + FoodData.ingredient_name(id)))
 	var paper := _glow(Color("dfc78f"), Color("9a672f"), 0.23)
 	var gold := _glow(Color("f5cb65"), Color("ebae37"), 0.65)
-	_make_document(Vector3(-24.4, 0.98, -0.5), "拾取黄金食谱残页", GOLD_FLAG, gold, [
+	_make_document(Vector3(-24.4, 0.98, -0.5), "拾取金箔残页", GOLD_FLAG, gold, [
 		{"who": "", "text": "一页覆着金色薄箔的旧配方。与普通退货单不同，纸上没有红色退货印。"},
 		{"who": "", "text": "「配方确实有效。终宴试做余页，送至闸门上层。」印章与雪原礼堂的货签相似。"},
-		{"who": "奶蛙", "text": "……黄金食谱真的存在？"}])
+		{"who": "奶蛙", "text": "这张纸，怎么和货签盖着一样的印？"}])
 	_make_document(Vector3(-24.4, 0.98, 0.65), "查看旧运输记录", RECORD_FLAG, paper, [
 		{"who": "", "text": "退货底单 · W-C073。装载物一栏被油污抹去，目的地只写着「终宴供货 · 封闭闸门」。"},
 		{"who": "", "text": "交接备注：车辆进闸后空返。「销毁」栏上盖着返程票一角，原件另存，需核对签名与原印。"},
@@ -610,6 +610,9 @@ func _make_document(at: Vector3, title: String, flag: String, mat: Material, lin
 		_box(point, Vector3(0, 0.027, -0.16 + i * 0.09), Vector3(0.48 - i * 0.045, 0.008, 0.018), _dark_wood, "Ink")
 	_box(point, Vector3(0.2, 0.028, 0.16), Vector3(0.10, 0.014, 0.10), _iron, "Seal")
 	point.action = func(who: Node):
+		if flag == GOLD_FLAG and not Ch02State.has("ch02.golden_learned"):
+			_notice("金箔上的文字暂时看不明白。先查清运输站的来访登记。")
+			return
 		var first := not Ch02State.has(flag)
 		Ch02State.set_flag(flag, true)
 		# 纸在手里被抽起来的那一下，回看时也放，玩家才知道自己又翻了一遍
@@ -621,11 +624,11 @@ func _make_document(at: Vector3, title: String, flag: String, mat: Material, lin
 		if flag == RECORD_FLAG:
 			Ch02State.set_flag("ch02.side_warehouse_box_number", "W-C073")
 		if first:
-			_notice("获得黄金食谱残页" if flag == GOLD_FLAG else "记录运输箱号 W-C073")
-		point.title = "回看黄金食谱残页" if flag == GOLD_FLAG else "回看旧运输记录"
+			_notice("获得金箔残页" if flag == GOLD_FLAG else "记录运输箱号 W-C073")
+		point.title = "回看金箔残页" if flag == GOLD_FLAG else "回看旧运输记录"
 		_show_document(who, lines)
 	if Ch02State.has(flag):
-		point.title = "回看黄金食谱残页" if flag == GOLD_FLAG else "回看旧运输记录"
+		point.title = "回看金箔残页" if flag == GOLD_FLAG else "回看旧运输记录"
 
 func is_reading() -> bool:
 	return is_instance_valid(_dialogue) and _dialogue.is_playing()

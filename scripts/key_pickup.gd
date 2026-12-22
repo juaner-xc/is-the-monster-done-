@@ -352,7 +352,8 @@ func _interact(index: int) -> void:
 			_key_mesh.hide()
 			_lock.hide()
 			create_tween().tween_property(_lid,"rotation:x",-1.78,0.45)
-			UiSfx.play_door_open(self)
+			UiSfx.play_chest_unlock(self)
+			UiSfx.play_chest(self, "material_chest_open", "item_collected")
 			host.start_supply_ambush(to_global(CHEST_AT))
 			return
 		Point.CRATE_KEY:

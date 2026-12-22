@@ -34,7 +34,7 @@ func _ready() -> void:
 	var shell := StaticBody3D.new()
 	shell.name = "ArenaCollision"
 	add_child(shell)
-	_collision(shell, Vector3(0, -0.4, CENTER), Vector3(42.8, 0.8, 37.03))
+	_collision(shell, Vector3(0, -0.4, CENTER), Vector3(42.8, 0.8, 37.03)).name = "FinalActFloor"
 	_box(self, Vector3(0, -0.145, CENTER), Vector3(42.0, 0.18, 37.0), dark)
 	_build_floor()
 	for side in [-1.0, 1.0]:

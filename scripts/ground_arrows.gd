@@ -371,6 +371,23 @@ func _current_target() -> Vector3:
 			return lesson_target
 
 	var at: Vector3 = _player.global_position
+	var steam_trial := get_tree().get_first_node_in_group("steam_pan_trial")
+	var ready_to_fly: bool = steam_trial != null and steam_trial.pressure >= steam_trial.MIN_PRESSURE
+	if RunState.windward_stage == 1 or (RunState.windward_stage == 3 and not ready_to_fly and RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT) == 0):
+		if _game.snow_town.in_town:
+			var shop: Node3D = _game.snow_town.find_child("SnowNightCurioShop", true, false) as Node3D
+			if shop != null:
+				return shop.to_global(Vector3(2.1, 0, 5.3))
+		return _follow_path(SnowRoute.TOWN_PATH, at)
+	if RunState.windward_stage == 2 or (RunState.windward_stage == 3 and ready_to_fly and not _player.has_meta("steam_pan_trial")):
+		var station: Node3D = _game.get_node_or_null("SnowWorld/WindwardStation") as Node3D
+		if station != null:
+			if at.y < station.global_position.y + 11.5:
+				return station.to_global(Vector3(2.63, 0, 6.2))
+			return station.to_global(Vector3(-0.72, 13, 2.65))
+		return Vector3(-52.37, 0, -13.8)
+	if RunState.windward_stage == 3:
+		return Vector3.INF
 	if _hall_search:
 		var castle := _game.get_node_or_null("SnowWorld/IceCastle")
 		if castle != null and castle.contains_hall_point(at):

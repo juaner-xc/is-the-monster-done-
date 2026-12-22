@@ -1654,6 +1654,9 @@ func on_split_interact() -> void:
 	if bool(Ch02State.get_flag("ch02.energy_branch_set", false)):
 			announce("分流装置已经锁死了。")
 			return
+	if not Ch02State.has("ch02.golden_learned"):
+		announce("先去原料仓库查完返程发件簿与来访登记。")
+		return
 	if not bool(Ch02State.get_flag("ch02.has_energy", false)):
 			announce("装置是空的。需要先找到稀缺能源。")
 			return
@@ -1890,8 +1893,6 @@ func _poll_fuel_point() -> void:
 			return
 	if bool(Ch02State.get_flag("ch02.fuel_delivered", false)):
 			return
-	if not bool(Ch02State.get_flag("ch02.helped_after", false)):
-			return
 	if not bool(Ch02State.get_flag("ch02.boss_down", false)):
 			return
 	_fuel_enabled = true
@@ -1901,6 +1902,10 @@ func _poll_fuel_point() -> void:
 
 
 func deliver_fuel() -> void:
+	if not Ch02State.has("ch02.boss_down") or Ch02State.has("ch02.fuel_delivered"):
+		return
+	Ch02State.set_flag("ch02.after_choice", true)
+	Ch02State.set_flag("ch02.helped_after", true)
 	Ch02State.set_flag("ch02.fuel_delivered", true)
 	_fuel_enabled = false
 	if _fuel_point != null:
@@ -1908,7 +1913,7 @@ func deliver_fuel() -> void:
 			_fuel_point.queue_free()
 			_fuel_point = null
 	_apply_state()
-	announce("应急燃料接上了。灶台重新烧起来——这个冬天他们熬得过去。")
+	announce("应急燃料接上了，居民安全了。去中央广场找陶陶告别。")
 
 
 class FuelPoint extends Node3D:

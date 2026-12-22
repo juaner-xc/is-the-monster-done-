@@ -1,0 +1,16 @@
+[gd_scene load_steps=2 format=4]
+
+[ext_resource type="Script" path="res://scripts/firethorn_tree_visual.gd" id="1_firethorn"]
+
+[node name="FirethornTree" type="Node3D"]
+script = ExtResource("1_firethorn")
+trunk_height = 2.15
+trunk_radius = 0.22
+branch_depth = 5
+stem_count = 5
+leaf_count = 22000
+leaf_size = 0.062
+berry_count = 900
+berry_cluster_count = 180
+berry_radius = 0.022
+seed = 27

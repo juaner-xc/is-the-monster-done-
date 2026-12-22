@@ -53,7 +53,16 @@ func _process(_delta: float) -> void:
 	announce("货架上压着一叠运输记录，纸角被人翻起来过。")
 
 
+var _reading_manifest := false
+var _reading_seekers := false
+
 func _on_story_finished() -> void:
+	if _reading_manifest:
+		_reading_manifest = false
+		Ch02State.set_flag("player_has_transport_record", true)
+	if _reading_seekers:
+		_reading_seekers = false
+		Ch02State.set_flag("ch02.golden_learned", true)
 	var player := get_tree().get_first_node_in_group("player")
 	if player != null:
 		player.set("movement_locked", false)
@@ -709,10 +718,6 @@ func _restore_state() -> void:
 		if _energy_pickup != null:
 			_energy_pickup.queue_free()
 			_energy_pickup = null
-	if bool(Ch02State.get_flag("player_has_transport_record", false)):
-		for pickup in _record_pickups:
-			pickup.queue_free()
-		_record_pickups.clear()
 
 
 # ------------------------------------------------------------------ 交互点
@@ -787,9 +792,14 @@ class EnergyPickup extends Node3D:
 		add_child(light)
 
 	func get_prompt() -> String:
+		if not Ch02State.has("ch02.golden_learned"):
+			return "先查完发件簿和来访登记"
 		return "按 [F] 取走稀缺能源"
 
 	func interact(_who: Node) -> void:
+		if not Ch02State.has("ch02.golden_learned"):
+			terrace.call("announce", "先查完返程发件簿和来访登记。")
+			return
 		Ch02State.set_flag("ch02.has_energy", true)
 		if terrace != null:
 			terrace.call("announce", "拿到了稀缺能源。这一份只能接给一处。")
@@ -844,14 +854,24 @@ class RecordPickup extends Node3D:
 	func get_prompt() -> String:
 		# 副本在拿走第一份之后还留在货架上：提示改成「再翻一遍」，
 		# 不能让玩家以为这里还能再拾取一次。
-		if bool(Ch02State.get_flag("player_has_transport_record", false)):
-			return "按 [F] 再翻一遍运输记录（看过了）"
-		return "按 [F] 收起运输记录"
+		if Ch02State.has("ch02.golden_learned"):
+			return "按 [F] 重阅来访登记"
+		if Ch02State.has("player_has_transport_record"):
+			return "按 [F] 翻看夹在发件簿中的来访登记"
+		return "按 [F] 翻阅返程发件簿"
 
 	func interact(_who: Node) -> void:
-		var already := bool(Ch02State.get_flag("player_has_transport_record", false))
-		Ch02State.set_flag("player_has_transport_record", true)
-		if terrace != null:
-			terrace.call("_say", LINES.record_pages())
-		if not already:
-			queue_free()
+		if terrace == null:
+			return
+		if not Ch02State.has("ch02.area_transport"):
+			terrace.call("announce", "站台还在报警。先关掉三个喷气阀，清空运输线。")
+			return
+		if not Ch02State.has("ch02.station_cart_checked"):
+			terrace.call("announce", "先去运输站检查刚进站的空车。")
+			return
+		if Ch02State.has("player_has_transport_record"):
+			terrace.set("_reading_seekers", true)
+			terrace.call("_say", LINES.seeker_pages())
+			return
+		terrace.set("_reading_manifest", true)
+		terrace.call("_say", LINES.record_pages())

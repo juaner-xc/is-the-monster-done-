@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=4]
+
+[ext_resource type="PackedScene" path="res://assets/models/firethorn_tree/firethorn_tree_model.tscn" id="1_tree"]
+[ext_resource type="Script" path="res://tools/firethorn_tree_preview.gd" id="2_preview"]
+
+[node name="FirethornTreePreview" type="Node3D"]
+script = ExtResource("2_preview")
+
+[node name="Tree" parent="." instance=ExtResource("1_tree")]

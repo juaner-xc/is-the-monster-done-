@@ -3,6 +3,8 @@ extends Control
 @export_file("*.tscn") var next_scene := "res://scenes/chapter_recap.tscn"
 @export_file("*.ogv") var movie_path := "res://assets/cinematics/opening_town.ogv"
 @export_file("*.png") var last_frame_path := "res://assets/cinematics/opening_town_last.png"
+# 后台线程读取雪原资源若长时间毫无进展，就退回主线程直接读取，避免永远停在进度条上。
+const SNOW_LOAD_STALL_MSEC := 8000
 var skip_message := "跳过这段影片，继续阅读前情故事？"
 var skip_accept := "继续故事"
 var first_frame_path := ""
@@ -167,10 +169,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _request_next() -> void:
+	# Enter the large snowfield only after the video decoder is released.
+	if next_scene == "res://scenes/main.tscn":
+		load_requested = ResourceLoader.exists(next_scene, "PackedScene")
+		load_error = "" if load_requested else "雪原场景不存在，请返回章节。"
+		return
 	load_requested = ResourceLoader.load_threaded_request(next_scene) == OK
 	load_error = "" if load_requested else "后续剧情加载失败，请重试。"
 
 func _finish() -> void:
+	if next_scene == "res://scenes/main.tscn":
+		await _finish_snowfield()
+		return
 	if leaving:
 		return
 	leaving = true
@@ -234,3 +244,76 @@ func _return_to_chapter() -> void:
 	CinematicFlow.from_film = false
 	CinematicFlow.stop_wind()
 	get_tree().change_scene_to_file("res://scenes/route_map.tscn")
+
+
+func _finish_snowfield() -> void:
+	if leaving:
+		return
+	leaving = true
+	confirmation.hide()
+	pause_button.hide()
+	skip_button.hide()
+	if video.is_playing():
+		video.paused = true
+	else:
+		frame.texture = CinematicFlow.load_frame_texture(last_frame_path)
+		frame.show()
+		video.hide()
+	CinematicFlow.start_wind()
+	create_tween().tween_property(video, "volume_db", -55.0, 0.65)
+	await CinematicFlow.snow_cover(0.95)
+	video.stop()
+	video.stream = null
+	frame.texture = null
+	CinematicFlow.clear_hold()
+	# Allow the Theora playback and its render resources to be released first.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("CH01_INTRO video released; loading snowfield")
+	# The decoder has already been released. Keep the main thread pumping frames
+	# while the imported snowfield resources are read from disk.
+	var packed: PackedScene
+	CinematicFlow.snow_loading("正在读取雪原资源…")
+	var threaded := load_requested and ResourceLoader.load_threaded_request(next_scene, "PackedScene", false) == OK
+	if threaded:
+		var progress: Array = []
+		var last_percent := -1
+		var last_change := Time.get_ticks_msec()
+		var stalled := false
+		while ResourceLoader.load_threaded_get_status(next_scene, progress) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			var percent := int(float(progress[0]) * 100.0) if not progress.is_empty() else last_percent
+			if percent != last_percent:
+				last_percent = percent
+				last_change = Time.get_ticks_msec()
+			if percent >= 0:
+				CinematicFlow.snow_loading("正在读取雪原资源  %d%%" % percent)
+			if Time.get_ticks_msec() - last_change > SNOW_LOAD_STALL_MSEC:
+				stalled = true
+				break
+			await get_tree().process_frame
+		if stalled:
+			# 线程加载卡住不动：不再干等，改由主线程直接读取场景（画面保持雪幕与提示）。
+			push_warning("雪原资源线程加载停滞在 %d%%，改为同步读取。" % maxi(last_percent, 0))
+			CinematicFlow.snow_loading("读取较慢，正在重新读取雪原资源…")
+			await get_tree().process_frame
+			packed = ResourceLoader.load(next_scene, "PackedScene") as PackedScene
+		elif ResourceLoader.load_threaded_get_status(next_scene) == ResourceLoader.THREAD_LOAD_LOADED:
+			packed = ResourceLoader.load_threaded_get(next_scene) as PackedScene
+	else:
+		packed = ResourceLoader.load(next_scene, "PackedScene") as PackedScene
+	if packed == null:
+		CinematicFlow.clear_snow()
+		CinematicFlow.stop_wind(0.3)
+		_error("雪原场景加载失败，请重试。")
+		return
+	CinematicFlow.snow_loading("正在搭建雪原地图…")
+	await get_tree().process_frame
+	CinematicFlow.from_film = true
+	CinematicFlow.battle_arrival = next_scene == "res://scenes/main.tscn"
+	var error := get_tree().change_scene_to_packed(packed)
+	if error != OK:
+		CinematicFlow.battle_arrival = false
+		CinematicFlow.from_film = false
+		CinematicFlow.clear_snow()
+		CinematicFlow.stop_wind(0.3)
+		_error("无法进入雪原，请重试。")

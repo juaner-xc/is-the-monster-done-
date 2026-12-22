@@ -35,8 +35,8 @@ const DISH_DESCRIPTIONS := {
 	FoodData.HOT_SPRING_CREAM: ["pudding", "食用后立刻恢复 28% 最大生命。"],
 	FoodData.WARMED_SNOW_CREAM: ["pudding", "食用后立刻恢复 22% 最大生命。"],
 	"fire_ring": ["fire_ring", "锅模式下右键释放，对周围敌人造成范围伤害。"],
-	"ice_shot": ["ice_shot", "滚轮向上切法杖，按住右键瞄准，左键发射。命中后使敌人减速。"],
-	FoodData.HEAT_SHOT: ["spicy", "在迎风试飞高台的补给箱领取。用法杖或坐在飞行锅上，按住右键瞄准雪面，再按左键。每次发射消耗一发。"],
+	"ice_shot": ["ice_shot", "先在料理背包装填到法杖，杖头会悬浮一碗冰沙。右键瞄准，左键发射；每发消耗一份，剩余库存自动续装。"],
+	FoodData.HEAT_SHOT: ["spicy", "在圣诞小镇雪夜奇物当铺购买。先装备至法杖，右键瞄准积雪、左键发射；命中积雪后飞行锅自动收集蒸汽。与冰沙弹独立。"],
 	"cream_guard": ["cream_guard", "装备后提高 8 点生命上限，每秒恢复 0.35 点生命。"],
 	"pastry_shield": ["pastry_shield", "装备后受到的伤害降低 8%。"],
 	"baked_sweet_potato": ["baked_sweet_potato", "装备后提高 10 点生命上限，受到的伤害降低 8%。"],
@@ -98,7 +98,7 @@ func setup(game, chapter_number := 1) -> void:
 		apply_settings()
 
 func _process(_delta: float) -> void:
-	aim_reticle.visible = is_instance_valid(hero) and (hero.staff_mode or (chapter == 1 and hero.can_aim_steam_pan())) \
+	aim_reticle.visible = is_instance_valid(hero) and hero.staff_mode and not hero.has_meta("steam_pan_trial") \
 		and not hero.cooking and page.is_empty() and not get_tree().paused \
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 
@@ -108,6 +108,10 @@ func apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(0.001,volume)))
 	AudioServer.set_bus_mute(0,volume <= 0)
 	hero.camera.sensitivity = float(settings.get_value("view","sensitivity",0.0025))
+	if chapter == 1 and is_instance_valid(host):
+		var weather: Node = host.get_node_or_null("SnowWorld/SnowWeatherController")
+		if weather != null and weather.has_method("set_graphics_settings"):
+			weather.set_graphics_settings(int(settings.get_value("graphics","quality",1)), bool(settings.get_value("graphics","native_resolution",false)))
 
 func handle(event: InputEvent) -> bool:
 	if chapter == 1 and (host.finished or host.map_open or host.hud.is_upgrade_open() or host.recipe_book.is_open()):
@@ -170,7 +174,7 @@ func handle(event: InputEvent) -> bool:
 			elif RunState.has_gear("snowleaf") or inv.dish_count("ice_shot") > 0:
 				hero.staff_mode = true
 			return true
-		if not hero.has_meta("opening_combat") and (hero.staff_mode or RunState.has_gear("snowleaf") or (chapter == 3 and inv.dish_count("ice_shot") > 0)):
+		if not hero.has_meta("opening_combat") and (hero.staff_mode or RunState.has_gear("snowleaf") or (chapter == 3 and hero.staff_ammo_available("ice_shot"))):
 			hero.staff_mode = event.button_index == MOUSE_BUTTON_WHEEL_UP
 		return true
 	return false
@@ -202,6 +206,8 @@ func show_page(which: String, focus_category: int = -1) -> void:
 		"设置":
 			slider("总音量","audio","volume",0,1,0.05,0.8)
 			slider("镜头灵敏度","view","sensitivity",0.001,0.006,0.00025,0.0025)
+			if chapter == 1:
+				_build_graphics_settings()
 			button("锅气与快捷键",func(): show_page(GUIDE_PAGE))
 			button("返回主界面",func(): show_page("结束本场？"))
 		"结束本场？":
@@ -278,6 +284,8 @@ const QUEST_ART := {
 	"fuel": ["热气球燃油","燃油","热气球出行所需的燃料。"],
 	"ferris_ticket": ["摩天轮门票","摩天轮票","持有后可在雪原摩天轮入口乘坐。"],
 	"protective_gear": ["滑雪护具","滑雪护具","用于雪地滑行的防护用品。"],
+	RunState.FROST_RECIPE_FRAGMENT: ["黄金食谱残页（雪原温泉）","食谱残页",RunState.FROST_RECIPE_INSCRIPTION,"document"],
+	"ch02_taotao_farewell_box": ["陶陶的临别饭盒","临别饭盒","盒盖上写着：奶蛙的。留着，别收。这回不用排队了。","document"],
 	"ch02_warehouse_gold_page": ["黄金食谱残页（旧退货仓）","食谱残页","在火山洞窟旧退货仓发现的残页，保留了尚未解明的文字。"],
 	"ch02_warehouse_w_c073": ["旧运输记录 W-C073","运输记录","旧退货仓的运输记录，箱号 W-C073，是后续调查的证据。"],
 }
@@ -341,6 +349,12 @@ func _gear_entries() -> Array[Dictionary]:
 func _meal_entries() -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	var ids := inv.dish_ids()
+	# 已装填、已获得过的弹药在零库存时仍可查看或卸下；终宴备用冰弹也可装填。
+	if (inv.dishes.has("ice_shot") or hero.staff_ammo == "ice_shot" or hero.staff_ammo_available("ice_shot")) and not ids.has("ice_shot"):
+		ids.append("ice_shot")
+	if chapter == 1 and (inv.dishes.has(FoodData.HEAT_SHOT) or hero.staff_ammo == FoodData.HEAT_SHOT):
+		if not ids.has(FoodData.HEAT_SHOT):
+			ids.append(FoodData.HEAT_SHOT)
 	if not hero.pan_dish.is_empty() and not ids.has(hero.pan_dish):
 		ids.append(hero.pan_dish)
 	for id: String in RunState.guards:
@@ -375,13 +389,36 @@ func _meal_entries() -> Array[Dictionary]:
 			entry.description = data[1]
 		if hero.pan_dish == id:
 			entry.badge = "锅右键 · ×%d" % stock
+		if _is_staff_ammo(id) and hero.staff_ammo == id:
+			entry.badge = ("已装填 · ×%d" if hero.staff_ammo_available(id) else "法杖空仓 · ×%d") % stock
+		if chapter == 3 and id == "ice_shot" and stock == 0 and hero.staff_ammo_available(id):
+			entry.badge = "终宴备用" if hero.staff_ammo != id else "已装填 · 备用"
+			entry.description += " 终宴机关提供备用冰沙弹。"
 		if not paused_before and not (chapter == 2 and id in GUARDS):
 			_set_meal_action(entry, id, equipped)
 		entries.append(entry)
 	return entries
 
 
+func _is_staff_ammo(id: String) -> bool:
+	return id == "ice_shot" or (chapter == 1 and id == FoodData.HEAT_SHOT)
+
+
 func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
+	if _is_staff_ammo(id) and not hero.has_meta("opening_combat"):
+		if hero.staff_ammo == id:
+			entry.action_label = "卸下弹药"
+			entry.action = _unload_staff_ammo
+			return
+		var has_staff: bool = RunState.has_gear("snowleaf") or chapter != 1
+		entry.action_label = "装填到法杖"
+		if has_staff and hero.staff_ammo_available(id):
+			entry.action = _select_staff_ammo.bind(id)
+		elif not has_staff:
+			entry.description += " 先取得红果木杖。"
+		else:
+			entry.description += " 弹药不足，无法装填。"
+		return
 	if not hero.has_meta("opening_combat") and (id == Syrup.SYRUP_DISH or (id == "fire_ring" and (chapter == 2 or not hero.pan_dish.is_empty()))):
 		entry.action_label = "卸下锅料理" if hero.pan_dish == id else "装到锅右键"
 		entry.action = _select_pan_dish.bind(id)
@@ -399,6 +436,19 @@ func _set_meal_action(entry: Dictionary, id: String, equipped: bool) -> void:
 		entry.action_label = "食用"
 		if id != "cold" or hero.pan_heat.wash_left <= 0:
 			entry.action = use_food.bind(id)
+
+
+func _select_staff_ammo(id: String) -> void:
+	if not _is_staff_ammo(id) or not hero.load_staff_ammo(id):
+		return
+	close()
+	notice("已装填法杖 · %s" % dish_name(id))
+
+
+func _unload_staff_ammo() -> void:
+	hero.unload_staff_ammo()
+	close()
+	notice("已卸下法杖弹药")
 
 
 func _select_pan_dish(id: String) -> void:
@@ -460,10 +510,11 @@ func build_guide() -> void:
 		"F1 手册　Esc 设置／关闭",
 		"H 脱困（回到附近安全位置，不重置进度）",
 		"锅　左键挥锅　右键放爆炒火圈",
-		"法杖　按住右键瞄准　左键发射冰沙弹",
+		"法杖　Tab 装填料理　右键瞄准　左键发射",
 		"获得法杖后　滚轮上切法杖，下切锅",
 	]
 	if chapter == 1:
+		shortcuts.append("Tab → 料理　装填冰沙弹／热弹到法杖")
 		shortcuts.append("M 雪原地图　G 雪花指引　J 线索手记")
 		shortcuts.append("Enter 乘坐／下摩天轮")
 		if hero.has_meta("opening_combat"):
@@ -500,6 +551,29 @@ func slider(title: String,group: String,key: String,low: float,high: float,step:
 	control.value=settings.get_value(group,key,initial)
 	body.add_child(control)
 	control.value_changed.connect(func(v): settings.set_value(group,key,v);apply_settings();settings.save("user://kitchen_settings.cfg"))
+
+
+func _build_graphics_settings() -> void:
+	line("第一章画质")
+	var select := OptionButton.new()
+	select.add_item("低 · 流畅优先",0)
+	select.add_item("中 · 平衡",1)
+	select.add_item("高 · 完整效果",2)
+	select.selected = clampi(int(settings.get_value("graphics","quality",1)),0,2)
+	body.add_child(select)
+	select.item_selected.connect(func(index):
+		settings.set_value("graphics","quality",select.get_item_id(index))
+		apply_settings()
+		settings.save("user://kitchen_settings.cfg"))
+	var native := CheckButton.new()
+	native.text = "原生 3D 分辨率（关闭降分辨率）"
+	native.button_pressed = bool(settings.get_value("graphics","native_resolution",false))
+	body.add_child(native)
+	native.toggled.connect(func(enabled):
+		settings.set_value("graphics","native_resolution",enabled)
+		apply_settings()
+		settings.save("user://kitchen_settings.cfg"))
+	line("F3 查看帧率、绘制调用、帧耗时及远景树木批次。")
 
 func recipes() -> Array:
 	if chapter == 1 and RunState.chapter_mode and not RunState.snow_route_unlocked:
@@ -652,8 +726,14 @@ func at_station() -> bool:
 
 func _show_missing_attack_dish(id: String) -> void:
 	match id:
+		"staff_unloaded":
+			notice("法杖尚未装填 · Tab 打开背包「料理」装填弹药")
+			return
 		FoodData.HEAT_SHOT:
-			notice("热弹已用完 · 回迎风试飞高台的补给箱领取")
+			notice("热弹已用完 · 前往圣诞小镇雪夜奇物当铺购买")
+			return
+		"heat_shot_target":
+			notice("热弹 · 请按住右键瞄准积雪")
 			return
 		Syrup.SYRUP_DISH:
 			notice("糖浆已用完 · 用黄油和糖补做焦香糖油")
@@ -687,8 +767,9 @@ func leave_game() -> void:
 	else: get_tree().change_scene_to_file("res://scenes/front_end.tscn")
 
 func _input(event: InputEvent) -> void:
+	if DeathRespawn.active: return
 	if not is_instance_valid(hero): return
-	if chapter == 3 and page=="" and (host.panel.visible or host.map_open or host.design_view): return
+	if chapter == 3 and page=="" and (host.cinematic_active or host.panel.visible or host.map_open or host.design_view): return
 	if chapter == 1 and page=="" and (host.cinematic_entry or host.recipe_arrival_active): return
 	if chapter == 1 and page == "" and host.shelter_dialogue_active and not event.is_action_pressed("pause"):
 		if not event is InputEventKey or (event.keycode != KEY_TAB and event.physical_keycode != KEY_TAB):

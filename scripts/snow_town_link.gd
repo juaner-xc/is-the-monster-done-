@@ -1,4 +1,6 @@
 extends Node3D
+
+const UiSfx := preload("res://scripts/ui_sfx.gd")
 ## 雪原地表的道路、圣诞小镇和公共灶台。
 
 const TOWN_LEVEL := preload("res://scenes/town_level.tscn")
@@ -45,6 +47,8 @@ const DINING_TOWN_PATH: Array[Vector3] = [
 ]
 
 var in_town := false
+var startup_ready := false
+var startup_error := ""
 var _game
 var _town: Node3D
 var _map_board: Node3D
@@ -58,7 +62,7 @@ var _curio_caches: Array[Dictionary] = []
 
 
 func lights_task_text() -> String:
-	if is_instance_valid(_town):
+	if is_instance_valid(_town) and is_instance_valid(_town.lights_errand):
 		return _town.lights_errand.task_text()
 	return ""
 
@@ -101,6 +105,22 @@ func _ready() -> void:
 	add_child(stone)
 	_brick(stone, Vector3(0, 1.12, 0), Vector3(0.83, 2.24, 0.72), Color("647384"))
 	_label(stone, Vector3(0, 1.55, 0.39), "往火山", 37, false)
+	var staged: bool = _game.cinematic_entry
+	var model_scene: PackedScene
+	const MODEL_PATH := "res://preview_asset/model.glb"
+	if staged:
+		CinematicFlow.snow_loading("正在读取圣诞小镇…")
+		if ResourceLoader.load_threaded_request(MODEL_PATH, "PackedScene", false) == OK:
+			while ResourceLoader.load_threaded_get_status(MODEL_PATH) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				await get_tree().process_frame
+			if ResourceLoader.load_threaded_get_status(MODEL_PATH) == ResourceLoader.THREAD_LOAD_LOADED:
+				model_scene = ResourceLoader.load_threaded_get(MODEL_PATH) as PackedScene
+	else:
+		model_scene = load(MODEL_PATH) as PackedScene
+	if model_scene == null:
+		startup_error = "Snow town model failed to load"
+		startup_ready = true
+		return
 	_town = TOWN_LEVEL.instantiate()
 	_town.position = TOWN_CENTER
 	add_child(_town)
@@ -111,15 +131,17 @@ func _ready() -> void:
 		Vector3(1.2, 0, 65) - BONFIRE_SQUARE,
 		TOWN_ENTRANCE - BONFIRE_SQUARE,
 	]
-	_town.build(load("res://preview_asset/model.glb").instantiate(), plaza_transform, plaza_walk)
+	await _town.build(model_scene.instantiate(), plaza_transform, plaza_walk, staged)
 	_town.basis = TOWN_BASIS
 	_build_stove(TOWN_STOVE, "圣诞小镇 · 公共灶台")
 	_build_curio_cache("spring_boots", TOWN_ENTRANCE + Vector3(0, 4.2, 0), "蛙靴跃空 · 空中的旧礼盒", ["flour", "caramel"])
 	_build_curio_cache("clockwork_deer", Vector3(73, 0.9, -53), "机械鹿 · 雪原邮差的行李", ["cream", "sweet_potato"])
 	_build_curio_cache("flying_pan", BONFIRE_SQUARE + Vector3(0, 7.0, 0), "飞行锅 · 高处的节日礼盒", ["fruit", "ice"])
 
+	startup_ready = true
+
 func _process(delta: float) -> void:
-	if not is_instance_valid(_game.player):
+	if not startup_ready or not is_instance_valid(_game.player):
 		return
 	var p: Vector3 = _game.player.global_position
 	_map_board_prompt.visible = RunState.magic_recipe_received and not _game.is_snow_objective_obscured() \
@@ -127,7 +149,7 @@ func _process(delta: float) -> void:
 	_map_board_prompt.text = "F · 查看雪原地图" if RunState.has_snow_hall_route_clue() else "F · 比对旧运输路线图"
 	_update_curio_caches(p)
 	in_town = is_town_position(p)
-	var wind_target := TOWN_WIND_DB if in_town else SNOWFIELD_WIND_DB
+	var wind_target := TOWN_WIND_DB if in_town or _game.cinematic_entry or _game.shelter_active else SNOWFIELD_WIND_DB
 	_snowstorm.volume_db = move_toward(_snowstorm.volume_db, wind_target, WIND_FADE_DB_PER_SECOND * delta)
 	if in_town and not _game.player.has_meta("snow_town_safe"):
 		_game.player.set_meta("snow_town_safe", true)
@@ -166,7 +188,8 @@ func _update_curio_caches(at: Vector3) -> void:
 		var chest: Node3D = entry.node
 		var flag := "curio_cache_" + id
 		chest.visible = RunState.curio_owned.has(id) and not RunState.has_item(flag)
-		if not chest.visible or _game.player.get("_curio_mode") != id:
+		var equipped: bool = _game.player.has_meta("steam_pan_trial") if id == "flying_pan" else _game.player.get("_curio_mode") == id
+		if not chest.visible or not equipped:
 			continue
 		if at.distance_to(chest.global_position) > 1.9:
 			continue
@@ -177,6 +200,7 @@ func _update_curio_caches(at: Vector3) -> void:
 			names.append(FoodData.ingredient_name(ingredient))
 		RunState.save_progress()
 		chest.hide()
+		UiSfx.play_chest(self, "treasure_chest_reveal", "collected_item")
 		_game.hud.show_notice("奇物探险 · 找到旧礼盒：" + "、".join(names))
 
 func is_town_position(at: Vector3, margin := 0.0) -> bool:
@@ -246,7 +270,7 @@ func route_board_position() -> Vector3:
 	return _map_board.global_position
 
 func seller_position() -> Vector3:
-	var seller := _town.get_node_or_null("MatchGirl") as Node3D
+	var seller := _town.get_node_or_null("MatchGirl") as Node3D if is_instance_valid(_town) else null
 	return seller.global_position if seller != null else TOWN_CENTER
 
 func _build_map_board() -> void:

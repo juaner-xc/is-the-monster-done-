@@ -14,7 +14,7 @@ const IDS := [
 	"bell", "bell_cart", "clank", "lid_knock", "plate_clink",
 	"pipe_suck", "valve_turn", "cart_roll", "slime_hit", "slime_die",
 	"player_hurt", "step", "boss_roar", "amb_lava", "pot_bubble", "cook_fail",
-	"ice_crack", "lift_motor", "paper_take",
+	"ice_crack", "lift_motor", "paper_take", "dock_collapse",
 ]
 
 static var _cache: Dictionary = {}
@@ -130,6 +130,14 @@ static func _make(id: String) -> AudioStreamWAV:
 			return _concat([
 				roll(1.15, 0.30),
 				tone([[880.0, 1.0], [1317.0, 0.35], [2203.0, 0.15]], 1.0, 6.0, 0.30),
+			])
+		"dock_collapse":
+			return _concat([
+				sweep(105.0, 39.0, 0.64, 2.1, 0.95, 0.47, 531),
+				noise(0.23, 7.0, 0.90, 532, 0.72),
+				sweep(83.0, 31.0, 0.74, 3.6, 0.85, 0.57, 533),
+				ratchet(0.85, 0.095, 0.55, 534),
+				noise(0.60, 3.8, 0.50, 535, 0.52),
 			])
 		"clank":
 			return sweep(140.0, 55.0, 0.48, 11.0, 0.45, 0.35, 901)

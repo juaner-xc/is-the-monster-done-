@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=4]
+
+[ext_resource type="Script" path="res://scripts/rime_tree_visual.gd" id="1_rime"]
+
+[node name="RimeTree" type="Node3D"]
+script = ExtResource("1_rime")
+trunk_height = 2.9
+trunk_radius = 0.34
+branch_depth = 5
+frost_amount = 1.0
+seed = 41

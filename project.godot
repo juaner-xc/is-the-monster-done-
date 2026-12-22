@@ -21,6 +21,8 @@ CinematicFlow="*res://scripts/cinematic_flow.gd"
 DebugNavigation="*res://scripts/debug_navigation.gd"
 Ch02State="*res://scripts/chapter2/ch02_state.gd"
 AchievementBook="*res://scripts/achievement_book.gd"
+DeathRespawn="*res://scripts/death_respawn.gd"
+CharacterVoiceManager="*res://scripts/character_voice_manager.gd"
 
 [display]
 

@@ -1,6 +1,5 @@
 extends CharacterBody3D
 const UiSfx := preload("res://scripts/ui_sfx.gd")
-const Steam := preload("res://scripts/snow_steam.gd")
 const Syrup := preload("res://scripts/cooking_syrup.gd")
 ## 战斗数值统一在 combat_balance.gd 里调，不要在本地写死。
 const Balance := preload("res://scripts/combat_balance.gd")
@@ -11,10 +10,7 @@ const JUMP_SPEED := 7.2
 var _jumping := false
 var _curio_mode := ""
 var _curio_model: Node3D
-var _curio_steam_jets: Array[CPUParticles3D] = []
 var _curio_air_jump := false
-var _curio_flight_floor := 0.0
-var _curio_flight_landing := false
 var _curio_stride := 0.0
 var _curio_rider_height := 0.85
 
@@ -58,6 +54,9 @@ var active_recipes: Array[String] = []
 
 var travel_combat := false
 var staff_mode := false
+# 法杖弹药由玩家选择，不再由瞄准的地面自动切换。
+var staff_ammo := ""
+var staff_reload_left := 0.0
 var pan_dish := ""
 var cooking := false
 var input_latch := false
@@ -75,6 +74,7 @@ var dodge_time := 0.0
 var dodge_direction := Vector3.ZERO
 var dodge_side := 1.0 # 无左右输入时沿用上次侧闪方向，首次默认右侧
 var invulnerable_time := 0.0
+var respawn_grace := 0.0
 var dodge_invulnerable_time := 0.0
 var camera: Camera3D
 var visual_root: Node3D
@@ -108,6 +108,26 @@ var _ladder_search_left := 0.0
 var _action_flash_mesh: CylinderMesh
 var _climb_dir := Vector3.UP
 var _ladder_lock := 0.0  # 到顶翻越后的爬梯锁定，防止在坡顶被重新吸附
+
+## ---- 冰湖落水/游泳/湿身（模型与动画沿用 HeroMotion.swim） ----
+enum LakeState { NONE, FALLING, SWIMMING, CLIMBING }
+const LAKE_SWIM_SPEED := 2.8
+const LAKE_SWIM_IMMERSION := 0.62
+const LAKE_FALL_TIME := 0.34
+const LAKE_CLIMB_TIME := 0.45
+const LAKE_WET_TIME := 9.0
+const LAKE_WET_SLOW := 0.82
+var _lake_state: int = LakeState.NONE
+var _lake_state_time := 0.0
+var _lake_swim_time := 0.0
+var _lake_fall_start_y := 0.0
+var _lake_climb_from := Vector3.ZERO
+var _lake_climb_to := Vector3.ZERO
+var _lake_wet_time := 0.0
+var _lake_wet_label_time := 0.0
+var _lake_step_clock := 0.0
+var _lake_drip: CPUParticles3D
+var _lake_wet_label: Label3D
 
 var _ice_shot_count := 0
 var footstep_timer := 0.0
@@ -147,12 +167,16 @@ func _ready() -> void:
 	water_zone = get_tree().get_first_node_in_group("water_zone")
 
 func _physics_process(delta: float) -> void:
+	respawn_grace = maxf(0.0, respawn_grace - delta)
 	pan_heat.tick(delta, not staff_mode)
 	if has_meta("steam_pan_trial") and health > 0.0:
 		var trial: Node = get_meta("steam_pan_trial")
 		if is_instance_valid(trial):
 			attack_cooldown = maxf(0.0, attack_cooldown - delta)
-			_try_mounted_heat_shot()
+			invulnerable_time = maxf(0.0, invulnerable_time - delta)
+			_tick_kitchen(delta)
+			if hero_motion != null:
+				hero_motion.update(0.0, move_speed, 0.0, false)
 			trial.fly_step(self, delta)
 			return
 		remove_meta("steam_pan_trial")
@@ -178,6 +202,7 @@ func _physics_process(delta: float) -> void:
 	dodge_cooldown = maxf(0.0, dodge_cooldown - delta)
 	invulnerable_time = maxf(0.0, invulnerable_time - delta)
 	dodge_invulnerable_time = maxf(0.0, dodge_invulnerable_time - delta)
+	_update_lake_wet(delta)
 	if health_regeneration > 0.0 and health < max_health:
 		health = minf(max_health, health + health_regeneration * delta)
 
@@ -193,11 +218,14 @@ func _physics_process(delta: float) -> void:
 
 	if not _curio_mode.is_empty() and (not _curio_allowed(_curio_mode) or not RunState.curio_owned.has(_curio_mode)):
 		_clear_curio()
-	if _curio_mode in ["clockwork_deer", "flying_pan"]:
+	if _curio_mode == "clockwork_deer":
 		_end_spring_swim()
 		_curio_move(movement, delta)
 		return
 	if _update_hot_spring(movement, delta):
+		return
+	# ---- 冰湖：落水下沉 / 游泳 / 爬回冰面 ----
+	if _update_lake_state(movement, delta):
 		return
 	# ---- 爬梯 ----
 	if _ladder_lock > 0.0:
@@ -271,27 +299,22 @@ func _physics_process(delta: float) -> void:
 		velocity.z = dodge_direction.z * move_speed * mult
 
 	else:
-		velocity.x = movement.x * move_speed
-		velocity.z = movement.z * move_speed
-	# 涉水检测：判断玩家是否进入湖区并取该点水深
+		var ground_speed := move_speed * (LAKE_WET_SLOW if _lake_wet_time > 0.0 else 1.0)
+		velocity.x = movement.x * ground_speed
+		velocity.z = movement.z * ground_speed
+	# 冰湖检测：冰面可正常行走并累积裂纹；踩到泉眼或冰洞则落水
 	in_water = false
 	water_depth = 0.0
-	if water_zone != null:
-		var dd: float = water_zone.depth_at(global_position)
-		if dd >= 0.0 and not Syrup.supports(self):
-			in_water = true
-			water_depth = dd
+	if water_zone != null and not Syrup.supports(self) and water_zone.is_on_lake(global_position):
+		if water_zone.ice_is_solid(global_position):
+			if water_zone.ice_underfoot(global_position, delta, Vector2(velocity.x, velocity.z).length(), is_on_floor()):
+				_begin_lake_fall()
+				return
+		else:
+			_begin_lake_fall()
+			return
 	if in_water:
-		# 水阻力：越深移动越慢（浅滩蹚行 ~0.5，深处 ~0.32）
-		var sf: float = lerp(0.5, 0.32, clampf((water_depth - 0.12) / (water_zone.max_depth - 0.12), 0.0, 1.0))
-		velocity.x *= sf
-		velocity.z *= sf
 		water_column.visible = true
-		# 水线高度随水深平滑变化：岸边只没脚踝，湖心没到胸口
-		var target_h: float = clampf(0.4 + water_depth * 0.5, 0.4, 1.25)
-		water_col_h = lerpf(water_col_h, target_h, minf(delta * 8.0, 1.0))
-		water_column.scale = Vector3(1.0, water_col_h / 1.3, 1.0)
-		water_column.position.y = water_col_h * 0.5
 	else:
 		water_column.visible = false
 		water_col_h = 0.0
@@ -313,6 +336,10 @@ func _physics_process(delta: float) -> void:
 		footstep_timer -= delta
 		if footstep_timer <= 0.0:
 			footstep_timer = lerpf(0.52, 0.30, clampf(hs / maxf(move_speed, 0.01), 0.0, 1.0))
+			if water_zone != null and water_zone.is_on_lake(global_position) and water_zone.ice_is_solid(global_position):
+				if water_zone.ice_footstep(global_position, hs / maxf(move_speed, 0.01)):
+					_begin_lake_fall()
+					return
 			if footstep_player != null and not footstep_player.playing:
 				footstep_player.pitch_scale = 1.0 + randf_range(-0.12, 0.12)
 				footstep_player.play()
@@ -321,6 +348,10 @@ func _physics_process(delta: float) -> void:
 	_update_guard_foot_dust(previous_vertical_speed)
 	if _jumping and is_on_floor() and velocity.y <= 0.0:
 		_jumping = false
+		if water_zone != null and water_zone.is_on_lake(global_position) and water_zone.ice_is_solid(global_position):
+			if water_zone.ice_landing(global_position, absf(previous_vertical_speed)):
+				_begin_lake_fall()
+				return
 		if not dodge_presentation.active:
 			dodge_presentation.land()
 	if dodge_presentation.active:
@@ -345,12 +376,8 @@ func _physics_process(delta: float) -> void:
 		attack_cooldown = Balance.SWING_INTERVAL
 		skill_cooldown = maxf(skill_cooldown, Balance.SHARED_LOCK)
 		if travel_combat and staff_mode:
-			if _try_steam_pan_heat_shot():
+			if _fire_staff_ammo():
 				return
-			if spend_dish("ice_shot"):
-				_fire_projectile()
-			elif Input.is_action_just_pressed("basic_attack"):
-				attack_dish_missing.emit("ice_shot")
 		else:
 			_basic_attack()
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("main_skill") and skill_cooldown <= 0.0:
@@ -397,6 +424,7 @@ var _energy_shield: Node3D = null
 func take_damage(amount: float) -> void:
 	if health <= 0.0 or has_meta("snow_shelter"):
 		return
+	if respawn_grace > 0.0: return
 	if invulnerable_time > 0.0:
 		if amount > 0.0 and dodge_time > 0.0 and dodge_invulnerable_time > 0.0:
 			dodge_presentation.confirm_evade()
@@ -407,12 +435,13 @@ func take_damage(amount: float) -> void:
 		crust_hits -= 1
 	play_hero_action(&"Hurt")
 	invulnerable_time = 0.32
-	health -= amount * (1.0 - damage_reduction)
+	health = maxf(0.0, health - amount * (1.0 - damage_reduction))
 	_pulse_shield()
 	_spawn_action_flash(Color(1.0, 0.12, 0.08, 0.62), 1.15, 0.22)
 	camera_shake_requested.emit(0.34, 0.24)
 	health_changed.emit(maxf(health, 0.0), max_health)
 	if health <= 0.0:
+		_cancel_lake_state()
 		died.emit()
 	elif amount > 0.0:
 		pan_heat.adjust(6.0)
@@ -465,6 +494,8 @@ func _pulse_shield() -> void:
 
 
 func heal(amount: float) -> void:
+	if health <= 0.0 and DeathRespawn.active:
+		return
 	health = minf(max_health, health + amount)
 	health_changed.emit(health, max_health)
 
@@ -529,20 +560,69 @@ func can_board_steam_pan() -> bool:
 		and not input_latch and not has_meta("opening_combat") and not has_meta("steam_pan_trial")
 
 
-func can_aim_steam_pan() -> bool:
-	return _curio_mode == "flying_pan" or has_meta("steam_pan_trial")
+func staff_ammo_available(id: String) -> bool:
+	return id in ["ice_shot", FoodData.HEAT_SHOT] and RunState.cooking_inventory.dish_count(id) > 0
 
 
-func _try_mounted_heat_shot() -> void:
-	if attack_cooldown <= 0.0 and Input.is_action_pressed("basic_attack") and _try_steam_pan_heat_shot(true):
-		attack_cooldown = Balance.SWING_INTERVAL
+func load_staff_ammo(id: String) -> bool:
+	if not staff_ammo_available(id):
+		return false
+	staff_ammo = id
+	staff_mode = true
+	staff_reload_left = 0.0
+	return true
 
 
-func _try_steam_pan_heat_shot(mounted := false) -> bool:
-	if has_meta("opening_combat") or input_latch or not Input.is_action_pressed("main_skill"):
+func unload_staff_ammo() -> void:
+	staff_ammo = ""
+	if hero_motion != null:
+		hero_motion.wardrobe.update_staff_ammo("", 0.0)
+
+
+func _staff_ammo_fired() -> void:
+	staff_reload_left = 0.18
+	if hero_motion != null:
+		hero_motion.wardrobe.update_staff_ammo("", 0.0)
+
+
+func _fire_staff_ammo() -> bool:
+	if has_meta("steam_pan_trial"):
+		return true
+	if staff_ammo.is_empty():
+		if Input.is_action_just_pressed("basic_attack"):
+			attack_dish_missing.emit("staff_unloaded")
+		return true
+	# 终宴大厅的专属蒸汽机关仍由子类接管。
+	if _try_steam_pan_heat_shot():
+		return true
+	if staff_ammo == FoodData.HEAT_SHOT:
+		# 热弹没有有效目标时也不允许自动改发冰沙弹。
+		if Input.is_action_just_pressed("basic_attack"):
+			attack_dish_missing.emit("heat_shot_target")
+		return true
+	if spend_dish("ice_shot"):
+		_fire_projectile()
+		_staff_ammo_fired()
+	elif Input.is_action_just_pressed("basic_attack"):
+		attack_dish_missing.emit("ice_shot")
+	return false
+
+
+func _try_steam_pan_heat_shot() -> bool:
+	if has_meta("steam_pan_trial"):
+		return false
+	if not staff_mode or staff_ammo != FoodData.HEAT_SHOT:
+		return false
+	if has_meta("opening_combat") or input_latch:
 		return false
 	var trial := get_tree().get_first_node_in_group("steam_pan_trial")
 	if trial == null:
+		return false
+	if RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT) <= 0:
+		if Input.is_action_just_pressed("basic_attack"):
+			attack_dish_missing.emit(FoodData.HEAT_SHOT)
+		return true
+	if not Input.is_action_pressed("main_skill"):
 		return false
 	var hit: Dictionary = trial.aimed_heat_target(self, camera)
 	if hit.is_empty():
@@ -551,13 +631,13 @@ func _try_steam_pan_heat_shot(mounted := false) -> bool:
 		if Input.is_action_just_pressed("basic_attack"):
 			attack_dish_missing.emit(FoodData.HEAT_SHOT)
 		return true
-	var muzzle := global_position + Vector3.UP * (1.42 if mounted else 0.75)
+	var muzzle := staff_shot_origin()
 	var target: Vector3 = hit.position - hit.normal * 0.08
 	var projectile := PROJECTILE_SCENE.instantiate()
 	get_tree().current_scene.add_child(projectile)
 	projectile.configure_heat_shot(muzzle, muzzle.direction_to(target), self)
-	if not mounted:
-		play_hero_action(&"Cast")
+	play_hero_action(&"Cast")
+	_staff_ammo_fired()
 	return true
 
 
@@ -582,10 +662,10 @@ func _fire_projectile() -> void:
 		RunState.save_progress()
 		_spawn_action_flash(Color("ffb45d"), 1.1, 0.4)
 	_spawn_action_flash(Color(0.44, 0.82, 1.0, 0.42), 0.52, 0.16)
-	var muzzle := global_position + Vector3.UP * 0.75
+	var muzzle := staff_shot_origin() if travel_combat and staff_mode else global_position + Vector3.UP * 0.75
 	var forward := -global_transform.basis.z
 	if travel_combat:
-		forward = _aim_direction()
+		forward = _aim_direction(muzzle)
 	var recipe_slow := 0.4 if travel_combat else slow_strength
 	if can_trigger_recipe and active_recipes.has("ice_shot"):
 		recipe_slow = maxf(recipe_slow, 0.4)
@@ -653,8 +733,12 @@ func _find_ice_shot_target(forward: Vector3) -> Node3D:
 ## 否则以准星射出的射线命中的地形/墙体为准，打空则沿视线飞出。
 ## 旧写法把“相机前方 40 米处”当作瞄准点，相机带俯角时该点已在地下，
 ## 冰矛出膛即下扎，飞出几米就钻到地底，于是只剩贴脸才打得到。
-func _aim_direction() -> Vector3:
-	var muzzle := global_position + Vector3.UP * 0.75
+func staff_shot_origin() -> Vector3:
+	var fallback := global_position + Vector3.UP * 0.75
+	return hero_motion.wardrobe.ammo_origin(fallback) if hero_motion != null else fallback
+
+
+func _aim_direction(muzzle: Vector3) -> Vector3:
 	var flat := -global_transform.basis.z
 	flat.y = 0.0
 	flat = flat.normalized() if flat.length_squared() > 0.001 else Vector3.FORWARD
@@ -768,6 +852,255 @@ func _end_spring_swim() -> void:
 	water_depth = 0.0
 
 
+# ---------------------------------------------------------------- 冰湖落水 / 游泳 / 爬回冰面
+
+func _begin_lake_fall() -> void:
+	if _lake_state != LakeState.NONE or water_zone == null:
+		return
+	_lake_state = LakeState.FALLING
+	_lake_state_time = 0.0
+	_lake_swim_time = 0.0
+	_lake_step_clock = 0.0
+	_lake_fall_start_y = global_position.y
+	collision_mask = 0
+	velocity = Vector3.ZERO
+	in_water = true
+	water_depth = 1.2
+	_jumping = false
+	if dodge_time > 0.0:
+		dodge_time = 0.0
+		dodge_presentation.cancel()
+		_finish_dodge(false)
+	if climbing:
+		climbing = false
+	water_column.hide()
+	_lake_wet_time = LAKE_WET_TIME
+	if _lake_wet_label != null:
+		_lake_wet_label.visible = false
+	_lake_wet_label_time = 0.0
+	water_zone.ice_player_entered_water(global_position)
+	water_zone.ice_set_underwater(true, global_position)
+	water_zone.ice_set_swimmer(global_position, true)
+	camera_shake_requested.emit(0.18, 0.22)
+
+
+func _cancel_lake_state() -> void:
+	if _lake_state == LakeState.NONE:
+		return
+	_lake_state = LakeState.NONE
+	_lake_state_time = 0.0
+	collision_mask = 3
+	in_water = false
+	water_depth = 0.0
+	if water_zone != null:
+		water_zone.ice_set_underwater(false)
+		water_zone.ice_set_swimmer(global_position, false)
+
+
+func _lake_water_open(pos: Vector3) -> bool:
+	if water_zone == null:
+		return false
+	if not water_zone.is_on_lake(pos):
+		return false
+	return not water_zone.ice_is_solid(pos)
+
+
+func _update_lake_state(movement: Vector3, delta: float) -> bool:
+	if _lake_state == LakeState.NONE or water_zone == null:
+		return false
+	_lake_state_time += delta
+	in_water = true
+	water_column.hide()
+	if _lake_state == LakeState.FALLING:
+		var t := clampf(_lake_state_time / LAKE_FALL_TIME, 0.0, 1.0)
+		var sink_y: float = water_zone.surface_y - LAKE_SWIM_IMMERSION
+		global_position.y = lerpf(_lake_fall_start_y, sink_y, t * t)
+		velocity = Vector3.ZERO
+		water_zone.ice_set_underwater(true, global_position)
+		water_zone.ice_set_swimmer(global_position, true)
+		if hero_motion != null:
+			hero_motion.update(0.0, move_speed, -5.0, false)
+		if t >= 1.0:
+			_lake_state = LakeState.SWIMMING
+			_lake_state_time = 0.0
+			_lake_swim_time = 0.0
+		return true
+	if _lake_state == LakeState.SWIMMING:
+		_lake_swim_time += delta
+		water_depth = 1.2
+		velocity.x = move_toward(velocity.x, movement.x * LAKE_SWIM_SPEED, 14.0 * delta)
+		velocity.z = move_toward(velocity.z, movement.z * LAKE_SWIM_SPEED, 14.0 * delta)
+		var pos := global_position
+		var next := pos + Vector3(velocity.x, 0.0, velocity.z) * delta
+		if not _lake_water_open(next):
+			var try_x := Vector3(next.x, pos.y, pos.z)
+			var try_z := Vector3(pos.x, pos.y, next.z)
+			if _lake_water_open(try_x):
+				next = try_x
+				velocity.z = 0.0
+			elif _lake_water_open(try_z):
+				next = try_z
+				velocity.x = 0.0
+			else:
+				next = pos
+				velocity.x = 0.0
+				velocity.z = 0.0
+		var bob := sin(_lake_swim_time * 3.1) * 0.035
+		var float_y: float = water_zone.surface_y - LAKE_SWIM_IMMERSION + bob
+		next.y = lerpf(pos.y, float_y, 1.0 - exp(-8.0 * delta))
+		global_position = next
+		_update_facing(movement, delta)
+		var planar := Vector2(velocity.x, velocity.z).length()
+		if hero_motion != null:
+			hero_motion.swim(planar)
+		water_zone.ice_set_underwater(true, global_position)
+		water_zone.ice_set_swimmer(global_position, true)
+		_lake_step_clock = maxf(0.0, _lake_step_clock - delta)
+		if _lake_step_clock <= 0.0 and planar > 0.5:
+			_lake_step_clock = 0.55
+			water_zone.ice_swim_ripple(global_position)
+		if Input.is_action_just_pressed("jump"):
+			var exit_point := _find_lake_exit(movement)
+			if exit_point != Vector3.INF:
+				_begin_lake_climb(exit_point)
+		if travel_combat:
+			_tick_kitchen(delta)
+		_jumping = false
+		return true
+	if _lake_state == LakeState.CLIMBING:
+		var t := clampf(_lake_state_time / LAKE_CLIMB_TIME, 0.0, 1.0)
+		var flat := _lake_climb_from.lerp(_lake_climb_to, t)
+		global_position = Vector3(flat.x, lerpf(_lake_climb_from.y, _lake_climb_to.y, t) + sin(t * PI) * 0.45, flat.z)
+		velocity = Vector3.ZERO
+		if hero_motion != null:
+			hero_motion.update(0.0, move_speed, 0.0, true)
+		if t >= 1.0:
+			_finish_lake_climb()
+		return true
+	return false
+
+
+## 从落水点朝移动方向（或面朝方向）找一个可站立的冰面/岸边落点。
+func _find_lake_exit(movement: Vector3) -> Vector3:
+	var forward := movement
+	forward.y = 0.0
+	if forward.length_squared() < 0.04:
+		forward = Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))
+	forward = forward.normalized()
+	var base := global_position
+	for step in 9:
+		var angle_offset := 0.0
+		if step > 0:
+			angle_offset = float((step + 1) / 2) * 0.42 * (1.0 if step % 2 == 1 else -1.0)
+		var dir := forward.rotated(Vector3.UP, angle_offset)
+		for dist in [0.9, 1.3, 1.7, 2.1, 2.5, 2.9]:
+			var candidate := base + dir * float(dist)
+			candidate.y = 0.0
+			if water_zone.depth_at(candidate) < 0.0:
+				return Vector3(candidate.x, 0.06, candidate.z)
+			if water_zone.is_on_bridge(candidate):
+				continue
+			if water_zone.ice_is_solid(candidate):
+				return Vector3(candidate.x, water_zone.surface_y + 0.02, candidate.z)
+	return Vector3.INF
+
+
+func _begin_lake_climb(target: Vector3) -> void:
+	_lake_state = LakeState.CLIMBING
+	_lake_state_time = 0.0
+	_lake_climb_from = global_position
+	_lake_climb_to = target
+	var flat := target - global_position
+	flat.y = 0.0
+	if flat.length_squared() > 0.001:
+		rotation.y = atan2(-flat.x, -flat.z)
+	velocity = Vector3.ZERO
+	water_zone.ice_set_underwater(false)
+	water_zone.ice_set_swimmer(global_position, false)
+	if hero_motion != null:
+		hero_motion.action = &""
+
+
+func _finish_lake_climb() -> void:
+	_lake_state = LakeState.NONE
+	_lake_state_time = 0.0
+	global_position = _lake_climb_to
+	velocity = Vector3.ZERO
+	collision_mask = 3
+	in_water = false
+	water_depth = 0.0
+	_lake_wet_time = LAKE_WET_TIME
+	_lake_wet_label_time = 2.8
+	if _lake_drip != null:
+		_lake_drip.emitting = true
+	if _lake_wet_label != null:
+		_lake_wet_label.visible = true
+		_lake_wet_label.modulate.a = 1.0
+	if water_zone != null:
+		water_zone.ice_set_underwater(false)
+		water_zone.ice_set_swimmer(global_position, false)
+		water_zone.ice_swim_ripple(global_position)
+	if hero_motion != null:
+		hero_motion.update(0.0, move_speed, 0.0, false)
+
+
+func _update_lake_wet(delta: float) -> void:
+	if _lake_wet_time > 0.0 and _lake_state == LakeState.NONE:
+		_lake_wet_time = maxf(0.0, _lake_wet_time - delta)
+		if _lake_wet_time <= 0.0 and _lake_drip != null:
+			_lake_drip.emitting = false
+	if _lake_wet_label_time > 0.0:
+		_lake_wet_label_time = maxf(0.0, _lake_wet_label_time - delta)
+		if _lake_wet_label != null:
+			_lake_wet_label.modulate.a = clampf(_lake_wet_label_time / 0.7, 0.0, 1.0)
+			if _lake_wet_label_time <= 0.0:
+				_lake_wet_label.visible = false
+
+
+func _build_lake_wet_fx() -> void:
+	# 湿身：从身上滴落的水珠 + 状态提示
+	_lake_drip = CPUParticles3D.new()
+	_lake_drip.name = "WetDrips"
+	_lake_drip.amount = 16
+	_lake_drip.lifetime = 0.62
+	_lake_drip.emitting = false
+	_lake_drip.local_coords = false
+	_lake_drip.position = Vector3(0.0, 1.15, 0.0)
+	_lake_drip.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_lake_drip.emission_sphere_radius = 0.42
+	_lake_drip.direction = Vector3.DOWN
+	_lake_drip.spread = 22.0
+	_lake_drip.gravity = Vector3(0.0, -9.0, 0.0)
+	_lake_drip.initial_velocity_min = 0.15
+	_lake_drip.initial_velocity_max = 0.55
+	_lake_drip.scale_amount_min = 0.6
+	_lake_drip.scale_amount_max = 1.2
+	var drip_mesh := SphereMesh.new()
+	drip_mesh.radius = 0.032
+	drip_mesh.height = 0.10
+	drip_mesh.radial_segments = 6
+	drip_mesh.rings = 3
+	var drip_mat := StandardMaterial3D.new()
+	drip_mat.albedo_color = Color(0.74, 0.90, 1.0, 0.78)
+	drip_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	drip_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drip_mesh.material = drip_mat
+	_lake_drip.mesh = drip_mesh
+	add_child(_lake_drip)
+	_lake_wet_label = Label3D.new()
+	_lake_wet_label.name = "WetLabel"
+	_lake_wet_label.text = "湿身 · 移速下降"
+	_lake_wet_label.font_size = 34
+	_lake_wet_label.outline_size = 8
+	_lake_wet_label.pixel_size = 0.006
+	_lake_wet_label.modulate = Color("bfe8ff")
+	_lake_wet_label.outline_modulate = Color("1c3140")
+	_lake_wet_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_lake_wet_label.position = Vector3(0.0, 2.55, 0.0)
+	_lake_wet_label.visible = false
+	add_child(_lake_wet_label)
+
+
 func _update_locomotion() -> void:
 	if hero_motion != null:
 		var vertical := 0.0 if is_on_floor() else velocity.y
@@ -802,10 +1135,8 @@ func _clear_curio() -> void:
 	if is_instance_valid(_curio_model):
 		_curio_model.queue_free()
 	_curio_model = null
-	_curio_steam_jets.clear()
 	_curio_mode = ""
 	_curio_air_jump = false
-	_curio_flight_landing = false
 	if is_instance_valid(visual_root):
 		visual_root.position.y = 0.85
 
@@ -817,20 +1148,21 @@ func _curio_allowed(id: String) -> bool:
 	return has_meta("snow_town_safe")
 
 func _toggle_curio(id: String) -> void:
+	if id == "flying_pan":
+		return # One shared steam controller handles all flight.
+	if _lake_state != LakeState.NONE:
+		return
 	if not is_physics_processing() or not _curio_allowed(id) or not RunState.curio_owned.has(id):
 		return
 	if cooking or climbing or dodge_time > 0.0 or health <= 0.0:
 		return
 	if _curio_mode == id:
-		if id == "flying_pan" and not is_on_floor():
-			_curio_flight_landing = true
-		else:
-			_clear_curio()
+		_clear_curio()
 		return
 	if not is_on_floor():
 		return
 	_clear_curio()
-	var filenames := {"spring_boots":"spring_frog_boots.glb", "clockwork_deer":"caramel_clockwork_deer.glb", "flying_pan":"windward_flying_pan.glb"}
+	var filenames := {"spring_boots":"spring_frog_boots.glb", "clockwork_deer":"caramel_clockwork_deer.glb"}
 	var packed := load("res://assets/town_props/curio/" + str(filenames[id])) as PackedScene
 	if packed == null:
 		return
@@ -847,17 +1179,7 @@ func _toggle_curio(id: String) -> void:
 	elif id == "clockwork_deer":
 		_curio_model.scale = Vector3.ONE * 0.78
 		visual_root.position.y = 2.43
-	else:
-		_curio_model.scale = Vector3.ONE * 0.86
-		visual_root.position.y = 1.49
-		_curio_flight_floor = global_position.y
-		_curio_flight_landing = false
-		for x in [-0.69, 0.69]:
-			for z in [-0.58, 0.58]:
-				var outlet := Vector3(x, 0.14, z)
-				var direction := Vector3(x * 0.43, -1.0, z * 0.4).normalized()
-				_curio_steam_jets.append(Steam.add_jet(_curio_model, outlet, direction))
-	if id in ["clockwork_deer", "flying_pan"] and hero_motion != null:
+	if id == "clockwork_deer" and hero_motion != null:
 		hero_motion.action = &""
 		hero_motion.perform(&"PianoRest")
 		hero_motion.player.advance(0.1)
@@ -865,53 +1187,29 @@ func _toggle_curio(id: String) -> void:
 		var bone := hero_motion.skeleton.find_bone("Thigh.L")
 		if bone >= 0:
 			var hip := hero_motion.skeleton.to_global(hero_motion.skeleton.get_bone_global_pose(bone).origin)
-			var seat := 2.01 * 0.78 if id == "clockwork_deer" else 0.89 * 0.86
+			var seat := 2.01 * 0.78
 			visual_root.position.y += clampf(global_position.y + seat + 0.13 - hip.y, -0.55, 0.55)
 	_curio_rider_height = visual_root.position.y
 
 
 func _curio_move(movement: Vector3, delta: float) -> void:
-	var riding_deer := _curio_mode == "clockwork_deer"
-	var speed := 11.8 if riding_deer else 8.5
-	if not riding_deer and Input.is_physical_key_pressed(KEY_SHIFT):
-		speed = 12.3
-	if _curio_flight_landing:
-		movement = Vector3.ZERO
-	velocity.x = move_toward(velocity.x, movement.x * speed, delta * 22.0)
-	velocity.z = move_toward(velocity.z, movement.z * speed, delta * 22.0)
-	if riding_deer:
-		if Input.is_action_just_pressed("jump") and is_on_floor():
-			velocity.y = 8.6
-		elif is_on_floor() and velocity.y <= 0.0:
-			velocity.y = -0.8
-		else:
-			velocity.y -= gravity * delta
+	velocity.x = move_toward(velocity.x, movement.x * 11.8, delta * 22.0)
+	velocity.z = move_toward(velocity.z, movement.z * 11.8, delta * 22.0)
+	if Input.is_action_just_pressed("jump") and is_on_floor():
+		velocity.y = 8.6
+	elif is_on_floor() and velocity.y <= 0.0:
+		velocity.y = -0.8
 	else:
-		var desired_y := 0.0
-		if _curio_flight_landing or Input.is_physical_key_pressed(KEY_CTRL):
-			desired_y = -3.8
-		elif Input.is_physical_key_pressed(KEY_SPACE) and global_position.y < _curio_flight_floor + 11.0:
-			desired_y = 4.0
-		velocity.y = move_toward(velocity.y, desired_y, delta * 10.0)
+		velocity.y -= gravity * delta
 	move_and_slide()
-	if not riding_deer:
-		for jet in _curio_steam_jets:
-			jet.emitting = not is_on_floor() or velocity.y > 0.25
-		_try_mounted_heat_shot()
 	if movement.length_squared() > 0.02:
 		var angle := atan2(-movement.x, -movement.z)
 		rotation.y = lerp_angle(rotation.y, angle, 1.0-exp(-8.0*delta))
 	_curio_stride += delta * (7.0 if movement.length_squared() > 0.05 else 2.0)
 	if is_instance_valid(_curio_model):
-		if riding_deer:
-			var bounce := 0.045 * absf(sin(_curio_stride))
-			_curio_model.position.y = bounce
-			visual_root.position.y = _curio_rider_height + bounce
-		else:
-			_curio_model.rotation.z = lerpf(_curio_model.rotation.z, -movement.x * 0.12, delta*5.0)
-	if _curio_flight_landing and is_on_floor():
-		_clear_curio()
-		return
+		var bounce := 0.045 * absf(sin(_curio_stride))
+		_curio_model.position.y = bounce
+		visual_root.position.y = _curio_rider_height + bounce
 	if hero_motion != null:
 		hero_motion.update(0.0, move_speed, 0.0, false)
 
@@ -919,8 +1217,8 @@ func _curio_move(movement: Vector3, delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if has_meta("steam_pan_trial"):
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Z, KEY_X, KEY_C]:
-		var item: String = {KEY_Z:"spring_boots", KEY_X:"clockwork_deer", KEY_C:"flying_pan"}[event.physical_keycode]
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Z, KEY_X]:
+		var item: String = {KEY_Z:"spring_boots", KEY_X:"clockwork_deer"}[event.physical_keycode]
 		if has_meta("snow_town_safe") and RunState.curio_owned.has(item):
 			_toggle_curio(item)
 			get_viewport().set_input_as_handled()
@@ -1060,6 +1358,7 @@ ALPHA = base_alpha * fade_top * fade_bot;
 	water_column.material_override = col_mat
 	water_column.visible = false
 	add_child(water_column)
+	_build_lake_wet_fx()
 
 
 func _configure_skin_materials(model: Node) -> void:
@@ -1099,6 +1398,7 @@ func _play_pan_swing() -> void:
 
 
 func _play_dodge_visual() -> void:
+	CharacterVoiceManager.play_reaction("naiwa_dodge")
 	if hero_motion != null:
 		play_hero_action(&"SpinDodge")
 	elif animation_player != null and not dodge_clip.is_empty():
@@ -1114,6 +1414,10 @@ func _finish_dodge(landed: bool) -> void:
 		hero_motion.end_dodge()
 	elif animation_player != null and not idle_clip.is_empty():
 		animation_player.play(idle_clip, 0.12)
+	if landed and _lake_state == LakeState.NONE and water_zone != null \
+			and water_zone.is_on_lake(global_position) and water_zone.ice_is_solid(global_position):
+		if water_zone.ice_landing(global_position, 6.0):
+			_begin_lake_fall()
 
 
 func _spawn_action_flash(color: Color, radius: float, duration: float) -> void:
@@ -1229,7 +1533,7 @@ func _spawn_ripple() -> void:
 
 
 func _on_pan_burned() -> void:
-	if health <= 0.0:
+	if health <= 0.0 or respawn_grace > 0.0:
 		return
 	health = maxf(0.0, health - max_health * 0.15)
 	_spawn_action_flash(Color("ff351f"), 1.2, 0.35)
@@ -1262,7 +1566,9 @@ func meal_power() -> float:
 func kitchen_status() -> String:
 	if cooking:
 		return "备餐中…"
-	var id := "ice_shot" if staff_mode else (pan_dish if not pan_dish.is_empty() else "fire_ring")
+	var id := staff_ammo if staff_mode else (pan_dish if not pan_dish.is_empty() else "fire_ring")
+	if id.is_empty():
+		return "法杖未装填 · Tab"
 	return "%s  × %d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
 
 func _tick_kitchen(delta: float) -> void:
@@ -1287,8 +1593,11 @@ func _tick_kitchen(delta: float) -> void:
 	if hero_motion != null:
 		hero_motion.wardrobe.combat_mode = "staff" if staff_mode else "pan"
 		hero_motion.wardrobe.update(hero_motion.current, false)
+		staff_reload_left = maxf(0.0, staff_reload_left - delta)
+		var loaded := staff_ammo if staff_mode and staff_reload_left <= 0.0 and staff_ammo_available(staff_ammo) else ""
+		hero_motion.wardrobe.update_staff_ammo(loaded, delta)
 	if camera != null:
-		camera.fov = lerpf(camera.fov, 50.0 if staff_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))
+		camera.fov = lerpf(camera.fov, 50.0 if staff_mode and not has_meta("steam_pan_trial") and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))
 	_update_shield_visual()
 
 
@@ -1386,3 +1695,40 @@ func _update_guard_foot_dust(previous_vertical_speed: float) -> void:
 	if on_floor and not _guard_was_on_floor:
 		_guard_foot_dust.land(foot_pos, clampf(absf(previous_vertical_speed), 3.0, 12.0))
 	_guard_was_on_floor = on_floor
+
+func restore_checkpoint(at: Vector3) -> void:
+	var trial := get_tree().get_first_node_in_group("steam_pan_trial")
+	if is_instance_valid(trial):
+		trial.reset_flight()
+	_clear_curio()
+	_cancel_lake_state()
+	_end_spring_swim()
+	_spring_launch_time = 0.0
+	_lake_wet_time = 0.0
+	climbing = false
+	_jumping = false
+	cooking = false
+	input_latch = true
+	dodge_time = 0.0
+	dodge_invulnerable_time = 0.0
+	dodge_presentation.cancel()
+	_finish_dodge(false)
+	timed.clear()
+	spicy_shots = 0
+	crust_hits = 0
+	attack_cooldown = 0.0
+	skill_cooldown = 0.0
+	dodge_cooldown = 0.0
+	pan_heat.value = 0.0
+	pan_heat.wash_left = 0.0
+	pan_heat.overheat_left = pan_heat.OVERHEAT_SECONDS
+	velocity = Vector3.ZERO
+	global_position = at
+	reset_physics_interpolation()
+	unstuck.history.clear()
+	health = max_health
+	invulnerable_time = 3.0
+	respawn_grace = 3.0
+	health_changed.emit(health, max_health)
+	if camera != null:
+		camera.set("initialized", false)

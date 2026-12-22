@@ -47,6 +47,7 @@ func play(lines: Array, taotao: Node3D = null, hero: Node3D = null) -> void:
 	_hero = hero
 	_index = -1
 	_playing = true
+	CharacterVoiceManager.begin_dialogue(self)
 	_previous_mouse_mode = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_set_visible_panel(true)
@@ -86,6 +87,7 @@ func stop() -> void:
 	if not _playing:
 		return
 	_playing = false
+	CharacterVoiceManager.end_dialogue(self)
 	_lines = []
 	_actor = null
 	_taotao = null
@@ -129,9 +131,10 @@ func _next_line() -> void:
 		stop()
 		return
 	var line: Dictionary = _lines[_index]
-	var who := String(line.get("who", ""))
-	var text := String(line.get("text", ""))
+	var who := String(line.get("who", line.get("title", "")))
+	var text := String(line.get("text", line.get("body", "")))
 	_name_label.text = who
+	CharacterVoiceManager.speak_line(self, who)
 	_name_label.visible = not who.is_empty()
 	_actor = null
 	if text.length() <= 34 and not text.contains("\n"):
@@ -145,6 +148,10 @@ func _next_line() -> void:
 	_reveal = 0.0
 	_position_line()
 	line_shown.emit(_index, line)
+
+
+func _exit_tree() -> void:
+	CharacterVoiceManager.end_dialogue(self)
 
 
 func _set_visible_panel(value: bool) -> void:

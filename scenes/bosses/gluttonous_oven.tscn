@@ -3333,2108 +3333,2108 @@ _surfaces = [{
 radial_segments = 12
 rings = 6
 
-[node name="GluttonousOven" type="Node3D" unique_id=662817153]
+[node name="GluttonousOven" type="Node3D" unique_id=685150884]
 script = ExtResource("1_re33r")
 
-[node name="BodyPivot" type="Node3D" parent="." unique_id=1527081361]
+[node name="BodyPivot" type="Node3D" parent="." unique_id=756420765]
 
-[node name="Dome" type="MeshInstance3D" parent="BodyPivot" unique_id=1926933665]
+[node name="Dome" type="MeshInstance3D" parent="BodyPivot" unique_id=332265805]
 transform = Transform3D(1.66, 0, 0, 0, 0.6, 0, 0, 0, 1.6, 0, 1.92, 0)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("SphereMesh_xwnms")
 
-[node name="@MeshInstance3D@4" type="MeshInstance3D" parent="BodyPivot" unique_id=1263733878]
+[node name="@MeshInstance3D@7" type="MeshInstance3D" parent="BodyPivot" unique_id=546909012]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, 0.26033023, 2.1587465, 0.51355225)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_ck3mp")
 
-[node name="@MeshInstance3D@5" type="MeshInstance3D" parent="BodyPivot" unique_id=1133761124]
+[node name="@MeshInstance3D@8" type="MeshInstance3D" parent="BodyPivot" unique_id=1624289183]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, 0.4690989, 2.131694, 0.35538918)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_0ospj")
 
-[node name="@MeshInstance3D@6" type="MeshInstance3D" parent="BodyPivot" unique_id=1457543875]
+[node name="@MeshInstance3D@9" type="MeshInstance3D" parent="BodyPivot" unique_id=528578873]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, 0.58495677, 2.0709083, 0.12683693)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_hw0mj")
 
-[node name="@MeshInstance3D@7" type="MeshInstance3D" parent="BodyPivot" unique_id=559791429]
+[node name="@MeshInstance3D@10" type="MeshInstance3D" parent="BodyPivot" unique_id=1974257106]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, 0.58495677, 2.0709083, -0.12683693)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_ts1bm")
 
-[node name="@MeshInstance3D@8" type="MeshInstance3D" parent="BodyPivot" unique_id=1549722056]
+[node name="@MeshInstance3D@11" type="MeshInstance3D" parent="BodyPivot" unique_id=1785761921]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, 0.4690989, 2.131694, -0.35538918)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_h5ljl")
 
-[node name="@MeshInstance3D@9" type="MeshInstance3D" parent="BodyPivot" unique_id=1816660156]
+[node name="@MeshInstance3D@12" type="MeshInstance3D" parent="BodyPivot" unique_id=1813778946]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, 0.26033023, 2.1587465, -0.51355225)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_ok3q8")
 
-[node name="@MeshInstance3D@10" type="MeshInstance3D" parent="BodyPivot" unique_id=375744637]
+[node name="@MeshInstance3D@13" type="MeshInstance3D" parent="BodyPivot" unique_id=831143279]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, 7.347638e-17, 2.11, -0.57)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_1v8mu")
 
-[node name="@MeshInstance3D@11" type="MeshInstance3D" parent="BodyPivot" unique_id=513308217]
+[node name="@MeshInstance3D@14" type="MeshInstance3D" parent="BodyPivot" unique_id=1673423359]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, -0.26033023, 2.0612535, -0.51355225)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_jq0i0")
 
-[node name="@MeshInstance3D@12" type="MeshInstance3D" parent="BodyPivot" unique_id=718185474]
+[node name="@MeshInstance3D@15" type="MeshInstance3D" parent="BodyPivot" unique_id=1568766428]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, -0.4690989, 2.0883057, -0.35538918)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_jelqs")
 
-[node name="@MeshInstance3D@13" type="MeshInstance3D" parent="BodyPivot" unique_id=1857767658]
+[node name="@MeshInstance3D@16" type="MeshInstance3D" parent="BodyPivot" unique_id=75632135]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, -0.58495677, 2.1490915, -0.12683693)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_yd0r5")
 
-[node name="@MeshInstance3D@14" type="MeshInstance3D" parent="BodyPivot" unique_id=42132447]
+[node name="@MeshInstance3D@17" type="MeshInstance3D" parent="BodyPivot" unique_id=1683868836]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, -0.58495677, 2.1490915, 0.12683693)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_mhhpw")
 
-[node name="@MeshInstance3D@15" type="MeshInstance3D" parent="BodyPivot" unique_id=1394467056]
+[node name="@MeshInstance3D@18" type="MeshInstance3D" parent="BodyPivot" unique_id=440629198]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, -0.4690989, 2.0883057, 0.35538918)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_l5y32")
 
-[node name="@MeshInstance3D@16" type="MeshInstance3D" parent="BodyPivot" unique_id=61760773]
+[node name="@MeshInstance3D@19" type="MeshInstance3D" parent="BodyPivot" unique_id=1644958011]
 transform = Transform3D(0.48, 0, 0, 0, 0.12, 0, 0, 0, 0.4, -0.26033023, 2.0612535, 0.51355225)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_66v3i")
 
-[node name="ArchBrick00" type="MeshInstance3D" parent="BodyPivot" unique_id=439530800]
+[node name="ArchBrick00" type="MeshInstance3D" parent="BodyPivot" unique_id=1552168410]
 transform = Transform3D(-4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0, 1, 0.62, 1.06, -0.77)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_s3d0u")
 
-[node name="ArchBrick01" type="MeshInstance3D" parent="BodyPivot" unique_id=1150873937]
+[node name="ArchBrick01" type="MeshInstance3D" parent="BodyPivot" unique_id=1164222583]
 transform = Transform3D(0.25881907, 0.9659258, 0, -0.9659258, 0.25881907, 0, 0, 0, 1, 0.59887403, 1.2204678, -0.77)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_t60e7")
 
-[node name="ArchBrick02" type="MeshInstance3D" parent="BodyPivot" unique_id=244715228]
+[node name="ArchBrick02" type="MeshInstance3D" parent="BodyPivot" unique_id=1065662329]
 transform = Transform3D(0.49999997, 0.86602545, 0, -0.86602545, 0.49999997, 0, 0, 0, 1, 0.53693575, 1.37, -0.77)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_mm74j")
 
-[node name="ArchBrick03" type="MeshInstance3D" parent="BodyPivot" unique_id=1239396075]
+[node name="ArchBrick03" type="MeshInstance3D" parent="BodyPivot" unique_id=2021953214]
 transform = Transform3D(0.70710677, 0.70710677, 0, -0.70710677, 0.70710677, 0, 0, 0, 1, 0.4384062, 1.4984062, -0.77)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_bwmqk")
 
-[node name="ArchBrick04" type="MeshInstance3D" parent="BodyPivot" unique_id=1548571094]
+[node name="ArchBrick04" type="MeshInstance3D" parent="BodyPivot" unique_id=933629820]
 transform = Transform3D(0.8660254, 0.5, 0, -0.5, 0.8660254, 0, 0, 0, 1, 0.31, 1.5969357, -0.77)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_ypyxs")
 
-[node name="ArchBrick05" type="MeshInstance3D" parent="BodyPivot" unique_id=652474402]
+[node name="ArchBrick05" type="MeshInstance3D" parent="BodyPivot" unique_id=1476415621]
 transform = Transform3D(0.9659258, 0.25881904, 0, -0.25881904, 0.9659258, 0, 0, 0, 1, 0.1604678, 1.658874, -0.77)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_k6g4f")
 
-[node name="ArchBrick06" type="MeshInstance3D" parent="BodyPivot" unique_id=1964331924]
+[node name="ArchBrick06" type="MeshInstance3D" parent="BodyPivot" unique_id=205797702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7962796e-17, 1.68, -0.77)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_bskjp")
 
-[node name="ArchBrick07" type="MeshInstance3D" parent="BodyPivot" unique_id=975908002]
+[node name="ArchBrick07" type="MeshInstance3D" parent="BodyPivot" unique_id=2083536468]
 transform = Transform3D(0.9659258, -0.25881904, 0, 0.25881904, 0.9659258, 0, 0, 0, 1, -0.1604678, 1.658874, -0.77)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_qujcq")
 
-[node name="ArchBrick08" type="MeshInstance3D" parent="BodyPivot" unique_id=62753782]
+[node name="ArchBrick08" type="MeshInstance3D" parent="BodyPivot" unique_id=1675636314]
 transform = Transform3D(0.8660254, -0.5, 0, 0.5, 0.8660254, 0, 0, 0, 1, -0.31, 1.5969357, -0.77)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_tjrqe")
 
-[node name="ArchBrick09" type="MeshInstance3D" parent="BodyPivot" unique_id=926033763]
+[node name="ArchBrick09" type="MeshInstance3D" parent="BodyPivot" unique_id=634969756]
 transform = Transform3D(0.70710677, -0.70710677, 0, 0.70710677, 0.70710677, 0, 0, 0, 1, -0.4384062, 1.4984062, -0.77)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_2p58g")
 
-[node name="ArchBrick10" type="MeshInstance3D" parent="BodyPivot" unique_id=22127011]
+[node name="ArchBrick10" type="MeshInstance3D" parent="BodyPivot" unique_id=933145609]
 transform = Transform3D(0.49999997, -0.86602545, 0, 0.86602545, 0.49999997, 0, 0, 0, 1, -0.53693575, 1.37, -0.77)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_ptuwv")
 
-[node name="ArchBrick11" type="MeshInstance3D" parent="BodyPivot" unique_id=948835106]
+[node name="ArchBrick11" type="MeshInstance3D" parent="BodyPivot" unique_id=527984917]
 transform = Transform3D(0.25881907, -0.9659258, 0, 0.9659258, 0.25881907, 0, 0, 0, 1, -0.59887403, 1.2204678, -0.77)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_lfwym")
 
-[node name="ArchBrick12" type="MeshInstance3D" parent="BodyPivot" unique_id=574872974]
+[node name="ArchBrick12" type="MeshInstance3D" parent="BodyPivot" unique_id=1620830202]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.62, 1.06, -0.77)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_l1ome")
 
-[node name="Hearth" type="MeshInstance3D" parent="BodyPivot" unique_id=355216539]
+[node name="Hearth" type="MeshInstance3D" parent="BodyPivot" unique_id=540671426]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.68, -0.43)
 material_override = SubResource("StandardMaterial3D_05vb2")
 mesh = SubResource("ArrayMesh_30ymb")
 
-[node name="RearFire" type="MeshInstance3D" parent="BodyPivot" unique_id=158483407]
+[node name="RearFire" type="MeshInstance3D" parent="BodyPivot" unique_id=1853816695]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.02, 0.35)
 material_override = SubResource("StandardMaterial3D_05vb2")
 mesh = SubResource("ArrayMesh_amg5e")
 
-[node name="BurningCoal" type="MeshInstance3D" parent="BodyPivot" unique_id=2046723134]
+[node name="BurningCoal" type="MeshInstance3D" parent="BodyPivot" unique_id=182733928]
 transform = Transform3D(0.25, 0, 0, 0, 0.13, 0, 0, 0, 0.22, -0.24, 0.75, -0.28)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("SphereMesh_vh2qs")
 
-[node name="Flame" type="MeshInstance3D" parent="BodyPivot" unique_id=1424390535]
+[node name="Flame" type="MeshInstance3D" parent="BodyPivot" unique_id=596708134]
 transform = Transform3D(0.12, 0, 0, 0, 0.3, 0, 0, 0, 0.1, -0.25, 0.87, 0.03)
 material_override = SubResource("StandardMaterial3D_eej21")
 mesh = SubResource("SphereMesh_lt7my")
 
-[node name="@MeshInstance3D@17" type="MeshInstance3D" parent="BodyPivot" unique_id=1174164582]
+[node name="@MeshInstance3D@20" type="MeshInstance3D" parent="BodyPivot" unique_id=1768576048]
 transform = Transform3D(0.25, 0, 0, 0, 0.13, 0, 0, 0, 0.22, 0, 0.75, -0.28)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("SphereMesh_m8tyg")
 
-[node name="@MeshInstance3D@18" type="MeshInstance3D" parent="BodyPivot" unique_id=1637176299]
+[node name="@MeshInstance3D@21" type="MeshInstance3D" parent="BodyPivot" unique_id=668340566]
 transform = Transform3D(0.12, 0, 0, 0, 0.4, 0, 0, 0, 0.1, 0, 0.93, 0.03)
 material_override = SubResource("StandardMaterial3D_eej21")
 mesh = SubResource("SphereMesh_dwyj4")
 
-[node name="@MeshInstance3D@19" type="MeshInstance3D" parent="BodyPivot" unique_id=1670706900]
+[node name="@MeshInstance3D@22" type="MeshInstance3D" parent="BodyPivot" unique_id=1066393079]
 transform = Transform3D(0.25, 0, 0, 0, 0.13, 0, 0, 0, 0.22, 0.24, 0.75, -0.28)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("SphereMesh_2l6sr")
 
-[node name="@MeshInstance3D@20" type="MeshInstance3D" parent="BodyPivot" unique_id=25402600]
+[node name="@MeshInstance3D@23" type="MeshInstance3D" parent="BodyPivot" unique_id=551038950]
 transform = Transform3D(0.12, 0, 0, 0, 0.5, 0, 0, 0, 0.1, 0.25, 0.87, 0.03)
 material_override = SubResource("StandardMaterial3D_eej21")
 mesh = SubResource("SphereMesh_mbs16")
 
-[node name="@MeshInstance3D@21" type="MeshInstance3D" parent="BodyPivot" unique_id=1195137247]
+[node name="@MeshInstance3D@24" type="MeshInstance3D" parent="BodyPivot" unique_id=1647533850]
 transform = Transform3D(0.25, 0, 0, 0, 0.13, 0, 0, 0, 0.22, -0.24, 0.775, -0.13)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("SphereMesh_2axfd")
 
-[node name="@MeshInstance3D@22" type="MeshInstance3D" parent="BodyPivot" unique_id=86614490]
+[node name="@MeshInstance3D@25" type="MeshInstance3D" parent="BodyPivot" unique_id=1401588373]
 transform = Transform3D(0.12, 0, 0, 0, 0.3, 0, 0, 0, 0.1, -0.25, 0.93, 0.03)
 material_override = SubResource("StandardMaterial3D_eej21")
 mesh = SubResource("SphereMesh_mmtln")
 
-[node name="@MeshInstance3D@23" type="MeshInstance3D" parent="BodyPivot" unique_id=217539507]
+[node name="@MeshInstance3D@26" type="MeshInstance3D" parent="BodyPivot" unique_id=322894865]
 transform = Transform3D(0.25, 0, 0, 0, 0.13, 0, 0, 0, 0.22, 0, 0.775, -0.13)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("SphereMesh_qi3dw")
 
-[node name="@MeshInstance3D@24" type="MeshInstance3D" parent="BodyPivot" unique_id=1297381816]
+[node name="@MeshInstance3D@27" type="MeshInstance3D" parent="BodyPivot" unique_id=1740647355]
 transform = Transform3D(0.12, 0, 0, 0, 0.4, 0, 0, 0, 0.1, 0, 0.87, 0.03)
 material_override = SubResource("StandardMaterial3D_eej21")
 mesh = SubResource("SphereMesh_5fqjt")
 
-[node name="@MeshInstance3D@25" type="MeshInstance3D" parent="BodyPivot" unique_id=935281892]
+[node name="@MeshInstance3D@28" type="MeshInstance3D" parent="BodyPivot" unique_id=709780398]
 transform = Transform3D(0.25, 0, 0, 0, 0.13, 0, 0, 0, 0.22, 0.24, 0.775, -0.13)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("SphereMesh_y60n4")
 
-[node name="@MeshInstance3D@26" type="MeshInstance3D" parent="BodyPivot" unique_id=1722206374]
+[node name="@MeshInstance3D@29" type="MeshInstance3D" parent="BodyPivot" unique_id=1883546760]
 transform = Transform3D(0.12, 0, 0, 0, 0.5, 0, 0, 0, 0.1, 0.25, 0.93, 0.03)
 material_override = SubResource("StandardMaterial3D_eej21")
 mesh = SubResource("SphereMesh_bbjjk")
 
-[node name="@MeshInstance3D@27" type="MeshInstance3D" parent="BodyPivot" unique_id=1744906112]
+[node name="@MeshInstance3D@30" type="MeshInstance3D" parent="BodyPivot" unique_id=2127498935]
 transform = Transform3D(0.25, 0, 0, 0, 0.13, 0, 0, 0, 0.22, -0.24, 0.8, 0.02)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("SphereMesh_msdq4")
 
-[node name="@MeshInstance3D@28" type="MeshInstance3D" parent="BodyPivot" unique_id=358400552]
+[node name="@MeshInstance3D@31" type="MeshInstance3D" parent="BodyPivot" unique_id=1331961746]
 transform = Transform3D(0.12, 0, 0, 0, 0.3, 0, 0, 0, 0.1, -0.25, 0.87, 0.03)
 material_override = SubResource("StandardMaterial3D_eej21")
 mesh = SubResource("SphereMesh_ye2t7")
 
-[node name="@MeshInstance3D@29" type="MeshInstance3D" parent="BodyPivot" unique_id=1780084873]
+[node name="@MeshInstance3D@32" type="MeshInstance3D" parent="BodyPivot" unique_id=258130221]
 transform = Transform3D(0.25, 0, 0, 0, 0.13, 0, 0, 0, 0.22, 0, 0.8, 0.02)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("SphereMesh_yngqu")
 
-[node name="@MeshInstance3D@30" type="MeshInstance3D" parent="BodyPivot" unique_id=1266183995]
+[node name="@MeshInstance3D@33" type="MeshInstance3D" parent="BodyPivot" unique_id=1362766381]
 transform = Transform3D(0.12, 0, 0, 0, 0.4, 0, 0, 0, 0.1, 0, 0.93, 0.03)
 material_override = SubResource("StandardMaterial3D_eej21")
 mesh = SubResource("SphereMesh_vtbnp")
 
-[node name="@MeshInstance3D@31" type="MeshInstance3D" parent="BodyPivot" unique_id=648154138]
+[node name="@MeshInstance3D@34" type="MeshInstance3D" parent="BodyPivot" unique_id=698492520]
 transform = Transform3D(0.25, 0, 0, 0, 0.13, 0, 0, 0, 0.22, 0.24, 0.8, 0.02)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("SphereMesh_aywua")
 
-[node name="@MeshInstance3D@32" type="MeshInstance3D" parent="BodyPivot" unique_id=1136971227]
+[node name="@MeshInstance3D@35" type="MeshInstance3D" parent="BodyPivot" unique_id=825344459]
 transform = Transform3D(0.12, 0, 0, 0, 0.5, 0, 0, 0, 0.1, 0.25, 0.87, 0.03)
 material_override = SubResource("StandardMaterial3D_eej21")
 mesh = SubResource("SphereMesh_keop5")
 
-[node name="IronStrap" type="MeshInstance3D" parent="BodyPivot" unique_id=874834840]
+[node name="IronStrap" type="MeshInstance3D" parent="BodyPivot" unique_id=299878138]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.53, -0.93)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_ftka0")
 
-[node name="@MeshInstance3D@33" type="MeshInstance3D" parent="BodyPivot" unique_id=2096729478]
+[node name="@MeshInstance3D@36" type="MeshInstance3D" parent="BodyPivot" unique_id=440292864]
 transform = Transform3D(0.97094184, 0, -0.23931566, 0, 1, 0, 0.23931566, 0, 0.97094184, 0.22256356, 0.53, -0.9029759)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_r3xul")
 
-[node name="@MeshInstance3D@34" type="MeshInstance3D" parent="BodyPivot" unique_id=781512691]
+[node name="@MeshInstance3D@37" type="MeshInstance3D" parent="BodyPivot" unique_id=2063935299]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.22974303, 0.53, -0.9321042)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_bxx3o")
 
-[node name="@MeshInstance3D@35" type="MeshInstance3D" parent="BodyPivot" unique_id=331596772]
+[node name="@MeshInstance3D@38" type="MeshInstance3D" parent="BodyPivot" unique_id=939525214]
 transform = Transform3D(0.885456, 0, -0.46472317, 0, 1, 0, 0.46472317, 0, 0.885456, 0.43219256, 0.53, -0.8234741)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_6aqck")
 
-[node name="@MeshInstance3D@36" type="MeshInstance3D" parent="BodyPivot" unique_id=651300183]
+[node name="@MeshInstance3D@39" type="MeshInstance3D" parent="BodyPivot" unique_id=532293176]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.44613424, 0.53, -0.8500378)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_3yvwa")
 
-[node name="@MeshInstance3D@37" type="MeshInstance3D" parent="BodyPivot" unique_id=927710181]
+[node name="@MeshInstance3D@40" type="MeshInstance3D" parent="BodyPivot" unique_id=271805371]
 transform = Transform3D(0.7485108, 0, -0.66312265, 0, 1, 0, 0.66312265, 0, 0.7485108, 0.61670405, 0.53, -0.696115)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_dsdr1")
 
-[node name="@MeshInstance3D@38" type="MeshInstance3D" parent="BodyPivot" unique_id=224754990]
+[node name="@MeshInstance3D@41" type="MeshInstance3D" parent="BodyPivot" unique_id=1401187369]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.63659775, 0.53, -0.7185703)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_cclpx")
 
-[node name="@MeshInstance3D@39" type="MeshInstance3D" parent="BodyPivot" unique_id=119919248]
+[node name="@MeshInstance3D@42" type="MeshInstance3D" parent="BodyPivot" unique_id=1708318987]
 transform = Transform3D(0.56806475, 0, -0.82298386, 0, 1, 0, 0.82298386, 0, 0.56806475, 0.765375, 0.53, -0.5283002)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_s2lj1")
 
-[node name="@MeshInstance3D@40" type="MeshInstance3D" parent="BodyPivot" unique_id=345946241]
+[node name="@MeshInstance3D@43" type="MeshInstance3D" parent="BodyPivot" unique_id=107781999]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.7900645, 0.53, -0.54534215)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_y24at")
 
-[node name="@MeshInstance3D@41" type="MeshInstance3D" parent="BodyPivot" unique_id=1410881218]
+[node name="@MeshInstance3D@44" type="MeshInstance3D" parent="BodyPivot" unique_id=1497434205]
 transform = Transform3D(0.35460487, 0, -0.9350163, 0, 1, 0, 0.9350163, 0, 0.35460487, 0.8695651, 0.53, -0.32978255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_8op17")
 
-[node name="@MeshInstance3D@42" type="MeshInstance3D" parent="BodyPivot" unique_id=958882988]
+[node name="@MeshInstance3D@45" type="MeshInstance3D" parent="BodyPivot" unique_id=1935955416]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.8976156, 0.53, -0.3404207)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_13ais")
 
-[node name="@MeshInstance3D@43" type="MeshInstance3D" parent="BodyPivot" unique_id=331459812]
+[node name="@MeshInstance3D@46" type="MeshInstance3D" parent="BodyPivot" unique_id=877930151]
 transform = Transform3D(0.120536685, 0, -0.99270886, 0, 1, 0, 0.99270886, 0, 0.120536685, 0.92321926, 0.53, -0.11209911)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_wlm6g")
 
-[node name="@MeshInstance3D@44" type="MeshInstance3D" parent="BodyPivot" unique_id=705714998]
+[node name="@MeshInstance3D@47" type="MeshInstance3D" parent="BodyPivot" unique_id=1980370124]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.95300055, 0.53, -0.11571521)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_4mqft")
 
-[node name="@MeshInstance3D@45" type="MeshInstance3D" parent="BodyPivot" unique_id=1600458358]
+[node name="@MeshInstance3D@48" type="MeshInstance3D" parent="BodyPivot" unique_id=519223615]
 transform = Transform3D(-0.120536655, 0, -0.99270886, 0, 1, 0, 0.99270886, 0, -0.120536655, 0.92321926, 0.53, 0.11209911)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_vmdyt")
 
-[node name="@MeshInstance3D@46" type="MeshInstance3D" parent="BodyPivot" unique_id=545319440]
+[node name="@MeshInstance3D@49" type="MeshInstance3D" parent="BodyPivot" unique_id=1529304861]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.95300055, 0.53, 0.11571521)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_nplke")
 
-[node name="@MeshInstance3D@47" type="MeshInstance3D" parent="BodyPivot" unique_id=1679711259]
+[node name="@MeshInstance3D@50" type="MeshInstance3D" parent="BodyPivot" unique_id=953767843]
 transform = Transform3D(-0.35460484, 0, -0.9350163, 0, 1, 0, 0.9350163, 0, -0.35460484, 0.8695651, 0.53, 0.32978255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_sfg3h")
 
-[node name="@MeshInstance3D@48" type="MeshInstance3D" parent="BodyPivot" unique_id=1529831738]
+[node name="@MeshInstance3D@51" type="MeshInstance3D" parent="BodyPivot" unique_id=1495376657]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.8976156, 0.53, 0.3404207)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_ch6dv")
 
-[node name="@MeshInstance3D@49" type="MeshInstance3D" parent="BodyPivot" unique_id=651929746]
+[node name="@MeshInstance3D@52" type="MeshInstance3D" parent="BodyPivot" unique_id=1445324340]
 transform = Transform3D(-0.5680647, 0, -0.8229839, 0, 1, 0, 0.8229839, 0, -0.5680647, 0.765375, 0.53, 0.5283002)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_38wa5")
 
-[node name="@MeshInstance3D@50" type="MeshInstance3D" parent="BodyPivot" unique_id=573982537]
+[node name="@MeshInstance3D@53" type="MeshInstance3D" parent="BodyPivot" unique_id=215836179]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.7900645, 0.53, 0.54534215)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_sr83f")
 
-[node name="@MeshInstance3D@51" type="MeshInstance3D" parent="BodyPivot" unique_id=554335431]
+[node name="@MeshInstance3D@54" type="MeshInstance3D" parent="BodyPivot" unique_id=1383766507]
 transform = Transform3D(-0.7485108, 0, -0.66312265, 0, 1, 0, 0.66312265, 0, -0.7485108, 0.61670405, 0.53, 0.696115)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_0q8vx")
 
-[node name="@MeshInstance3D@52" type="MeshInstance3D" parent="BodyPivot" unique_id=1043773182]
+[node name="@MeshInstance3D@55" type="MeshInstance3D" parent="BodyPivot" unique_id=787772413]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.63659775, 0.53, 0.7185703)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_s2p7n")
 
-[node name="@MeshInstance3D@53" type="MeshInstance3D" parent="BodyPivot" unique_id=335792]
+[node name="@MeshInstance3D@56" type="MeshInstance3D" parent="BodyPivot" unique_id=427759426]
 transform = Transform3D(-0.88545597, 0, -0.46472326, 0, 1, 0, 0.46472326, 0, -0.88545597, 0.43219256, 0.53, 0.8234741)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_6gqbl")
 
-[node name="@MeshInstance3D@54" type="MeshInstance3D" parent="BodyPivot" unique_id=737755391]
+[node name="@MeshInstance3D@57" type="MeshInstance3D" parent="BodyPivot" unique_id=1831169051]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.44613424, 0.53, 0.8500378)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_82k5i")
 
-[node name="@MeshInstance3D@55" type="MeshInstance3D" parent="BodyPivot" unique_id=292201986]
+[node name="@MeshInstance3D@58" type="MeshInstance3D" parent="BodyPivot" unique_id=559018531]
 transform = Transform3D(-0.97094184, 0, -0.23931567, 0, 1, 0, 0.23931567, 0, -0.97094184, 0.22256356, 0.53, 0.9029759)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_r3ag3")
 
-[node name="@MeshInstance3D@56" type="MeshInstance3D" parent="BodyPivot" unique_id=233928937]
+[node name="@MeshInstance3D@59" type="MeshInstance3D" parent="BodyPivot" unique_id=642777551]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.22974303, 0.53, 0.9321042)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_7453l")
 
-[node name="@MeshInstance3D@57" type="MeshInstance3D" parent="BodyPivot" unique_id=1070042033]
+[node name="@MeshInstance3D@60" type="MeshInstance3D" parent="BodyPivot" unique_id=1425420396]
 transform = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, -2.9911457e-16, 0.53, 0.93)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_sawvu")
 
-[node name="@MeshInstance3D@58" type="MeshInstance3D" parent="BodyPivot" unique_id=74007172]
+[node name="@MeshInstance3D@61" type="MeshInstance3D" parent="BodyPivot" unique_id=207593972]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -3.0876344e-16, 0.53, 0.96)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_vxq5p")
 
-[node name="@MeshInstance3D@59" type="MeshInstance3D" parent="BodyPivot" unique_id=360224069]
+[node name="@MeshInstance3D@62" type="MeshInstance3D" parent="BodyPivot" unique_id=889192298]
 transform = Transform3D(-0.97094184, 0, 0.23931561, 0, 1, 0, -0.23931561, 0, -0.97094184, -0.22256356, 0.53, 0.9029759)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_qtequ")
 
-[node name="@MeshInstance3D@60" type="MeshInstance3D" parent="BodyPivot" unique_id=1728974529]
+[node name="@MeshInstance3D@63" type="MeshInstance3D" parent="BodyPivot" unique_id=660648927]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.22974303, 0.53, 0.9321042)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_b0hb6")
 
-[node name="@MeshInstance3D@61" type="MeshInstance3D" parent="BodyPivot" unique_id=725579253]
+[node name="@MeshInstance3D@64" type="MeshInstance3D" parent="BodyPivot" unique_id=1424188364]
 transform = Transform3D(-0.885456, 0, 0.4647232, 0, 1, 0, -0.4647232, 0, -0.885456, -0.43219256, 0.53, 0.8234741)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_up81d")
 
-[node name="@MeshInstance3D@62" type="MeshInstance3D" parent="BodyPivot" unique_id=1072730538]
+[node name="@MeshInstance3D@65" type="MeshInstance3D" parent="BodyPivot" unique_id=98275740]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.44613424, 0.53, 0.8500378)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_138jq")
 
-[node name="@MeshInstance3D@63" type="MeshInstance3D" parent="BodyPivot" unique_id=421883097]
+[node name="@MeshInstance3D@66" type="MeshInstance3D" parent="BodyPivot" unique_id=1851716321]
 transform = Transform3D(-0.74851084, 0, 0.6631226, 0, 1, 0, -0.6631226, 0, -0.74851084, -0.61670405, 0.53, 0.696115)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_ool6i")
 
-[node name="@MeshInstance3D@64" type="MeshInstance3D" parent="BodyPivot" unique_id=1931791991]
+[node name="@MeshInstance3D@67" type="MeshInstance3D" parent="BodyPivot" unique_id=713047395]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.63659775, 0.53, 0.7185703)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_x5w51")
 
-[node name="@MeshInstance3D@65" type="MeshInstance3D" parent="BodyPivot" unique_id=1839152199]
+[node name="@MeshInstance3D@68" type="MeshInstance3D" parent="BodyPivot" unique_id=804192229]
 transform = Transform3D(-0.5680649, 0, 0.82298374, 0, 1, 0, -0.82298374, 0, -0.5680649, -0.765375, 0.53, 0.5283002)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_71kn0")
 
-[node name="@MeshInstance3D@66" type="MeshInstance3D" parent="BodyPivot" unique_id=1417237269]
+[node name="@MeshInstance3D@69" type="MeshInstance3D" parent="BodyPivot" unique_id=567234099]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.7900645, 0.53, 0.54534215)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_x5fss")
 
-[node name="@MeshInstance3D@67" type="MeshInstance3D" parent="BodyPivot" unique_id=1874652457]
+[node name="@MeshInstance3D@70" type="MeshInstance3D" parent="BodyPivot" unique_id=1725247298]
 transform = Transform3D(-0.35460502, 0, 0.9350162, 0, 1, 0, -0.9350162, 0, -0.35460502, -0.8695651, 0.53, 0.32978255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_vy3gr")
 
-[node name="@MeshInstance3D@68" type="MeshInstance3D" parent="BodyPivot" unique_id=815068016]
+[node name="@MeshInstance3D@71" type="MeshInstance3D" parent="BodyPivot" unique_id=1624528201]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.8976156, 0.53, 0.3404207)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_ywxsc")
 
-[node name="@MeshInstance3D@69" type="MeshInstance3D" parent="BodyPivot" unique_id=678413165]
+[node name="@MeshInstance3D@72" type="MeshInstance3D" parent="BodyPivot" unique_id=6533786]
 transform = Transform3D(-0.120536715, 0, 0.99270886, 0, 1, 0, -0.99270886, 0, -0.120536715, -0.92321926, 0.53, 0.11209911)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_ph3hy")
 
-[node name="@MeshInstance3D@70" type="MeshInstance3D" parent="BodyPivot" unique_id=403172375]
+[node name="@MeshInstance3D@73" type="MeshInstance3D" parent="BodyPivot" unique_id=765919651]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.95300055, 0.53, 0.11571521)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_y3xs0")
 
-[node name="@MeshInstance3D@71" type="MeshInstance3D" parent="BodyPivot" unique_id=284472031]
+[node name="@MeshInstance3D@74" type="MeshInstance3D" parent="BodyPivot" unique_id=2088934830]
 transform = Transform3D(0.120536745, 0, 0.99270886, 0, 1, 0, -0.99270886, 0, 0.120536745, -0.92321926, 0.53, -0.11209911)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_qin0d")
 
-[node name="@MeshInstance3D@72" type="MeshInstance3D" parent="BodyPivot" unique_id=413254013]
+[node name="@MeshInstance3D@75" type="MeshInstance3D" parent="BodyPivot" unique_id=703117915]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.95300055, 0.53, -0.11571521)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_5wndv")
 
-[node name="@MeshInstance3D@73" type="MeshInstance3D" parent="BodyPivot" unique_id=1975975272]
+[node name="@MeshInstance3D@76" type="MeshInstance3D" parent="BodyPivot" unique_id=1358868890]
 transform = Transform3D(0.35460505, 0, 0.9350162, 0, 1, 0, -0.9350162, 0, 0.35460505, -0.8695651, 0.53, -0.32978255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_aa08v")
 
-[node name="@MeshInstance3D@74" type="MeshInstance3D" parent="BodyPivot" unique_id=399399040]
+[node name="@MeshInstance3D@77" type="MeshInstance3D" parent="BodyPivot" unique_id=167466670]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.8976156, 0.53, -0.3404207)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_freml")
 
-[node name="@MeshInstance3D@75" type="MeshInstance3D" parent="BodyPivot" unique_id=2091942493]
+[node name="@MeshInstance3D@78" type="MeshInstance3D" parent="BodyPivot" unique_id=1918135377]
 transform = Transform3D(0.5680646, 0, 0.822984, 0, 1, 0, -0.822984, 0, 0.5680646, -0.765375, 0.53, -0.5283002)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_2tika")
 
-[node name="@MeshInstance3D@76" type="MeshInstance3D" parent="BodyPivot" unique_id=1037624928]
+[node name="@MeshInstance3D@79" type="MeshInstance3D" parent="BodyPivot" unique_id=1845946045]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.7900645, 0.53, -0.54534215)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_ewhds")
 
-[node name="@MeshInstance3D@77" type="MeshInstance3D" parent="BodyPivot" unique_id=294584608]
+[node name="@MeshInstance3D@80" type="MeshInstance3D" parent="BodyPivot" unique_id=1306759639]
 transform = Transform3D(0.74851066, 0, 0.6631228, 0, 1, 0, -0.6631228, 0, 0.74851066, -0.61670405, 0.53, -0.696115)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_g8yae")
 
-[node name="@MeshInstance3D@78" type="MeshInstance3D" parent="BodyPivot" unique_id=1384513144]
+[node name="@MeshInstance3D@81" type="MeshInstance3D" parent="BodyPivot" unique_id=1644616128]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.63659775, 0.53, -0.7185703)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_avvw4")
 
-[node name="@MeshInstance3D@79" type="MeshInstance3D" parent="BodyPivot" unique_id=1487037739]
+[node name="@MeshInstance3D@82" type="MeshInstance3D" parent="BodyPivot" unique_id=1047226723]
 transform = Transform3D(0.885456, 0, 0.4647232, 0, 1, 0, -0.4647232, 0, 0.885456, -0.43219256, 0.53, -0.8234741)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_28kg7")
 
-[node name="@MeshInstance3D@80" type="MeshInstance3D" parent="BodyPivot" unique_id=612626658]
+[node name="@MeshInstance3D@83" type="MeshInstance3D" parent="BodyPivot" unique_id=2122336796]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.44613424, 0.53, -0.8500378)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_ohkmh")
 
-[node name="@MeshInstance3D@81" type="MeshInstance3D" parent="BodyPivot" unique_id=1922880218]
+[node name="@MeshInstance3D@84" type="MeshInstance3D" parent="BodyPivot" unique_id=1444515302]
 transform = Transform3D(0.97094184, 0, 0.23931558, 0, 1, 0, -0.23931558, 0, 0.97094184, -0.22256356, 0.53, -0.9029759)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_feghp")
 
-[node name="@MeshInstance3D@82" type="MeshInstance3D" parent="BodyPivot" unique_id=663613611]
+[node name="@MeshInstance3D@85" type="MeshInstance3D" parent="BodyPivot" unique_id=1925828018]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.22974303, 0.53, -0.9321042)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_kdq52")
 
-[node name="@MeshInstance3D@83" type="MeshInstance3D" parent="BodyPivot" unique_id=206731752]
+[node name="@MeshInstance3D@86" type="MeshInstance3D" parent="BodyPivot" unique_id=1625611335]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.77, -0.93)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_u687b")
 
-[node name="@MeshInstance3D@84" type="MeshInstance3D" parent="BodyPivot" unique_id=1504716083]
+[node name="@MeshInstance3D@87" type="MeshInstance3D" parent="BodyPivot" unique_id=164742575]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0, 1.77, -0.96)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_53k84")
 
-[node name="@MeshInstance3D@85" type="MeshInstance3D" parent="BodyPivot" unique_id=1354292362]
+[node name="@MeshInstance3D@88" type="MeshInstance3D" parent="BodyPivot" unique_id=1333388298]
 transform = Transform3D(0.97094184, 0, -0.23931566, 0, 1, 0, 0.23931566, 0, 0.97094184, 0.22256356, 1.77, -0.9029759)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_h648j")
 
-[node name="@MeshInstance3D@86" type="MeshInstance3D" parent="BodyPivot" unique_id=634985160]
+[node name="@MeshInstance3D@89" type="MeshInstance3D" parent="BodyPivot" unique_id=171951525]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.22974303, 1.77, -0.9321042)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_2unbd")
 
-[node name="@MeshInstance3D@87" type="MeshInstance3D" parent="BodyPivot" unique_id=766907988]
+[node name="@MeshInstance3D@90" type="MeshInstance3D" parent="BodyPivot" unique_id=938753824]
 transform = Transform3D(0.885456, 0, -0.46472317, 0, 1, 0, 0.46472317, 0, 0.885456, 0.43219256, 1.77, -0.8234741)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_vgnji")
 
-[node name="@MeshInstance3D@88" type="MeshInstance3D" parent="BodyPivot" unique_id=1585415857]
+[node name="@MeshInstance3D@91" type="MeshInstance3D" parent="BodyPivot" unique_id=830144283]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.44613424, 1.77, -0.8500378)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_27trt")
 
-[node name="@MeshInstance3D@89" type="MeshInstance3D" parent="BodyPivot" unique_id=1305277688]
+[node name="@MeshInstance3D@92" type="MeshInstance3D" parent="BodyPivot" unique_id=119910319]
 transform = Transform3D(0.7485108, 0, -0.66312265, 0, 1, 0, 0.66312265, 0, 0.7485108, 0.61670405, 1.77, -0.696115)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_qfkvb")
 
-[node name="@MeshInstance3D@90" type="MeshInstance3D" parent="BodyPivot" unique_id=1851112421]
+[node name="@MeshInstance3D@93" type="MeshInstance3D" parent="BodyPivot" unique_id=1524906623]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.63659775, 1.77, -0.7185703)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_vykbx")
 
-[node name="@MeshInstance3D@91" type="MeshInstance3D" parent="BodyPivot" unique_id=1555667349]
+[node name="@MeshInstance3D@94" type="MeshInstance3D" parent="BodyPivot" unique_id=1528628596]
 transform = Transform3D(0.56806475, 0, -0.82298386, 0, 1, 0, 0.82298386, 0, 0.56806475, 0.765375, 1.77, -0.5283002)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_dg0a6")
 
-[node name="@MeshInstance3D@92" type="MeshInstance3D" parent="BodyPivot" unique_id=1271473747]
+[node name="@MeshInstance3D@95" type="MeshInstance3D" parent="BodyPivot" unique_id=1956229764]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.7900645, 1.77, -0.54534215)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_u1qf6")
 
-[node name="@MeshInstance3D@93" type="MeshInstance3D" parent="BodyPivot" unique_id=1352419024]
+[node name="@MeshInstance3D@96" type="MeshInstance3D" parent="BodyPivot" unique_id=601511738]
 transform = Transform3D(0.35460487, 0, -0.9350163, 0, 1, 0, 0.9350163, 0, 0.35460487, 0.8695651, 1.77, -0.32978255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_xholc")
 
-[node name="@MeshInstance3D@94" type="MeshInstance3D" parent="BodyPivot" unique_id=1287968999]
+[node name="@MeshInstance3D@97" type="MeshInstance3D" parent="BodyPivot" unique_id=407046109]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.8976156, 1.77, -0.3404207)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_mpqdr")
 
-[node name="@MeshInstance3D@95" type="MeshInstance3D" parent="BodyPivot" unique_id=2053905513]
+[node name="@MeshInstance3D@98" type="MeshInstance3D" parent="BodyPivot" unique_id=880589048]
 transform = Transform3D(0.120536685, 0, -0.99270886, 0, 1, 0, 0.99270886, 0, 0.120536685, 0.92321926, 1.77, -0.11209911)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_p4iy2")
 
-[node name="@MeshInstance3D@96" type="MeshInstance3D" parent="BodyPivot" unique_id=925210474]
+[node name="@MeshInstance3D@99" type="MeshInstance3D" parent="BodyPivot" unique_id=1278911744]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.95300055, 1.77, -0.11571521)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_pu6r6")
 
-[node name="@MeshInstance3D@97" type="MeshInstance3D" parent="BodyPivot" unique_id=1152743721]
+[node name="@MeshInstance3D@100" type="MeshInstance3D" parent="BodyPivot" unique_id=94372002]
 transform = Transform3D(-0.120536655, 0, -0.99270886, 0, 1, 0, 0.99270886, 0, -0.120536655, 0.92321926, 1.77, 0.11209911)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_x2jbv")
 
-[node name="@MeshInstance3D@98" type="MeshInstance3D" parent="BodyPivot" unique_id=1312407073]
+[node name="@MeshInstance3D@101" type="MeshInstance3D" parent="BodyPivot" unique_id=787113288]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.95300055, 1.77, 0.11571521)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_x5mws")
 
-[node name="@MeshInstance3D@99" type="MeshInstance3D" parent="BodyPivot" unique_id=1090561196]
+[node name="@MeshInstance3D@102" type="MeshInstance3D" parent="BodyPivot" unique_id=734826255]
 transform = Transform3D(-0.35460484, 0, -0.9350163, 0, 1, 0, 0.9350163, 0, -0.35460484, 0.8695651, 1.77, 0.32978255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_4fqik")
 
-[node name="@MeshInstance3D@100" type="MeshInstance3D" parent="BodyPivot" unique_id=927277724]
+[node name="@MeshInstance3D@103" type="MeshInstance3D" parent="BodyPivot" unique_id=1745107158]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.8976156, 1.77, 0.3404207)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_t4kqi")
 
-[node name="@MeshInstance3D@101" type="MeshInstance3D" parent="BodyPivot" unique_id=797670322]
+[node name="@MeshInstance3D@104" type="MeshInstance3D" parent="BodyPivot" unique_id=13448770]
 transform = Transform3D(-0.5680647, 0, -0.8229839, 0, 1, 0, 0.8229839, 0, -0.5680647, 0.765375, 1.77, 0.5283002)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_hm6yb")
 
-[node name="@MeshInstance3D@102" type="MeshInstance3D" parent="BodyPivot" unique_id=1190159694]
+[node name="@MeshInstance3D@105" type="MeshInstance3D" parent="BodyPivot" unique_id=644119973]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.7900645, 1.77, 0.54534215)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_pbags")
 
-[node name="@MeshInstance3D@103" type="MeshInstance3D" parent="BodyPivot" unique_id=1911259233]
+[node name="@MeshInstance3D@106" type="MeshInstance3D" parent="BodyPivot" unique_id=1232308121]
 transform = Transform3D(-0.7485108, 0, -0.66312265, 0, 1, 0, 0.66312265, 0, -0.7485108, 0.61670405, 1.77, 0.696115)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_1uuj5")
 
-[node name="@MeshInstance3D@104" type="MeshInstance3D" parent="BodyPivot" unique_id=1377065554]
+[node name="@MeshInstance3D@107" type="MeshInstance3D" parent="BodyPivot" unique_id=1132110152]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.63659775, 1.77, 0.7185703)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_vdd7c")
 
-[node name="@MeshInstance3D@105" type="MeshInstance3D" parent="BodyPivot" unique_id=844849304]
+[node name="@MeshInstance3D@108" type="MeshInstance3D" parent="BodyPivot" unique_id=1625884952]
 transform = Transform3D(-0.88545597, 0, -0.46472326, 0, 1, 0, 0.46472326, 0, -0.88545597, 0.43219256, 1.77, 0.8234741)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_4747s")
 
-[node name="@MeshInstance3D@106" type="MeshInstance3D" parent="BodyPivot" unique_id=662699220]
+[node name="@MeshInstance3D@109" type="MeshInstance3D" parent="BodyPivot" unique_id=1595060859]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.44613424, 1.77, 0.8500378)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_wuxfa")
 
-[node name="@MeshInstance3D@107" type="MeshInstance3D" parent="BodyPivot" unique_id=450401598]
+[node name="@MeshInstance3D@110" type="MeshInstance3D" parent="BodyPivot" unique_id=2033017652]
 transform = Transform3D(-0.97094184, 0, -0.23931567, 0, 1, 0, 0.23931567, 0, -0.97094184, 0.22256356, 1.77, 0.9029759)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_jk4p0")
 
-[node name="@MeshInstance3D@108" type="MeshInstance3D" parent="BodyPivot" unique_id=1177150218]
+[node name="@MeshInstance3D@111" type="MeshInstance3D" parent="BodyPivot" unique_id=507600412]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0.22974303, 1.77, 0.9321042)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_u8c1l")
 
-[node name="@MeshInstance3D@109" type="MeshInstance3D" parent="BodyPivot" unique_id=1877037446]
+[node name="@MeshInstance3D@112" type="MeshInstance3D" parent="BodyPivot" unique_id=1003763302]
 transform = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, -2.9911457e-16, 1.77, 0.93)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_w63ib")
 
-[node name="@MeshInstance3D@110" type="MeshInstance3D" parent="BodyPivot" unique_id=149839357]
+[node name="@MeshInstance3D@113" type="MeshInstance3D" parent="BodyPivot" unique_id=1468389386]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -3.0876344e-16, 1.77, 0.96)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_7gmdg")
 
-[node name="@MeshInstance3D@111" type="MeshInstance3D" parent="BodyPivot" unique_id=1503057195]
+[node name="@MeshInstance3D@114" type="MeshInstance3D" parent="BodyPivot" unique_id=618441445]
 transform = Transform3D(-0.97094184, 0, 0.23931561, 0, 1, 0, -0.23931561, 0, -0.97094184, -0.22256356, 1.77, 0.9029759)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_b4wat")
 
-[node name="@MeshInstance3D@112" type="MeshInstance3D" parent="BodyPivot" unique_id=1212746996]
+[node name="@MeshInstance3D@115" type="MeshInstance3D" parent="BodyPivot" unique_id=4248021]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.22974303, 1.77, 0.9321042)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_a0fsa")
 
-[node name="@MeshInstance3D@113" type="MeshInstance3D" parent="BodyPivot" unique_id=1009736626]
+[node name="@MeshInstance3D@116" type="MeshInstance3D" parent="BodyPivot" unique_id=1379254363]
 transform = Transform3D(-0.885456, 0, 0.4647232, 0, 1, 0, -0.4647232, 0, -0.885456, -0.43219256, 1.77, 0.8234741)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_vce1w")
 
-[node name="@MeshInstance3D@114" type="MeshInstance3D" parent="BodyPivot" unique_id=1255763751]
+[node name="@MeshInstance3D@117" type="MeshInstance3D" parent="BodyPivot" unique_id=234313493]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.44613424, 1.77, 0.8500378)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_ldmts")
 
-[node name="@MeshInstance3D@115" type="MeshInstance3D" parent="BodyPivot" unique_id=1283646189]
+[node name="@MeshInstance3D@118" type="MeshInstance3D" parent="BodyPivot" unique_id=450341155]
 transform = Transform3D(-0.74851084, 0, 0.6631226, 0, 1, 0, -0.6631226, 0, -0.74851084, -0.61670405, 1.77, 0.696115)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_0lfio")
 
-[node name="@MeshInstance3D@116" type="MeshInstance3D" parent="BodyPivot" unique_id=152385763]
+[node name="@MeshInstance3D@119" type="MeshInstance3D" parent="BodyPivot" unique_id=1283439970]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.63659775, 1.77, 0.7185703)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_mlvfe")
 
-[node name="@MeshInstance3D@117" type="MeshInstance3D" parent="BodyPivot" unique_id=581743023]
+[node name="@MeshInstance3D@120" type="MeshInstance3D" parent="BodyPivot" unique_id=904334576]
 transform = Transform3D(-0.5680649, 0, 0.82298374, 0, 1, 0, -0.82298374, 0, -0.5680649, -0.765375, 1.77, 0.5283002)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_l6lxj")
 
-[node name="@MeshInstance3D@118" type="MeshInstance3D" parent="BodyPivot" unique_id=2126720425]
+[node name="@MeshInstance3D@121" type="MeshInstance3D" parent="BodyPivot" unique_id=1630371828]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.7900645, 1.77, 0.54534215)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_jxtck")
 
-[node name="@MeshInstance3D@119" type="MeshInstance3D" parent="BodyPivot" unique_id=1374951576]
+[node name="@MeshInstance3D@122" type="MeshInstance3D" parent="BodyPivot" unique_id=278651202]
 transform = Transform3D(-0.35460502, 0, 0.9350162, 0, 1, 0, -0.9350162, 0, -0.35460502, -0.8695651, 1.77, 0.32978255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_aekde")
 
-[node name="@MeshInstance3D@120" type="MeshInstance3D" parent="BodyPivot" unique_id=677164352]
+[node name="@MeshInstance3D@123" type="MeshInstance3D" parent="BodyPivot" unique_id=796943799]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.8976156, 1.77, 0.3404207)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_cc6xk")
 
-[node name="@MeshInstance3D@121" type="MeshInstance3D" parent="BodyPivot" unique_id=1736844761]
+[node name="@MeshInstance3D@124" type="MeshInstance3D" parent="BodyPivot" unique_id=1495277303]
 transform = Transform3D(-0.120536715, 0, 0.99270886, 0, 1, 0, -0.99270886, 0, -0.120536715, -0.92321926, 1.77, 0.11209911)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_bvqrt")
 
-[node name="@MeshInstance3D@122" type="MeshInstance3D" parent="BodyPivot" unique_id=236084228]
+[node name="@MeshInstance3D@125" type="MeshInstance3D" parent="BodyPivot" unique_id=4889015]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.95300055, 1.77, 0.11571521)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_l0hck")
 
-[node name="@MeshInstance3D@123" type="MeshInstance3D" parent="BodyPivot" unique_id=1857695197]
+[node name="@MeshInstance3D@126" type="MeshInstance3D" parent="BodyPivot" unique_id=1848866528]
 transform = Transform3D(0.120536745, 0, 0.99270886, 0, 1, 0, -0.99270886, 0, 0.120536745, -0.92321926, 1.77, -0.11209911)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_bv2a5")
 
-[node name="@MeshInstance3D@124" type="MeshInstance3D" parent="BodyPivot" unique_id=1056074162]
+[node name="@MeshInstance3D@127" type="MeshInstance3D" parent="BodyPivot" unique_id=635266936]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.95300055, 1.77, -0.11571521)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_y8vch")
 
-[node name="@MeshInstance3D@125" type="MeshInstance3D" parent="BodyPivot" unique_id=1262748207]
+[node name="@MeshInstance3D@128" type="MeshInstance3D" parent="BodyPivot" unique_id=1722127784]
 transform = Transform3D(0.35460505, 0, 0.9350162, 0, 1, 0, -0.9350162, 0, 0.35460505, -0.8695651, 1.77, -0.32978255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_ap6r4")
 
-[node name="@MeshInstance3D@126" type="MeshInstance3D" parent="BodyPivot" unique_id=2104413174]
+[node name="@MeshInstance3D@129" type="MeshInstance3D" parent="BodyPivot" unique_id=517704307]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.8976156, 1.77, -0.3404207)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_rxino")
 
-[node name="@MeshInstance3D@127" type="MeshInstance3D" parent="BodyPivot" unique_id=419864709]
+[node name="@MeshInstance3D@130" type="MeshInstance3D" parent="BodyPivot" unique_id=445776354]
 transform = Transform3D(0.5680646, 0, 0.822984, 0, 1, 0, -0.822984, 0, 0.5680646, -0.765375, 1.77, -0.5283002)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_vs3gr")
 
-[node name="@MeshInstance3D@128" type="MeshInstance3D" parent="BodyPivot" unique_id=1047078281]
+[node name="@MeshInstance3D@131" type="MeshInstance3D" parent="BodyPivot" unique_id=1046993264]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.7900645, 1.77, -0.54534215)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_mqye7")
 
-[node name="@MeshInstance3D@129" type="MeshInstance3D" parent="BodyPivot" unique_id=95142524]
+[node name="@MeshInstance3D@132" type="MeshInstance3D" parent="BodyPivot" unique_id=1679088365]
 transform = Transform3D(0.74851066, 0, 0.6631228, 0, 1, 0, -0.6631228, 0, 0.74851066, -0.61670405, 1.77, -0.696115)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_2simj")
 
-[node name="@MeshInstance3D@130" type="MeshInstance3D" parent="BodyPivot" unique_id=288234599]
+[node name="@MeshInstance3D@133" type="MeshInstance3D" parent="BodyPivot" unique_id=1251497710]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.63659775, 1.77, -0.7185703)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_3intg")
 
-[node name="@MeshInstance3D@131" type="MeshInstance3D" parent="BodyPivot" unique_id=1976499033]
+[node name="@MeshInstance3D@134" type="MeshInstance3D" parent="BodyPivot" unique_id=1165588790]
 transform = Transform3D(0.885456, 0, 0.4647232, 0, 1, 0, -0.4647232, 0, 0.885456, -0.43219256, 1.77, -0.8234741)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_866hs")
 
-[node name="@MeshInstance3D@132" type="MeshInstance3D" parent="BodyPivot" unique_id=141843615]
+[node name="@MeshInstance3D@135" type="MeshInstance3D" parent="BodyPivot" unique_id=1238730120]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.44613424, 1.77, -0.8500378)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_vi68b")
 
-[node name="@MeshInstance3D@133" type="MeshInstance3D" parent="BodyPivot" unique_id=178322021]
+[node name="@MeshInstance3D@136" type="MeshInstance3D" parent="BodyPivot" unique_id=1640737330]
 transform = Transform3D(0.97094184, 0, 0.23931558, 0, 1, 0, -0.23931558, 0, 0.97094184, -0.22256356, 1.77, -0.9029759)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_jmdmb")
 
-[node name="@MeshInstance3D@134" type="MeshInstance3D" parent="BodyPivot" unique_id=1396580364]
+[node name="@MeshInstance3D@137" type="MeshInstance3D" parent="BodyPivot" unique_id=1240736385]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, -0.22974303, 1.77, -0.9321042)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_g33r4")
 
-[node name="RepairPlate" type="MeshInstance3D" parent="BodyPivot" unique_id=1507593146]
+[node name="RepairPlate" type="MeshInstance3D" parent="BodyPivot" unique_id=705662812]
 transform = Transform3D(0.49757108, 0, -0.8674232, 0, 1, 0, 0.8674232, 0, 0.49757108, 0.8327263, 1.27, -0.4776682)
 material_override = SubResource("StandardMaterial3D_i1hvx")
 mesh = SubResource("ArrayMesh_wlki4")
 
-[node name="PanelBolt" type="MeshInstance3D" parent="BodyPivot" unique_id=1558960389]
+[node name="PanelBolt" type="MeshInstance3D" parent="BodyPivot" unique_id=1825711684]
 transform = Transform3D(0.06, 0, 0, 0, 0.06, 0, 0, 0, 0.06, 0.86742324, 1.02, -0.49757105)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_e3s7q")
 
-[node name="@MeshInstance3D@135" type="MeshInstance3D" parent="BodyPivot" unique_id=1129279504]
+[node name="@MeshInstance3D@138" type="MeshInstance3D" parent="BodyPivot" unique_id=1028038851]
 transform = Transform3D(0.06, 0, 0, 0, 0.06, 0, 0, 0, 0.06, 0.86742324, 1.51, -0.49757105)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_fjn3w")
 
-[node name="@MeshInstance3D@136" type="MeshInstance3D" parent="BodyPivot" unique_id=381530500]
+[node name="@MeshInstance3D@139" type="MeshInstance3D" parent="BodyPivot" unique_id=1493873139]
 transform = Transform3D(0.27712092, 0, -0.96083504, 0, 1, 0, 0.96083504, 0, 0.27712092, 0.92240167, 1.27, -0.26603603)
 material_override = SubResource("StandardMaterial3D_i1hvx")
 mesh = SubResource("ArrayMesh_pcbo6")
 
-[node name="@MeshInstance3D@137" type="MeshInstance3D" parent="BodyPivot" unique_id=633397706]
+[node name="@MeshInstance3D@140" type="MeshInstance3D" parent="BodyPivot" unique_id=396207932]
 transform = Transform3D(0.06, 0, 0, 0, 0.06, 0, 0, 0, 0.06, 0.96083504, 1.02, -0.2771209)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_ddqhv")
 
-[node name="@MeshInstance3D@138" type="MeshInstance3D" parent="BodyPivot" unique_id=700318416]
+[node name="@MeshInstance3D@141" type="MeshInstance3D" parent="BodyPivot" unique_id=940221321]
 transform = Transform3D(0.06, 0, 0, 0, 0.06, 0, 0, 0, 0.06, 0.96083504, 1.51, -0.2771209)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_k6051")
 
-[node name="@MeshInstance3D@139" type="MeshInstance3D" parent="BodyPivot" unique_id=188680532]
+[node name="@MeshInstance3D@142" type="MeshInstance3D" parent="BodyPivot" unique_id=235960713]
 transform = Transform3D(0.04078504, 0, -0.9991679, 0, 1, 0, 0.9991679, 0, 0.04078504, 0.9592012, 1.27, -0.03915361)
 material_override = SubResource("StandardMaterial3D_i1hvx")
 mesh = SubResource("ArrayMesh_u5xxb")
 
-[node name="@MeshInstance3D@140" type="MeshInstance3D" parent="BodyPivot" unique_id=1790101678]
+[node name="@MeshInstance3D@143" type="MeshInstance3D" parent="BodyPivot" unique_id=877261883]
 transform = Transform3D(0.06, 0, 0, 0, 0.06, 0, 0, 0, 0.06, 0.9991679, 1.02, -0.04078501)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_dpcyh")
 
-[node name="@MeshInstance3D@141" type="MeshInstance3D" parent="BodyPivot" unique_id=1566509145]
+[node name="@MeshInstance3D@144" type="MeshInstance3D" parent="BodyPivot" unique_id=115551457]
 transform = Transform3D(0.06, 0, 0, 0, 0.06, 0, 0, 0, 0.06, 0.9991679, 1.51, -0.04078501)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("SphereMesh_ytl8a")
 
-[node name="DoorPivot" type="Node3D" parent="BodyPivot" unique_id=840890860]
+[node name="DoorPivot" type="Node3D" parent="BodyPivot" unique_id=1555287718]
 
-[node name="DoorLeft" type="Node3D" parent="BodyPivot/DoorPivot" unique_id=1570217012]
+[node name="DoorLeft" type="Node3D" parent="BodyPivot/DoorPivot" unique_id=101716554]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.91, -0.86)
 
-[node name="IronLeaf" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1497038670]
+[node name="IronLeaf" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1668469312]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.27, 0.12, 0)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_4b23a")
 
-[node name="DoorRivet" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=864740520]
+[node name="DoorRivet" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1837661564]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, 0.07, -0.22, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_cwv5f")
 
-[node name="@MeshInstance3D@142" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1607509034]
+[node name="@MeshInstance3D@145" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1141122044]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, 0.07, 0, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_skmsq")
 
-[node name="@MeshInstance3D@143" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=851937125]
+[node name="@MeshInstance3D@146" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1652449460]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, 0.07, 0.23, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_31r4a")
 
-[node name="@MeshInstance3D@144" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=750608638]
+[node name="@MeshInstance3D@147" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=802771496]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, 0.07, 0.49, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_ume6i")
 
-[node name="@MeshInstance3D@145" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1584282334]
+[node name="@MeshInstance3D@148" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=795246284]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, 0.45, -0.22, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_gkft8")
 
-[node name="@MeshInstance3D@146" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=482996433]
+[node name="@MeshInstance3D@149" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=2092629423]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, 0.45, 0, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_25xvi")
 
-[node name="@MeshInstance3D@147" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1814818809]
+[node name="@MeshInstance3D@150" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1091347285]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, 0.45, 0.23, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_usegb")
 
-[node name="@MeshInstance3D@148" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=639897575]
+[node name="@MeshInstance3D@151" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1051786589]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, 0.45, 0.49, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_t3rjy")
 
-[node name="DoorHinge" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=531929193]
+[node name="DoorHinge" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=827296338]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.12, -0.035)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("ArrayMesh_cl0oi")
 
-[node name="@MeshInstance3D@149" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=375038221]
+[node name="@MeshInstance3D@152" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=474019712]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, -0.035)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("ArrayMesh_aneik")
 
-[node name="DoorHandle" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=392732292]
+[node name="DoorHandle" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=27865952]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.195, -0.09)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("CylinderMesh_d6eye")
 
-[node name="ForgedScroll" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1171085638]
+[node name="ForgedScroll" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1587504355]
 transform = Transform3D(0.98808604, -0.15390232, 0, 0.15390232, 0.98808604, 0, 0, 0, 1, 0.3508717, 0.14650443, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_on824")
 
-[node name="@MeshInstance3D@150" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=23146850]
+[node name="@MeshInstance3D@153" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1749419995]
 transform = Transform3D(0.882543, -0.47023168, 0, 0.47023168, 0.882543, 0, 0, 0, 1, 0.3350762, 0.19490623, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_7yqa7")
 
-[node name="@MeshInstance3D@151" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1696482736]
+[node name="@MeshInstance3D@154" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1961488695]
 transform = Transform3D(0.6174514, -0.786609, 0, 0.786609, 0.6174514, 0, 0, 0, 1, 0.30623078, 0.23028767, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_jusjf")
 
-[node name="@MeshInstance3D@152" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1903780714]
+[node name="@MeshInstance3D@155" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1643243409]
 transform = Transform3D(0.13709426, -0.99055797, 0, 0.99055797, 0.13709426, 0, 0, 0, 1, 0.26934943, 0.24649867, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_h6aw5")
 
-[node name="@MeshInstance3D@153" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=243997785]
+[node name="@MeshInstance3D@156" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=638959172]
 transform = Transform3D(-0.4120847, -0.91114557, 0, 0.91114557, -0.4120847, 0, 0, 0, 1, 0.23084295, 0.24072142, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_urv3e")
 
-[node name="@MeshInstance3D@154" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1860278613]
+[node name="@MeshInstance3D@157" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1337631496]
 transform = Transform3D(-0.78025687, -0.62545925, 0, 0.62545925, -0.78025687, 0, 0, 0, 1, 0.1974046, 0.21396011, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_bitf6")
 
-[node name="@MeshInstance3D@155" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1759314537]
+[node name="@MeshInstance3D@158" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=231316076]
 transform = Transform3D(-0.9527006, -0.3039108, 0, 0.3039108, -0.9527006, 0, 0, 0, 1, 0.17484671, 0.17086644, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_7innq")
 
-[node name="@MeshInstance3D@156" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=1128194950]
+[node name="@MeshInstance3D@159" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorLeft" unique_id=2034530123]
 transform = Transform3D(-0.99998116, 0.0061311573, 0, -0.0061311573, -0.99998116, 0, 0, 0, 1, 0.16709036, 0.11893107, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_8c5ao")
 
-[node name="DoorRight" type="Node3D" parent="BodyPivot/DoorPivot" unique_id=1017957965]
+[node name="DoorRight" type="Node3D" parent="BodyPivot/DoorPivot" unique_id=1847592372]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.91, -0.86)
 
-[node name="IronLeaf" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=750382233]
+[node name="IronLeaf" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=520090464]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.27, 0.12, 0)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_jji82")
 
-[node name="DoorRivet" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=201002738]
+[node name="DoorRivet" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1844520424]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, -0.07, -0.22, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_ae53m")
 
-[node name="@MeshInstance3D@157" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=669878637]
+[node name="@MeshInstance3D@160" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1212891229]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, -0.07, 0, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_0oj0h")
 
-[node name="@MeshInstance3D@158" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=194972756]
+[node name="@MeshInstance3D@161" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1287612429]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, -0.07, 0.23, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_8bshm")
 
-[node name="@MeshInstance3D@159" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1381561783]
+[node name="@MeshInstance3D@162" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1767781294]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, -0.07, 0.49, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_mo1jx")
 
-[node name="@MeshInstance3D@160" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1682677373]
+[node name="@MeshInstance3D@163" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1099261887]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, -0.45, -0.22, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_0hq2t")
 
-[node name="@MeshInstance3D@161" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1586198746]
+[node name="@MeshInstance3D@164" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=297572093]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, -0.45, 0, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_oxkot")
 
-[node name="@MeshInstance3D@162" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1991978463]
+[node name="@MeshInstance3D@165" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1621648051]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, -0.45, 0.23, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_su3c3")
 
-[node name="@MeshInstance3D@163" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1429028066]
+[node name="@MeshInstance3D@166" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1141416187]
 transform = Transform3D(0.045, 0, 0, 0, 0.045, 0, 0, 0, 0.045, -0.45, 0.49, -0.05)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_uic60")
 
-[node name="DoorHinge" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1688102587]
+[node name="DoorHinge" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=2061537264]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.12, -0.035)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("ArrayMesh_42ttq")
 
-[node name="@MeshInstance3D@164" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1732934816]
+[node name="@MeshInstance3D@167" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=597139036]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.32, -0.035)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("ArrayMesh_6ix5x")
 
-[node name="DoorHandle" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=953331595]
+[node name="DoorHandle" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=312413885]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.195, -0.09)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("CylinderMesh_chdgy")
 
-[node name="ForgedScroll" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1682544706]
+[node name="ForgedScroll" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=905993118]
 transform = Transform3D(0.9880861, -0.15390205, 0, 0.15390205, 0.9880861, 0, 0, 0, 1, -0.16912827, 0.14650443, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_d6awm")
 
-[node name="@MeshInstance3D@165" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1309117795]
+[node name="@MeshInstance3D@168" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1819287754]
 transform = Transform3D(0.8825429, -0.47023192, 0, 0.47023192, 0.8825429, 0, 0, 0, 1, -0.1849238, 0.19490623, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_fnyvi")
 
-[node name="@MeshInstance3D@166" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1421004196]
+[node name="@MeshInstance3D@169" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=702788647]
 transform = Transform3D(0.6174514, -0.786609, 0, 0.786609, 0.6174514, 0, 0, 0, 1, -0.21376921, 0.23028767, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_i1pyn")
 
-[node name="@MeshInstance3D@167" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1193029092]
+[node name="@MeshInstance3D@170" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1612802571]
 transform = Transform3D(0.13709426, -0.99055797, 0, 0.99055797, 0.13709426, 0, 0, 0, 1, -0.25065055, 0.24649867, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_xync6")
 
-[node name="@MeshInstance3D@168" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1976150363]
+[node name="@MeshInstance3D@171" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=123696430]
 transform = Transform3D(-0.41208446, -0.9111455, 0, 0.9111455, -0.41208446, 0, 0, 0, 1, -0.28915706, 0.24072142, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_670fa")
 
-[node name="@MeshInstance3D@169" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1632381807]
+[node name="@MeshInstance3D@172" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1306803989]
 transform = Transform3D(-0.7802571, -0.625459, 0, 0.625459, -0.7802571, 0, 0, 0, 1, -0.32259542, 0.21396011, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_xw07f")
 
-[node name="@MeshInstance3D@170" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1912836498]
+[node name="@MeshInstance3D@173" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=955686434]
 transform = Transform3D(-0.9527004, -0.3039112, 0, 0.3039112, -0.9527004, 0, 0, 0, 1, -0.3451533, 0.17086644, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_8i4p0")
 
-[node name="@MeshInstance3D@171" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1975147188]
+[node name="@MeshInstance3D@174" type="MeshInstance3D" parent="BodyPivot/DoorPivot/DoorRight" unique_id=1385558742]
 transform = Transform3D(-0.99998116, 0.0061308835, 0, -0.0061308835, -0.99998116, 0, 0, 0, 1, -0.35290965, 0.11893107, -0.06)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_b1q7t")
 
-[node name="ServingTray" type="MeshInstance3D" parent="BodyPivot" unique_id=2005981192]
+[node name="ServingTray" type="MeshInstance3D" parent="BodyPivot" unique_id=1221127171]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, -1.03)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_6dhnw")
 
-[node name="TrayBrace" type="MeshInstance3D" parent="BodyPivot" unique_id=1843703792]
+[node name="TrayBrace" type="MeshInstance3D" parent="BodyPivot" unique_id=1627371856]
 transform = Transform3D(1, 0, 0, 0, 0.51206446, 0.85894704, 0, -0.85894704, 0.51206446, -0.45, 0.455, -0.94000006)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_8758o")
 
-[node name="@MeshInstance3D@172" type="MeshInstance3D" parent="BodyPivot" unique_id=1928709805]
+[node name="@MeshInstance3D@175" type="MeshInstance3D" parent="BodyPivot" unique_id=937210729]
 transform = Transform3D(1, 0, 0, 0, 0.51206446, 0.85894704, 0, -0.85894704, 0.51206446, 0.45, 0.455, -0.94000006)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_caxpg")
 
-[node name="AshGrate" type="MeshInstance3D" parent="BodyPivot" unique_id=806926185]
+[node name="AshGrate" type="MeshInstance3D" parent="BodyPivot" unique_id=1126334031]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.41, -0.76)
 material_override = SubResource("StandardMaterial3D_05vb2")
 mesh = SubResource("ArrayMesh_bwtwi")
 
-[node name="GrateGlow" type="MeshInstance3D" parent="BodyPivot" unique_id=2131720273]
+[node name="GrateGlow" type="MeshInstance3D" parent="BodyPivot" unique_id=1108957124]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.41, -0.83)
 material_override = SubResource("StandardMaterial3D_cv7aj")
 mesh = SubResource("ArrayMesh_53t4f")
 
-[node name="GrateBar" type="MeshInstance3D" parent="BodyPivot" unique_id=1662756532]
+[node name="GrateBar" type="MeshInstance3D" parent="BodyPivot" unique_id=1662149682]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.26, 0.41, -0.87)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_7fjli")
 
-[node name="@MeshInstance3D@173" type="MeshInstance3D" parent="BodyPivot" unique_id=1412611741]
+[node name="@MeshInstance3D@176" type="MeshInstance3D" parent="BodyPivot" unique_id=1828695511]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.13, 0.41, -0.87)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_yj8ff")
 
-[node name="@MeshInstance3D@174" type="MeshInstance3D" parent="BodyPivot" unique_id=1479259199]
+[node name="@MeshInstance3D@177" type="MeshInstance3D" parent="BodyPivot" unique_id=117755791]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.41, -0.87)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_yxxja")
 
-[node name="@MeshInstance3D@175" type="MeshInstance3D" parent="BodyPivot" unique_id=62993561]
+[node name="@MeshInstance3D@178" type="MeshInstance3D" parent="BodyPivot" unique_id=1875112661]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, 0.41, -0.87)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_gatw4")
 
-[node name="@MeshInstance3D@176" type="MeshInstance3D" parent="BodyPivot" unique_id=1911086017]
+[node name="@MeshInstance3D@179" type="MeshInstance3D" parent="BodyPivot" unique_id=597482570]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.26, 0.41, -0.87)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_oxt23")
 
-[node name="ChimneyPivot" type="Node3D" parent="BodyPivot" unique_id=670439040]
+[node name="ChimneyPivot" type="Node3D" parent="BodyPivot" unique_id=989236939]
 transform = Transform3D(0.99820054, 0.059964005, 0, -0.059964005, 0.99820054, 0, 0, 0, 1, 0.27, 1.96, 0.15)
 
-[node name="ChimneyBrick" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1635139048]
+[node name="ChimneyBrick" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1797699780]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0.23)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_wxrpu")
 
-[node name="@MeshInstance3D@177" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=2000248103]
+[node name="@MeshInstance3D@180" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=897681278]
 transform = Transform3D(0.8660254, 0, 0.5, 0, 1, 0, -0.5, 0, 0.8660254, 0.115, 0.1, 0.19918585)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_is6iy")
 
-[node name="@MeshInstance3D@178" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1249692944]
+[node name="@MeshInstance3D@181" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1973620426]
 transform = Transform3D(0.49999997, 0, 0.86602545, 0, 1, 0, -0.86602545, 0, 0.49999997, 0.19918585, 0.1, 0.115)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_n5fkn")
 
-[node name="@MeshInstance3D@179" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=2016469417]
+[node name="@MeshInstance3D@182" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=628517782]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.23, 0.1, 1.4082973e-17)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_bepko")
 
-[node name="@MeshInstance3D@180" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1554477247]
+[node name="@MeshInstance3D@183" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=920583446]
 transform = Transform3D(-0.50000006, 0, 0.8660254, 0, 1, 0, -0.8660254, 0, -0.50000006, 0.19918585, 0.1, -0.115)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_vtkct")
 
-[node name="@MeshInstance3D@181" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=609173543]
+[node name="@MeshInstance3D@184" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1424183474]
 transform = Transform3D(-0.8660254, 0, 0.50000006, 0, 1, 0, -0.50000006, 0, -0.8660254, 0.115, 0.1, -0.19918585)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_yr3jo")
 
-[node name="@MeshInstance3D@182" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=974014005]
+[node name="@MeshInstance3D@185" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=595028462]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 2.8165947e-17, 0.1, -0.23)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_ikx3i")
 
-[node name="@MeshInstance3D@183" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=113845684]
+[node name="@MeshInstance3D@186" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=673224035]
 transform = Transform3D(-0.8660254, 0, -0.49999997, 0, 1, 0, 0.49999997, 0, -0.8660254, -0.115, 0.1, -0.19918585)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_spfqt")
 
-[node name="@MeshInstance3D@184" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1358923294]
+[node name="@MeshInstance3D@187" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1654789325]
 transform = Transform3D(-0.4999999, 0, -0.86602545, 0, 1, 0, 0.86602545, 0, -0.4999999, -0.19918585, 0.1, -0.115)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_fwe1h")
 
-[node name="@MeshInstance3D@185" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1550980769]
+[node name="@MeshInstance3D@188" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1703283715]
 transform = Transform3D(1.1924881e-08, 0, -1, 0, 1, 0, 1, 0, 1.1924881e-08, -0.23, 0.1, -4.2248918e-17)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_im10a")
 
-[node name="@MeshInstance3D@186" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=2122946845]
+[node name="@MeshInstance3D@189" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=743116904]
 transform = Transform3D(0.4999999, 0, -0.86602545, 0, 1, 0, 0.86602545, 0, 0.4999999, -0.19918585, 0.1, 0.115)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_f5jfm")
 
-[node name="@MeshInstance3D@187" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1649039277]
+[node name="@MeshInstance3D@190" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1930154834]
 transform = Transform3D(0.8660253, 0, -0.5000002, 0, 1, 0, 0.5000002, 0, 0.8660253, -0.115, 0.1, 0.19918585)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_0iv0i")
 
-[node name="@MeshInstance3D@188" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=231689053]
+[node name="@MeshInstance3D@191" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1372709513]
 transform = Transform3D(0.9659258, 0, 0.25881904, 0, 1, 0, -0.25881904, 0, 0.9659258, 0.05952838, 0.23, 0.22216295)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_qiwua")
 
-[node name="@MeshInstance3D@189" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=823006718]
+[node name="@MeshInstance3D@192" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=83175663]
 transform = Transform3D(0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, 0.70710677, 0.16263457, 0.23, 0.16263457)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_2niow")
 
-[node name="@MeshInstance3D@190" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=433313921]
+[node name="@MeshInstance3D@193" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1576834118]
 transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0.22216295, 0.23, 0.05952838)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_27y4q")
 
-[node name="@MeshInstance3D@191" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=424522149]
+[node name="@MeshInstance3D@194" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=787551799]
 transform = Transform3D(-0.25881904, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, -0.25881904, 0.22216295, 0.23, -0.05952838)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_dqypl")
 
-[node name="@MeshInstance3D@192" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=331449390]
+[node name="@MeshInstance3D@195" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=117726804]
 transform = Transform3D(-0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, -0.70710677, 0.16263457, 0.23, -0.16263457)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_0drds")
 
-[node name="@MeshInstance3D@193" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=458251041]
+[node name="@MeshInstance3D@196" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1184747413]
 transform = Transform3D(-0.9659258, 0, 0.25881913, 0, 1, 0, -0.25881913, 0, -0.9659258, 0.05952838, 0.23, -0.22216295)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_vmh3h")
 
-[node name="@MeshInstance3D@194" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1705309063]
+[node name="@MeshInstance3D@197" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=619059027]
 transform = Transform3D(-0.9659258, 0, -0.25881907, 0, 1, 0, 0.25881907, 0, -0.9659258, -0.05952838, 0.23, -0.22216295)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_71dlm")
 
-[node name="@MeshInstance3D@195" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1774010828]
+[node name="@MeshInstance3D@198" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=86632775]
 transform = Transform3D(-0.7071068, 0, -0.7071067, 0, 1, 0, 0.7071067, 0, -0.7071068, -0.16263457, 0.23, -0.16263457)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_t2iwu")
 
-[node name="@MeshInstance3D@196" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=537809839]
+[node name="@MeshInstance3D@199" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1997682910]
 transform = Transform3D(-0.25881898, 0, -0.9659259, 0, 1, 0, 0.9659259, 0, -0.25881898, -0.22216295, 0.23, -0.05952838)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_qwvha")
 
-[node name="@MeshInstance3D@197" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=74305599]
+[node name="@MeshInstance3D@200" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1475815553]
 transform = Transform3D(0.258819, 0, -0.9659258, 0, 1, 0, 0.9659258, 0, 0.258819, -0.22216295, 0.23, 0.05952838)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_gcg3p")
 
-[node name="@MeshInstance3D@198" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=812037897]
+[node name="@MeshInstance3D@201" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1759939900]
 transform = Transform3D(0.70710665, 0, -0.7071069, 0, 1, 0, 0.7071069, 0, 0.70710665, -0.16263457, 0.23, 0.16263457)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_et4p7")
 
-[node name="@MeshInstance3D@199" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1696640347]
+[node name="@MeshInstance3D@202" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=2142721025]
 transform = Transform3D(0.9659259, 0, -0.25881884, 0, 1, 0, 0.25881884, 0, 0.9659259, -0.05952838, 0.23, 0.22216295)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_twn73")
 
-[node name="@MeshInstance3D@200" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=2034306412]
+[node name="@MeshInstance3D@203" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=959863829]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.36, 0.23)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_humkg")
 
-[node name="@MeshInstance3D@201" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1815487641]
+[node name="@MeshInstance3D@204" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1586409751]
 transform = Transform3D(0.8660254, 0, 0.5, 0, 1, 0, -0.5, 0, 0.8660254, 0.115, 0.36, 0.19918585)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_7ese6")
 
-[node name="@MeshInstance3D@202" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=158554042]
+[node name="@MeshInstance3D@205" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=597305695]
 transform = Transform3D(0.49999997, 0, 0.86602545, 0, 1, 0, -0.86602545, 0, 0.49999997, 0.19918585, 0.36, 0.115)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_8vehh")
 
-[node name="@MeshInstance3D@203" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=987373496]
+[node name="@MeshInstance3D@206" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1523091559]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.23, 0.36, 1.4082973e-17)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_md2o4")
 
-[node name="@MeshInstance3D@204" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=376575129]
+[node name="@MeshInstance3D@207" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1122262463]
 transform = Transform3D(-0.50000006, 0, 0.8660254, 0, 1, 0, -0.8660254, 0, -0.50000006, 0.19918585, 0.36, -0.115)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_oyyim")
 
-[node name="@MeshInstance3D@205" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=581873022]
+[node name="@MeshInstance3D@208" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1275843956]
 transform = Transform3D(-0.8660254, 0, 0.50000006, 0, 1, 0, -0.50000006, 0, -0.8660254, 0.115, 0.36, -0.19918585)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_t80pk")
 
-[node name="@MeshInstance3D@206" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1747685953]
+[node name="@MeshInstance3D@209" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1076065442]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 2.8165947e-17, 0.36, -0.23)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_dqoke")
 
-[node name="@MeshInstance3D@207" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1551923484]
+[node name="@MeshInstance3D@210" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1351502523]
 transform = Transform3D(-0.8660254, 0, -0.49999997, 0, 1, 0, 0.49999997, 0, -0.8660254, -0.115, 0.36, -0.19918585)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_74irq")
 
-[node name="@MeshInstance3D@208" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=162451238]
+[node name="@MeshInstance3D@211" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1424547621]
 transform = Transform3D(-0.4999999, 0, -0.86602545, 0, 1, 0, 0.86602545, 0, -0.4999999, -0.19918585, 0.36, -0.115)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_40es8")
 
-[node name="@MeshInstance3D@209" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=862521619]
+[node name="@MeshInstance3D@212" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=938260584]
 transform = Transform3D(1.1924881e-08, 0, -1, 0, 1, 0, 1, 0, 1.1924881e-08, -0.23, 0.36, -4.2248918e-17)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_o75ty")
 
-[node name="@MeshInstance3D@210" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=278786384]
+[node name="@MeshInstance3D@213" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1036938660]
 transform = Transform3D(0.4999999, 0, -0.86602545, 0, 1, 0, 0.86602545, 0, 0.4999999, -0.19918585, 0.36, 0.115)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_1eudx")
 
-[node name="@MeshInstance3D@211" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=411398678]
+[node name="@MeshInstance3D@214" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=527726136]
 transform = Transform3D(0.8660253, 0, -0.5000002, 0, 1, 0, 0.5000002, 0, 0.8660253, -0.115, 0.36, 0.19918585)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_v41wq")
 
-[node name="@MeshInstance3D@212" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=207702829]
+[node name="@MeshInstance3D@215" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1051447681]
 transform = Transform3D(0.9659258, 0, 0.25881904, 0, 1, 0, -0.25881904, 0, 0.9659258, 0.05952838, 0.49, 0.22216295)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_sfe2x")
 
-[node name="@MeshInstance3D@213" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1150717668]
+[node name="@MeshInstance3D@216" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1731058562]
 transform = Transform3D(0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, 0.70710677, 0.16263457, 0.49, 0.16263457)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_52nwo")
 
-[node name="@MeshInstance3D@214" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=57958120]
+[node name="@MeshInstance3D@217" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1766513684]
 transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0.22216295, 0.49, 0.05952838)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_k5vym")
 
-[node name="@MeshInstance3D@215" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=966564587]
+[node name="@MeshInstance3D@218" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1630381587]
 transform = Transform3D(-0.25881904, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, -0.25881904, 0.22216295, 0.49, -0.05952838)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_ftp0j")
 
-[node name="@MeshInstance3D@216" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1729660839]
+[node name="@MeshInstance3D@219" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1870675456]
 transform = Transform3D(-0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, -0.70710677, 0.16263457, 0.49, -0.16263457)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_eutip")
 
-[node name="@MeshInstance3D@217" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=504243231]
+[node name="@MeshInstance3D@220" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=283811829]
 transform = Transform3D(-0.9659258, 0, 0.25881913, 0, 1, 0, -0.25881913, 0, -0.9659258, 0.05952838, 0.49, -0.22216295)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_3lkew")
 
-[node name="@MeshInstance3D@218" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=656387273]
+[node name="@MeshInstance3D@221" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=267338176]
 transform = Transform3D(-0.9659258, 0, -0.25881907, 0, 1, 0, 0.25881907, 0, -0.9659258, -0.05952838, 0.49, -0.22216295)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_k7v80")
 
-[node name="@MeshInstance3D@219" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=324312718]
+[node name="@MeshInstance3D@222" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1769993144]
 transform = Transform3D(-0.7071068, 0, -0.7071067, 0, 1, 0, 0.7071067, 0, -0.7071068, -0.16263457, 0.49, -0.16263457)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_x6fwp")
 
-[node name="@MeshInstance3D@220" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=767445230]
+[node name="@MeshInstance3D@223" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1864308076]
 transform = Transform3D(-0.25881898, 0, -0.9659259, 0, 1, 0, 0.9659259, 0, -0.25881898, -0.22216295, 0.49, -0.05952838)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_4uw6q")
 
-[node name="@MeshInstance3D@221" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1144883716]
+[node name="@MeshInstance3D@224" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=447410644]
 transform = Transform3D(0.258819, 0, -0.9659258, 0, 1, 0, 0.9659258, 0, 0.258819, -0.22216295, 0.49, 0.05952838)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_pnw45")
 
-[node name="@MeshInstance3D@222" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=575629500]
+[node name="@MeshInstance3D@225" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=8286089]
 transform = Transform3D(0.70710665, 0, -0.7071069, 0, 1, 0, 0.7071069, 0, 0.70710665, -0.16263457, 0.49, 0.16263457)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_07oql")
 
-[node name="@MeshInstance3D@223" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=971108887]
+[node name="@MeshInstance3D@226" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1106706191]
 transform = Transform3D(0.9659259, 0, -0.25881884, 0, 1, 0, 0.25881884, 0, 0.9659259, -0.05952838, 0.49, 0.22216295)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_33a8f")
 
-[node name="@MeshInstance3D@224" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1759702293]
+[node name="@MeshInstance3D@227" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=20578413]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 0.23)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_hv3c0")
 
-[node name="@MeshInstance3D@225" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=418593398]
+[node name="@MeshInstance3D@228" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1086934662]
 transform = Transform3D(0.8660254, 0, 0.5, 0, 1, 0, -0.5, 0, 0.8660254, 0.115, 0.62, 0.19918585)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_iqk1c")
 
-[node name="@MeshInstance3D@226" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=617671290]
+[node name="@MeshInstance3D@229" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1575986369]
 transform = Transform3D(0.49999997, 0, 0.86602545, 0, 1, 0, -0.86602545, 0, 0.49999997, 0.19918585, 0.62, 0.115)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_3dq33")
 
-[node name="@MeshInstance3D@227" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1325265296]
+[node name="@MeshInstance3D@230" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1087051422]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.23, 0.62, 1.4082973e-17)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_38xqo")
 
-[node name="@MeshInstance3D@228" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1543035730]
+[node name="@MeshInstance3D@231" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=229765413]
 transform = Transform3D(-0.50000006, 0, 0.8660254, 0, 1, 0, -0.8660254, 0, -0.50000006, 0.19918585, 0.62, -0.115)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_ixcsk")
 
-[node name="@MeshInstance3D@229" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1601904207]
+[node name="@MeshInstance3D@232" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=623957993]
 transform = Transform3D(-0.8660254, 0, 0.50000006, 0, 1, 0, -0.50000006, 0, -0.8660254, 0.115, 0.62, -0.19918585)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_a346e")
 
-[node name="@MeshInstance3D@230" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=905652218]
+[node name="@MeshInstance3D@233" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1607346106]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 2.8165947e-17, 0.62, -0.23)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_gmysp")
 
-[node name="@MeshInstance3D@231" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=719209117]
+[node name="@MeshInstance3D@234" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=969912788]
 transform = Transform3D(-0.8660254, 0, -0.49999997, 0, 1, 0, 0.49999997, 0, -0.8660254, -0.115, 0.62, -0.19918585)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_45x44")
 
-[node name="@MeshInstance3D@232" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1180000019]
+[node name="@MeshInstance3D@235" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1114125112]
 transform = Transform3D(-0.4999999, 0, -0.86602545, 0, 1, 0, 0.86602545, 0, -0.4999999, -0.19918585, 0.62, -0.115)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_ifyc8")
 
-[node name="@MeshInstance3D@233" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=2104489498]
+[node name="@MeshInstance3D@236" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=55581096]
 transform = Transform3D(1.1924881e-08, 0, -1, 0, 1, 0, 1, 0, 1.1924881e-08, -0.23, 0.62, -4.2248918e-17)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_vm2rm")
 
-[node name="@MeshInstance3D@234" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=724603985]
+[node name="@MeshInstance3D@237" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1118963422]
 transform = Transform3D(0.4999999, 0, -0.86602545, 0, 1, 0, 0.86602545, 0, 0.4999999, -0.19918585, 0.62, 0.115)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_ydtg6")
 
-[node name="@MeshInstance3D@235" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1561074286]
+[node name="@MeshInstance3D@238" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=746539477]
 transform = Transform3D(0.8660253, 0, -0.5000002, 0, 1, 0, 0.5000002, 0, 0.8660253, -0.115, 0.62, 0.19918585)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_4keg6")
 
-[node name="@MeshInstance3D@236" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1853012052]
+[node name="@MeshInstance3D@239" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1883221575]
 transform = Transform3D(0.9659258, 0, 0.25881904, 0, 1, 0, -0.25881904, 0, 0.9659258, 0.05952838, 0.75, 0.22216295)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_n2uut")
 
-[node name="@MeshInstance3D@237" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1783717220]
+[node name="@MeshInstance3D@240" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1254239265]
 transform = Transform3D(0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, 0.70710677, 0.16263457, 0.75, 0.16263457)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_n0rvr")
 
-[node name="@MeshInstance3D@238" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=29560363]
+[node name="@MeshInstance3D@241" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1942548734]
 transform = Transform3D(0.25881907, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, 0.25881907, 0.22216295, 0.75, 0.05952838)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_vptjy")
 
-[node name="@MeshInstance3D@239" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=18740869]
+[node name="@MeshInstance3D@242" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1620468734]
 transform = Transform3D(-0.25881904, 0, 0.9659258, 0, 1, 0, -0.9659258, 0, -0.25881904, 0.22216295, 0.75, -0.05952838)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_1nd1u")
 
-[node name="@MeshInstance3D@240" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1627825889]
+[node name="@MeshInstance3D@243" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1517733956]
 transform = Transform3D(-0.70710677, 0, 0.70710677, 0, 1, 0, -0.70710677, 0, -0.70710677, 0.16263457, 0.75, -0.16263457)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_q55x5")
 
-[node name="@MeshInstance3D@241" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=261854705]
+[node name="@MeshInstance3D@244" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=377821329]
 transform = Transform3D(-0.9659258, 0, 0.25881913, 0, 1, 0, -0.25881913, 0, -0.9659258, 0.05952838, 0.75, -0.22216295)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_yrhc5")
 
-[node name="@MeshInstance3D@242" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=2139442797]
+[node name="@MeshInstance3D@245" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=850284832]
 transform = Transform3D(-0.9659258, 0, -0.25881907, 0, 1, 0, 0.25881907, 0, -0.9659258, -0.05952838, 0.75, -0.22216295)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_pc6i0")
 
-[node name="@MeshInstance3D@243" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=137022313]
+[node name="@MeshInstance3D@246" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=108201214]
 transform = Transform3D(-0.7071068, 0, -0.7071067, 0, 1, 0, 0.7071067, 0, -0.7071068, -0.16263457, 0.75, -0.16263457)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_ael6y")
 
-[node name="@MeshInstance3D@244" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1581236206]
+[node name="@MeshInstance3D@247" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1321970854]
 transform = Transform3D(-0.25881898, 0, -0.9659259, 0, 1, 0, 0.9659259, 0, -0.25881898, -0.22216295, 0.75, -0.05952838)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_j15mt")
 
-[node name="@MeshInstance3D@245" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1648860826]
+[node name="@MeshInstance3D@248" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1556060655]
 transform = Transform3D(0.258819, 0, -0.9659258, 0, 1, 0, 0.9659258, 0, 0.258819, -0.22216295, 0.75, 0.05952838)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_jjgfy")
 
-[node name="@MeshInstance3D@246" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1368977719]
+[node name="@MeshInstance3D@249" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1589705954]
 transform = Transform3D(0.70710665, 0, -0.7071069, 0, 1, 0, 0.7071069, 0, 0.70710665, -0.16263457, 0.75, 0.16263457)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_f6klj")
 
-[node name="@MeshInstance3D@247" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1018531890]
+[node name="@MeshInstance3D@250" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1876776251]
 transform = Transform3D(0.9659259, 0, -0.25881884, 0, 1, 0, 0.25881884, 0, 0.9659259, -0.05952838, 0.75, 0.22216295)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_s5gxf")
 
-[node name="@MeshInstance3D@248" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=929517274]
+[node name="@MeshInstance3D@251" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=723462117]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0.23)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_5objf")
 
-[node name="@MeshInstance3D@249" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1421210246]
+[node name="@MeshInstance3D@252" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=821060489]
 transform = Transform3D(0.8660254, 0, 0.5, 0, 1, 0, -0.5, 0, 0.8660254, 0.115, 0.88, 0.19918585)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_7ioc3")
 
-[node name="@MeshInstance3D@250" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1294709556]
+[node name="@MeshInstance3D@253" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1320823213]
 transform = Transform3D(0.49999997, 0, 0.86602545, 0, 1, 0, -0.86602545, 0, 0.49999997, 0.19918585, 0.88, 0.115)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_kj2ds")
 
-[node name="@MeshInstance3D@251" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1336342800]
+[node name="@MeshInstance3D@254" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=173889020]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.23, 0.88, 1.4082973e-17)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_rmjv1")
 
-[node name="@MeshInstance3D@252" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1253804311]
+[node name="@MeshInstance3D@255" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=215035710]
 transform = Transform3D(-0.50000006, 0, 0.8660254, 0, 1, 0, -0.8660254, 0, -0.50000006, 0.19918585, 0.88, -0.115)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_kdoym")
 
-[node name="@MeshInstance3D@253" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=876834452]
+[node name="@MeshInstance3D@256" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=414917172]
 transform = Transform3D(-0.8660254, 0, 0.50000006, 0, 1, 0, -0.50000006, 0, -0.8660254, 0.115, 0.88, -0.19918585)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_6vaw6")
 
-[node name="@MeshInstance3D@254" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=867852596]
+[node name="@MeshInstance3D@257" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1823252986]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 2.8165947e-17, 0.88, -0.23)
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_46fxr")
 
-[node name="@MeshInstance3D@255" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=897372393]
+[node name="@MeshInstance3D@258" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=610353264]
 transform = Transform3D(-0.8660254, 0, -0.49999997, 0, 1, 0, 0.49999997, 0, -0.8660254, -0.115, 0.88, -0.19918585)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_bsu4j")
 
-[node name="@MeshInstance3D@256" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=610924375]
+[node name="@MeshInstance3D@259" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=703782129]
 transform = Transform3D(-0.4999999, 0, -0.86602545, 0, 1, 0, 0.86602545, 0, -0.4999999, -0.19918585, 0.88, -0.115)
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_fvv18")
 
-[node name="@MeshInstance3D@257" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=920519722]
+[node name="@MeshInstance3D@260" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1064999604]
 transform = Transform3D(1.1924881e-08, 0, -1, 0, 1, 0, 1, 0, 1.1924881e-08, -0.23, 0.88, -4.2248918e-17)
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_21ujo")
 
-[node name="@MeshInstance3D@258" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1985014696]
+[node name="@MeshInstance3D@261" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=777302066]
 transform = Transform3D(0.4999999, 0, -0.86602545, 0, 1, 0, 0.86602545, 0, 0.4999999, -0.19918585, 0.88, 0.115)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_rw20u")
 
-[node name="@MeshInstance3D@259" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=522519519]
+[node name="@MeshInstance3D@262" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=268253858]
 transform = Transform3D(0.8660253, 0, -0.5000002, 0, 1, 0, 0.5000002, 0, 0.8660253, -0.115, 0.88, 0.19918585)
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_1ccsn")
 
-[node name="ChimneyRim" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=995164001]
+[node name="ChimneyRim" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=55755702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.94, 0)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_h27d7")
 
-[node name="@MeshInstance3D@260" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=2041238717]
+[node name="@MeshInstance3D@263" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=886633978]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_ccvke")
 
-[node name="CapSupport" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=32629852]
+[node name="CapSupport" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=989552318]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0.24)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_t16ge")
 
-[node name="@MeshInstance3D@261" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=813281931]
+[node name="@MeshInstance3D@264" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1096445863]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20784609, 1.06, 0.12)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_sdo6q")
 
-[node name="@MeshInstance3D@262" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=606820427]
+[node name="@MeshInstance3D@265" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=344092094]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20784609, 1.06, -0.12)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_sptfh")
 
-[node name="@MeshInstance3D@263" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=157992137]
+[node name="@MeshInstance3D@266" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=616056478]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.939055e-17, 1.06, -0.24)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_k5y5l")
 
-[node name="@MeshInstance3D@264" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=997860799]
+[node name="@MeshInstance3D@267" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=615269903]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.20784609, 1.06, -0.12)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_0j5k6")
 
-[node name="@MeshInstance3D@265" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=35424841]
+[node name="@MeshInstance3D@268" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=870487225]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.20784609, 1.06, 0.12)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_xm6l0")
 
-[node name="Roof" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1773748027]
+[node name="Roof" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=1109615451]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.29, 0)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_g6j8u")
 
-[node name="Finial" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=119093722]
+[node name="Finial" type="MeshInstance3D" parent="BodyPivot/ChimneyPivot" unique_id=322011344]
 transform = Transform3D(0.08, 0, 0, 0, 0.12, 0, 0, 0, 0.08, 0, 1.45, 0)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_l75v2")
 
-[node name="BellPivot" type="Node3D" parent="BodyPivot" unique_id=1477531178]
+[node name="BellPivot" type="Node3D" parent="BodyPivot" unique_id=973411758]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.97, 2.54, -0.03)
 
-[node name="BellChain" type="MeshInstance3D" parent="BodyPivot/BellPivot" unique_id=1924885453]
+[node name="BellChain" type="MeshInstance3D" parent="BodyPivot/BellPivot" unique_id=2084247041]
 transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 0, 0.215, 0)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("CylinderMesh_c7we1")
 
-[node name="BellCup" type="MeshInstance3D" parent="BodyPivot/BellPivot" unique_id=1021246277]
+[node name="BellCup" type="MeshInstance3D" parent="BodyPivot/BellPivot" unique_id=290883242]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, 0)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("CylinderMesh_myuwx")
 
-[node name="BellRim" type="MeshInstance3D" parent="BodyPivot/BellPivot" unique_id=695206255]
+[node name="BellRim" type="MeshInstance3D" parent="BodyPivot/BellPivot" unique_id=1358770373]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.15, 0)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("CylinderMesh_cauh7")
 
-[node name="Clapper" type="MeshInstance3D" parent="BodyPivot/BellPivot" unique_id=332467628]
+[node name="Clapper" type="MeshInstance3D" parent="BodyPivot/BellPivot" unique_id=1512823330]
 transform = Transform3D(0.05, 0, 0, 0, 0.05, 0, 0, 0, 0.05, 0, -0.17, 0)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("SphereMesh_f8n24")
 
-[node name="BellBracket" type="MeshInstance3D" parent="BodyPivot" unique_id=751689374]
+[node name="BellBracket" type="MeshInstance3D" parent="BodyPivot" unique_id=1036435625]
 transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.725, 2.9, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_rkcys")
 
-[node name="BellBrace" type="MeshInstance3D" parent="BodyPivot" unique_id=577845779]
+[node name="BellBrace" type="MeshInstance3D" parent="BodyPivot" unique_id=1090794645]
 transform = Transform3D(0.51180536, 0.8591015, 0, -0.8591015, 0.51180536, 0, 0, 0, 1, 0.715, 2.76, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_tx0h8")
 
-[node name="ArmLeft" type="Node3D" parent="BodyPivot" unique_id=815751198]
+[node name="ArmLeft" type="Node3D" parent="BodyPivot" unique_id=1905858102]
 
-[node name="UpperArm" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=1252039276]
+[node name="UpperArm" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=139731623]
 transform = Transform3D(-0.5698459, -0.72831523, -0.38056868, 0.72831523, -0.66210496, 0.17656125, -0.38056868, -0.17656125, 0.90774095, -1.0350001, 1.07, -0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_o17hg")
 
-[node name="Elbow" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=2029112367]
+[node name="Elbow" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=1898943657]
 transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, -1.2, 0.92, -0.08)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_yabff")
 
-[node name="Forearm" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=1631807194]
+[node name="Forearm" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=2051972568]
 transform = Transform3D(0.89999247, -0.19686519, -0.3889186, 0.19686519, -0.6124704, 0.7655876, -0.3889186, -0.7655876, -0.51246285, -1.245, 0.78, -0.255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_kusgh")
 
-[node name="ToolShaft" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=164042530]
+[node name="ToolShaft" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=1893869764]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.29, 0.89, -0.43)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_djcvr")
 
-[node name="BreadPeel" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=1804000376]
+[node name="BreadPeel" type="MeshInstance3D" parent="BodyPivot/ArmLeft" unique_id=1763276104]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.29, 1.69, -0.43)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_t3pgw")
 
-[node name="ArmRight" type="Node3D" parent="BodyPivot" unique_id=1407223945]
+[node name="ArmRight" type="Node3D" parent="BodyPivot" unique_id=1779314760]
 
-[node name="UpperArm" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=954938533]
+[node name="UpperArm" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=894827558]
 transform = Transform3D(-0.5698459, 0.72831523, 0.38056868, -0.72831523, -0.66210496, 0.17656125, 0.38056868, -0.17656125, 0.90774095, 1.0350001, 1.07, -0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_h05hk")
 
-[node name="Elbow" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=1346244197]
+[node name="Elbow" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=229027798]
 transform = Transform3D(0.2, 0, 0, 0, 0.2, 0, 0, 0, 0.2, 1.2, 0.92, -0.08)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_04txe")
 
-[node name="Forearm" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=1583486057]
+[node name="Forearm" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=1285833596]
 transform = Transform3D(0.89999247, 0.19686519, 0.3889186, -0.19686519, -0.6124704, 0.7655876, 0.3889186, -0.7655876, -0.51246285, 1.245, 0.78, -0.255)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_b8jiw")
 
-[node name="ToolShaft" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=879794736]
+[node name="ToolShaft" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=913062655]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.29, 0.89, -0.43)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("CylinderMesh_nwm6d")
 
-[node name="ForkCrossbar" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=82731295]
+[node name="ForkCrossbar" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=1863602564]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.29, 0.42, -0.43)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_vggur")
 
-[node name="ForkTine" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=1677879987]
+[node name="ForkTine" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=2005595121]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.14, 0.25, -0.43)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_jgg4o")
 
-[node name="@MeshInstance3D@266" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=812369916]
+[node name="@MeshInstance3D@269" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=949334369]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.24, 0.25, -0.43)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_0siyv")
 
-[node name="@MeshInstance3D@267" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=21544499]
+[node name="@MeshInstance3D@270" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=446012421]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.34, 0.25, -0.43)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_jkoow")
 
-[node name="@MeshInstance3D@268" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=1392588531]
+[node name="@MeshInstance3D@271" type="MeshInstance3D" parent="BodyPivot/ArmRight" unique_id=1291726037]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.44, 0.25, -0.43)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_dcq1b")
 
-[node name="OldMenu" type="MeshInstance3D" parent="BodyPivot" unique_id=1043062921]
+[node name="OldMenu" type="MeshInstance3D" parent="BodyPivot" unique_id=633721002]
 transform = Transform3D(0.99680173, -0.07991469, 0, 0.07991469, 0.99680173, 0, 0, 0, 1, -0.94, 1.82, -0.31)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_yvi86")
 
-[node name="FadedMenuLine" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=1576118300]
+[node name="FadedMenuLine" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=593820679]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, -0.045)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("ArrayMesh_fmqif")
 
-[node name="@MeshInstance3D@269" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=415591848]
+[node name="@MeshInstance3D@272" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=1007786976]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.02, -0.045)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("ArrayMesh_yx5y7")
 
-[node name="@MeshInstance3D@270" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=129695771]
+[node name="@MeshInstance3D@273" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=2023347183]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.09, -0.045)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("ArrayMesh_fu0w4")
 
-[node name="@MeshInstance3D@271" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=213959500]
+[node name="@MeshInstance3D@274" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=725746465]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.16, -0.045)
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("ArrayMesh_eydeu")
 
-[node name="BreadBadge" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=744918087]
+[node name="BreadBadge" type="MeshInstance3D" parent="BodyPivot/OldMenu" unique_id=465783053]
 transform = Transform3D(0.22, 0, 0, 0, 0.1, 0, 0, 0, 0.025, 0, 0.2, -0.045)
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("SphereMesh_rprx3")
 
-[node name="LegPiston" type="MeshInstance3D" parent="BodyPivot" unique_id=1121307805]
+[node name="LegPiston" type="MeshInstance3D" parent="BodyPivot" unique_id=68535866]
 transform = Transform3D(-0.99768376, -0.06802349, 0, 0.06802349, -0.99768376, 0, 0, 0, 1, -0.645, 0.46, -0.18)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_2lrjw")
 
-[node name="PistonCollar" type="MeshInstance3D" parent="BodyPivot" unique_id=485290232]
+[node name="PistonCollar" type="MeshInstance3D" parent="BodyPivot" unique_id=1051845083]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0.4, -0.18)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("CylinderMesh_3op4o")
 
-[node name="@MeshInstance3D@272" type="MeshInstance3D" parent="BodyPivot" unique_id=1687514905]
+[node name="@MeshInstance3D@275" type="MeshInstance3D" parent="BodyPivot" unique_id=34394222]
 transform = Transform3D(-0.99768376, -0.06802349, 0, 0.06802349, -0.99768376, 0, 0, 0, 1, -0.645, 0.46, 0.2)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_lthai")
 
-[node name="@MeshInstance3D@273" type="MeshInstance3D" parent="BodyPivot" unique_id=1180767040]
+[node name="@MeshInstance3D@276" type="MeshInstance3D" parent="BodyPivot" unique_id=2063858855]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.65, 0.4, 0.2)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("CylinderMesh_l6t2g")
 
-[node name="MenuChain" type="MeshInstance3D" parent="BodyPivot" unique_id=779681767]
+[node name="MenuChain" type="MeshInstance3D" parent="BodyPivot" unique_id=91790582]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.99, 2.28, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_nty6l")
 
-[node name="@MeshInstance3D@274" type="MeshInstance3D" parent="BodyPivot" unique_id=902567758]
+[node name="@MeshInstance3D@277" type="MeshInstance3D" parent="BodyPivot" unique_id=28261685]
 transform = Transform3D(-4.371139e-08, 1, -4.371139e-08, 0, -4.371139e-08, -1, -1, -4.371139e-08, 1.9106855e-15, -0.965, 2.33, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_84wjx")
 
-[node name="@MeshInstance3D@275" type="MeshInstance3D" parent="BodyPivot" unique_id=571357654]
+[node name="@MeshInstance3D@278" type="MeshInstance3D" parent="BodyPivot" unique_id=1243573020]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.94, 2.38, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_i3y84")
 
-[node name="@MeshInstance3D@276" type="MeshInstance3D" parent="BodyPivot" unique_id=1896739093]
+[node name="@MeshInstance3D@279" type="MeshInstance3D" parent="BodyPivot" unique_id=1689562930]
 transform = Transform3D(-4.371139e-08, 1, -4.371139e-08, 0, -4.371139e-08, -1, -1, -4.371139e-08, 1.9106855e-15, -0.915, 2.43, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_77j5f")
 
-[node name="@MeshInstance3D@277" type="MeshInstance3D" parent="BodyPivot" unique_id=1291250800]
+[node name="@MeshInstance3D@280" type="MeshInstance3D" parent="BodyPivot" unique_id=1347569789]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.89, 2.48, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_afha5")
 
-[node name="@MeshInstance3D@278" type="MeshInstance3D" parent="BodyPivot" unique_id=1637017101]
+[node name="@MeshInstance3D@281" type="MeshInstance3D" parent="BodyPivot" unique_id=118661621]
 transform = Transform3D(-4.371139e-08, 1, -4.371139e-08, 0, -4.371139e-08, -1, -1, -4.371139e-08, 1.9106855e-15, -0.865, 2.53, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_qvuf1")
 
-[node name="@MeshInstance3D@279" type="MeshInstance3D" parent="BodyPivot" unique_id=1451794986]
+[node name="@MeshInstance3D@282" type="MeshInstance3D" parent="BodyPivot" unique_id=254641116]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.84, 2.58, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_j1r70")
 
-[node name="@MeshInstance3D@280" type="MeshInstance3D" parent="BodyPivot" unique_id=2104241122]
+[node name="@MeshInstance3D@283" type="MeshInstance3D" parent="BodyPivot" unique_id=1042535281]
 transform = Transform3D(-0.99768376, 0.06802349, 0, -0.06802349, -0.99768376, 0, 0, 0, 1, 0.645, 0.46, -0.18)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_keld7")
 
-[node name="@MeshInstance3D@281" type="MeshInstance3D" parent="BodyPivot" unique_id=1938405765]
+[node name="@MeshInstance3D@284" type="MeshInstance3D" parent="BodyPivot" unique_id=1483839653]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 0.4, -0.18)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("CylinderMesh_yod8c")
 
-[node name="@MeshInstance3D@282" type="MeshInstance3D" parent="BodyPivot" unique_id=1582143076]
+[node name="@MeshInstance3D@285" type="MeshInstance3D" parent="BodyPivot" unique_id=1226075954]
 transform = Transform3D(-0.99768376, 0.06802349, 0, -0.06802349, -0.99768376, 0, 0, 0, 1, 0.645, 0.46, 0.2)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_vrs5x")
 
-[node name="@MeshInstance3D@283" type="MeshInstance3D" parent="BodyPivot" unique_id=424578176]
+[node name="@MeshInstance3D@286" type="MeshInstance3D" parent="BodyPivot" unique_id=1558560416]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 0.4, 0.2)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("CylinderMesh_402y8")
 
-[node name="@MeshInstance3D@284" type="MeshInstance3D" parent="BodyPivot" unique_id=560544231]
+[node name="@MeshInstance3D@287" type="MeshInstance3D" parent="BodyPivot" unique_id=1997344668]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.99, 2.28, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_itpti")
 
-[node name="@MeshInstance3D@285" type="MeshInstance3D" parent="BodyPivot" unique_id=1747855865]
+[node name="@MeshInstance3D@288" type="MeshInstance3D" parent="BodyPivot" unique_id=1615431521]
 transform = Transform3D(-4.371139e-08, 1, -4.371139e-08, 0, -4.371139e-08, -1, -1, -4.371139e-08, 1.9106855e-15, -0.965, 2.33, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_dsqpv")
 
-[node name="@MeshInstance3D@286" type="MeshInstance3D" parent="BodyPivot" unique_id=2093134520]
+[node name="@MeshInstance3D@289" type="MeshInstance3D" parent="BodyPivot" unique_id=1200733201]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.94, 2.38, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_j67lx")
 
-[node name="@MeshInstance3D@287" type="MeshInstance3D" parent="BodyPivot" unique_id=1146341025]
+[node name="@MeshInstance3D@290" type="MeshInstance3D" parent="BodyPivot" unique_id=2083251400]
 transform = Transform3D(-4.371139e-08, 1, -4.371139e-08, 0, -4.371139e-08, -1, -1, -4.371139e-08, 1.9106855e-15, -0.915, 2.43, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_40yvu")
 
-[node name="@MeshInstance3D@288" type="MeshInstance3D" parent="BodyPivot" unique_id=379934808]
+[node name="@MeshInstance3D@291" type="MeshInstance3D" parent="BodyPivot" unique_id=393732254]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.89, 2.48, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_6mq4k")
 
-[node name="@MeshInstance3D@289" type="MeshInstance3D" parent="BodyPivot" unique_id=366592285]
+[node name="@MeshInstance3D@292" type="MeshInstance3D" parent="BodyPivot" unique_id=1355939775]
 transform = Transform3D(-4.371139e-08, 1, -4.371139e-08, 0, -4.371139e-08, -1, -1, -4.371139e-08, 1.9106855e-15, -0.865, 2.53, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_44xh7")
 
-[node name="@MeshInstance3D@290" type="MeshInstance3D" parent="BodyPivot" unique_id=1266965336]
+[node name="@MeshInstance3D@293" type="MeshInstance3D" parent="BodyPivot" unique_id=1328475840]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.84, 2.58, -0.31)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("TorusMesh_c8vx7")
 
-[node name="EtchedRune" type="MeshInstance3D" parent="BodyPivot" unique_id=1001161181]
+[node name="EtchedRune" type="MeshInstance3D" parent="BodyPivot" unique_id=378545291]
 transform = Transform3D(0.9609154, 0.26843765, -0.06769661, -0.26843765, 0.8436613, -0.46494824, -0.06769661, 0.46494824, 0.88274586, 0.7966536, 1.7075, -0.48015547)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_jyud0")
 
-[node name="@MeshInstance3D@291" type="MeshInstance3D" parent="BodyPivot" unique_id=1084857608]
+[node name="@MeshInstance3D@294" type="MeshInstance3D" parent="BodyPivot" unique_id=1077574029]
 transform = Transform3D(0.5390856, 0.26843753, -0.79832816, -0.26843753, -0.8436612, -0.46494806, -0.79832816, 0.46494806, -0.38274682, 0.8141537, 1.7075, -0.44984454)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_2qwlb")
 
-[node name="@MeshInstance3D@292" type="MeshInstance3D" parent="BodyPivot" unique_id=801029005]
+[node name="@MeshInstance3D@295" type="MeshInstance3D" parent="BodyPivot" unique_id=732717426]
 transform = Transform3D(0.5390856, 0.26843753, -0.79832816, -0.26843753, -0.8436612, -0.46494806, -0.79832816, 0.46494806, -0.38274682, 0.7966536, 1.6524999, -0.48015547)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_npj5t")
 
-[node name="@MeshInstance3D@293" type="MeshInstance3D" parent="BodyPivot" unique_id=1600316761]
+[node name="@MeshInstance3D@296" type="MeshInstance3D" parent="BodyPivot" unique_id=17121189]
 transform = Transform3D(0.9609154, 0.26843765, -0.06769661, -0.26843765, 0.8436613, -0.46494824, -0.06769661, 0.46494824, 0.88274586, 0.8141537, 1.6524999, -0.44984454)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_w68a2")
 
-[node name="@MeshInstance3D@294" type="MeshInstance3D" parent="BodyPivot" unique_id=1620611542]
+[node name="@MeshInstance3D@297" type="MeshInstance3D" parent="BodyPivot" unique_id=901628311]
 transform = Transform3D(1, 0, 0, 0, 0.84366125, -0.53687584, 0, 0.53687584, 0.84366125, 0.93, 1.7075, -0.0175)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_wvqyw")
 
-[node name="@MeshInstance3D@295" type="MeshInstance3D" parent="BodyPivot" unique_id=1770446182]
+[node name="@MeshInstance3D@298" type="MeshInstance3D" parent="BodyPivot" unique_id=679921576]
 transform = Transform3D(1, 0, 0, 0, -0.8436614, -0.5368756, 0, 0.5368756, -0.8436614, 0.93, 1.7075, 0.0175)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_sc2b2")
 
-[node name="@MeshInstance3D@296" type="MeshInstance3D" parent="BodyPivot" unique_id=1841667659]
+[node name="@MeshInstance3D@299" type="MeshInstance3D" parent="BodyPivot" unique_id=683753940]
 transform = Transform3D(1, 0, 0, 0, -0.8436614, -0.5368756, 0, 0.5368756, -0.8436614, 0.93, 1.6524999, -0.0175)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_aertr")
 
-[node name="@MeshInstance3D@297" type="MeshInstance3D" parent="BodyPivot" unique_id=821009011]
+[node name="@MeshInstance3D@300" type="MeshInstance3D" parent="BodyPivot" unique_id=267407234]
 transform = Transform3D(1, 0, 0, 0, 0.84366125, -0.53687584, 0, 0.53687584, 0.84366125, 0.93, 1.6524999, 0.0175)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_r4fk1")
 
-[node name="@MeshInstance3D@298" type="MeshInstance3D" parent="BodyPivot" unique_id=937971157]
+[node name="@MeshInstance3D@301" type="MeshInstance3D" parent="BodyPivot" unique_id=1023909664]
 transform = Transform3D(0.9609154, -0.26843765, 0.06769661, 0.26843765, 0.8436613, -0.46494824, 0.06769661, 0.46494824, 0.88274586, 0.8141537, 1.7075, 0.44984454)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_4c0tu")
 
-[node name="@MeshInstance3D@299" type="MeshInstance3D" parent="BodyPivot" unique_id=140709203]
+[node name="@MeshInstance3D@302" type="MeshInstance3D" parent="BodyPivot" unique_id=790450386]
 transform = Transform3D(0.5390856, -0.26843753, 0.79832816, 0.26843753, -0.8436612, -0.46494806, 0.79832816, 0.46494806, -0.38274682, 0.7966536, 1.7075, 0.48015547)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_ge6px")
 
-[node name="@MeshInstance3D@300" type="MeshInstance3D" parent="BodyPivot" unique_id=2129304172]
+[node name="@MeshInstance3D@303" type="MeshInstance3D" parent="BodyPivot" unique_id=1442228659]
 transform = Transform3D(0.5390856, -0.26843753, 0.79832816, 0.26843753, -0.8436612, -0.46494806, 0.79832816, 0.46494806, -0.38274682, 0.8141537, 1.6524999, 0.44984454)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_ut6f2")
 
-[node name="@MeshInstance3D@301" type="MeshInstance3D" parent="BodyPivot" unique_id=1800770585]
+[node name="@MeshInstance3D@304" type="MeshInstance3D" parent="BodyPivot" unique_id=1565088578]
 transform = Transform3D(0.9609154, -0.26843765, 0.06769661, 0.26843765, 0.8436613, -0.46494824, 0.06769661, 0.46494824, 0.88274586, 0.7966536, 1.6524999, 0.48015547)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_u0vog")
 
-[node name="@MeshInstance3D@302" type="MeshInstance3D" parent="BodyPivot" unique_id=1159443788]
+[node name="@MeshInstance3D@305" type="MeshInstance3D" parent="BodyPivot" unique_id=607691378]
 transform = Transform3D(0.88274586, -0.46494824, 0.06769661, 0.46494824, 0.8436613, -0.26843765, 0.06769661, 0.26843765, 0.9609154, 0.48015547, 1.7075, 0.7966536)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_oo0op")
 
-[node name="@MeshInstance3D@303" type="MeshInstance3D" parent="BodyPivot" unique_id=5863236]
+[node name="@MeshInstance3D@306" type="MeshInstance3D" parent="BodyPivot" unique_id=564765370]
 transform = Transform3D(-0.38274682, -0.46494806, 0.79832816, 0.46494806, -0.8436612, -0.26843753, 0.79832816, 0.26843753, 0.5390856, 0.44984454, 1.7075, 0.8141537)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_oe406")
 
-[node name="@MeshInstance3D@304" type="MeshInstance3D" parent="BodyPivot" unique_id=1605677936]
+[node name="@MeshInstance3D@307" type="MeshInstance3D" parent="BodyPivot" unique_id=2086721523]
 transform = Transform3D(-0.38274682, -0.46494806, 0.79832816, 0.46494806, -0.8436612, -0.26843753, 0.79832816, 0.26843753, 0.5390856, 0.48015547, 1.6524999, 0.7966536)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_cx55a")
 
-[node name="@MeshInstance3D@305" type="MeshInstance3D" parent="BodyPivot" unique_id=1587776480]
+[node name="@MeshInstance3D@308" type="MeshInstance3D" parent="BodyPivot" unique_id=1678099174]
 transform = Transform3D(0.88274586, -0.46494824, 0.06769661, 0.46494824, 0.8436613, -0.26843765, 0.06769661, 0.26843765, 0.9609154, 0.44984454, 1.6524999, 0.8141537)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_n03ox")
 
-[node name="@MeshInstance3D@306" type="MeshInstance3D" parent="BodyPivot" unique_id=203519428]
+[node name="@MeshInstance3D@309" type="MeshInstance3D" parent="BodyPivot" unique_id=943498004]
 transform = Transform3D(0.84366125, -0.53687584, 0, 0.53687584, 0.84366125, 0, 0, 0, 1, 0.0175, 1.7075, 0.93)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_eilsn")
 
-[node name="@MeshInstance3D@307" type="MeshInstance3D" parent="BodyPivot" unique_id=1500677029]
+[node name="@MeshInstance3D@310" type="MeshInstance3D" parent="BodyPivot" unique_id=940522121]
 transform = Transform3D(-0.8436614, -0.5368756, 0, 0.5368756, -0.8436614, 0, 0, 0, 1, -0.0175, 1.7075, 0.93)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_7ky8w")
 
-[node name="@MeshInstance3D@308" type="MeshInstance3D" parent="BodyPivot" unique_id=518752279]
+[node name="@MeshInstance3D@311" type="MeshInstance3D" parent="BodyPivot" unique_id=514435912]
 transform = Transform3D(-0.8436614, -0.5368756, 0, 0.5368756, -0.8436614, 0, 0, 0, 1, 0.0175, 1.6524999, 0.93)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_e8yl6")
 
-[node name="@MeshInstance3D@309" type="MeshInstance3D" parent="BodyPivot" unique_id=566778295]
+[node name="@MeshInstance3D@312" type="MeshInstance3D" parent="BodyPivot" unique_id=1129192147]
 transform = Transform3D(0.84366125, -0.53687584, 0, 0.53687584, 0.84366125, 0, 0, 0, 1, -0.0175, 1.6524999, 0.93)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_0ia1t")
 
-[node name="@MeshInstance3D@310" type="MeshInstance3D" parent="BodyPivot" unique_id=1547803452]
+[node name="@MeshInstance3D@313" type="MeshInstance3D" parent="BodyPivot" unique_id=1190792186]
 transform = Transform3D(0.88274586, -0.46494824, -0.06769661, 0.46494824, 0.8436613, 0.26843765, -0.06769661, -0.26843765, 0.9609154, -0.44984454, 1.7075, 0.8141537)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_vxmox")
 
-[node name="@MeshInstance3D@311" type="MeshInstance3D" parent="BodyPivot" unique_id=2100494102]
+[node name="@MeshInstance3D@314" type="MeshInstance3D" parent="BodyPivot" unique_id=408444438]
 transform = Transform3D(-0.38274682, -0.46494806, -0.79832816, 0.46494806, -0.8436612, 0.26843753, -0.79832816, -0.26843753, 0.5390856, -0.48015547, 1.7075, 0.7966536)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_cs5gp")
 
-[node name="@MeshInstance3D@312" type="MeshInstance3D" parent="BodyPivot" unique_id=1872156842]
+[node name="@MeshInstance3D@315" type="MeshInstance3D" parent="BodyPivot" unique_id=2121100856]
 transform = Transform3D(-0.38274682, -0.46494806, -0.79832816, 0.46494806, -0.8436612, 0.26843753, -0.79832816, -0.26843753, 0.5390856, -0.44984454, 1.6524999, 0.8141537)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_8g1y5")
 
-[node name="@MeshInstance3D@313" type="MeshInstance3D" parent="BodyPivot" unique_id=1305036923]
+[node name="@MeshInstance3D@316" type="MeshInstance3D" parent="BodyPivot" unique_id=1839959409]
 transform = Transform3D(0.88274586, -0.46494824, -0.06769661, 0.46494824, 0.8436613, 0.26843765, -0.06769661, -0.26843765, 0.9609154, -0.48015547, 1.6524999, 0.7966536)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_ylt1v")
 
-[node name="@MeshInstance3D@314" type="MeshInstance3D" parent="BodyPivot" unique_id=1573295133]
+[node name="@MeshInstance3D@317" type="MeshInstance3D" parent="BodyPivot" unique_id=303727004]
 transform = Transform3D(0.9609154, -0.26843765, -0.06769661, 0.26843765, 0.8436613, 0.46494824, -0.06769661, -0.46494824, 0.88274586, -0.7966536, 1.7075, 0.48015547)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_vc4ws")
 
-[node name="@MeshInstance3D@315" type="MeshInstance3D" parent="BodyPivot" unique_id=617747072]
+[node name="@MeshInstance3D@318" type="MeshInstance3D" parent="BodyPivot" unique_id=969565064]
 transform = Transform3D(0.5390856, -0.26843753, -0.79832816, 0.26843753, -0.8436612, 0.46494806, -0.79832816, -0.46494806, -0.38274682, -0.8141537, 1.7075, 0.44984454)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_waioh")
 
-[node name="@MeshInstance3D@316" type="MeshInstance3D" parent="BodyPivot" unique_id=1993443303]
+[node name="@MeshInstance3D@319" type="MeshInstance3D" parent="BodyPivot" unique_id=227247602]
 transform = Transform3D(0.5390856, -0.26843753, -0.79832816, 0.26843753, -0.8436612, 0.46494806, -0.79832816, -0.46494806, -0.38274682, -0.7966536, 1.6524999, 0.48015547)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_vsrno")
 
-[node name="@MeshInstance3D@317" type="MeshInstance3D" parent="BodyPivot" unique_id=719231144]
+[node name="@MeshInstance3D@320" type="MeshInstance3D" parent="BodyPivot" unique_id=1290981927]
 transform = Transform3D(0.9609154, -0.26843765, -0.06769661, 0.26843765, 0.8436613, 0.46494824, -0.06769661, -0.46494824, 0.88274586, -0.8141537, 1.6524999, 0.44984454)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_rd6ja")
 
-[node name="@MeshInstance3D@318" type="MeshInstance3D" parent="BodyPivot" unique_id=1165379488]
+[node name="@MeshInstance3D@321" type="MeshInstance3D" parent="BodyPivot" unique_id=61172793]
 transform = Transform3D(1, 0, 0, 0, 0.84366125, 0.53687584, 0, -0.53687584, 0.84366125, -0.93, 1.7075, 0.0175)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_jx3p7")
 
-[node name="@MeshInstance3D@319" type="MeshInstance3D" parent="BodyPivot" unique_id=480743749]
+[node name="@MeshInstance3D@322" type="MeshInstance3D" parent="BodyPivot" unique_id=276840065]
 transform = Transform3D(1, 0, 0, 0, -0.8436614, 0.5368756, 0, -0.5368756, -0.8436614, -0.93, 1.7075, -0.0175)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_6t6sr")
 
-[node name="@MeshInstance3D@320" type="MeshInstance3D" parent="BodyPivot" unique_id=942581864]
+[node name="@MeshInstance3D@323" type="MeshInstance3D" parent="BodyPivot" unique_id=1396704936]
 transform = Transform3D(1, 0, 0, 0, -0.8436614, 0.5368756, 0, -0.5368756, -0.8436614, -0.93, 1.6524999, 0.0175)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_kd5ia")
 
-[node name="@MeshInstance3D@321" type="MeshInstance3D" parent="BodyPivot" unique_id=1499222011]
+[node name="@MeshInstance3D@324" type="MeshInstance3D" parent="BodyPivot" unique_id=1063769916]
 transform = Transform3D(1, 0, 0, 0, 0.84366125, 0.53687584, 0, -0.53687584, 0.84366125, -0.93, 1.6524999, -0.0175)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_2gp8u")
 
-[node name="@MeshInstance3D@322" type="MeshInstance3D" parent="BodyPivot" unique_id=1556624645]
+[node name="@MeshInstance3D@325" type="MeshInstance3D" parent="BodyPivot" unique_id=572402313]
 transform = Transform3D(0.9609154, 0.26843765, 0.06769661, -0.26843765, 0.8436613, 0.46494824, 0.06769661, -0.46494824, 0.88274586, -0.8141537, 1.7075, -0.44984454)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_c6780")
 
-[node name="@MeshInstance3D@323" type="MeshInstance3D" parent="BodyPivot" unique_id=856624606]
+[node name="@MeshInstance3D@326" type="MeshInstance3D" parent="BodyPivot" unique_id=1039845944]
 transform = Transform3D(0.5390856, 0.26843753, 0.79832816, -0.26843753, -0.8436612, 0.46494806, 0.79832816, -0.46494806, -0.38274682, -0.7966536, 1.7075, -0.48015547)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_yi0l7")
 
-[node name="@MeshInstance3D@324" type="MeshInstance3D" parent="BodyPivot" unique_id=2037170259]
+[node name="@MeshInstance3D@327" type="MeshInstance3D" parent="BodyPivot" unique_id=403897068]
 transform = Transform3D(0.5390856, 0.26843753, 0.79832816, -0.26843753, -0.8436612, 0.46494806, 0.79832816, -0.46494806, -0.38274682, -0.8141537, 1.6524999, -0.44984454)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_c8smd")
 
-[node name="@MeshInstance3D@325" type="MeshInstance3D" parent="BodyPivot" unique_id=1082027757]
+[node name="@MeshInstance3D@328" type="MeshInstance3D" parent="BodyPivot" unique_id=664991809]
 transform = Transform3D(0.9609154, 0.26843765, 0.06769661, -0.26843765, 0.8436613, 0.46494824, 0.06769661, -0.46494824, 0.88274586, -0.7966536, 1.6524999, -0.48015547)
 material_override = SubResource("StandardMaterial3D_oyuc0")
 mesh = SubResource("CylinderMesh_l5p6k")
 
-[node name="HeavyHingePlate" type="MeshInstance3D" parent="BodyPivot" unique_id=1554134229]
+[node name="HeavyHingePlate" type="MeshInstance3D" parent="BodyPivot" unique_id=999373629]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.69, 1.05, -0.66)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_yebw4")
 
-[node name="HingeBolt" type="MeshInstance3D" parent="BodyPivot/HeavyHingePlate" unique_id=278761524]
+[node name="HingeBolt" type="MeshInstance3D" parent="BodyPivot/HeavyHingePlate" unique_id=166227624]
 transform = Transform3D(0.04, 0, 0, 0, 0.04, 0, 0, 0, 0.04, 0, -0.1, -0.055)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_cwvbu")
 
-[node name="@MeshInstance3D@326" type="MeshInstance3D" parent="BodyPivot/HeavyHingePlate" unique_id=1452910239]
+[node name="@MeshInstance3D@329" type="MeshInstance3D" parent="BodyPivot/HeavyHingePlate" unique_id=1108726767]
 transform = Transform3D(0.04, 0, 0, 0, 0.04, 0, 0, 0, 0.04, 0, 0.1, -0.055)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_bbvhx")
 
-[node name="@MeshInstance3D@327" type="MeshInstance3D" parent="BodyPivot" unique_id=1026416673]
+[node name="@MeshInstance3D@330" type="MeshInstance3D" parent="BodyPivot" unique_id=1943842395]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.69, 1.05, -0.66)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_5u6ha")
 
-[node name="HingeBolt" type="MeshInstance3D" parent="BodyPivot/@MeshInstance3D@327" unique_id=1524489088]
+[node name="HingeBolt" type="MeshInstance3D" parent="BodyPivot/@MeshInstance3D@330" unique_id=2052342231]
 transform = Transform3D(0.04, 0, 0, 0, 0.04, 0, 0, 0, 0.04, 0, -0.1, -0.055)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_l0bed")
 
-[node name="@MeshInstance3D@328" type="MeshInstance3D" parent="BodyPivot/@MeshInstance3D@327" unique_id=1989652469]
+[node name="@MeshInstance3D@331" type="MeshInstance3D" parent="BodyPivot/@MeshInstance3D@330" unique_id=1352480906]
 transform = Transform3D(0.04, 0, 0, 0, 0.04, 0, 0, 0, 0.04, 0, 0.1, -0.055)
 material_override = SubResource("StandardMaterial3D_wdjhb")
 mesh = SubResource("SphereMesh_gidkt")
 
-[node name="BellScroll" type="MeshInstance3D" parent="BodyPivot" unique_id=1059294105]
+[node name="BellScroll" type="MeshInstance3D" parent="BodyPivot" unique_id=1859802470]
 transform = Transform3D(0.988771, -0.14943859, 0, 0.14943859, 0.988771, 0, 0, 0, 1, 0.8570969, 2.7792087, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_411yn")
 
-[node name="@MeshInstance3D@329" type="MeshInstance3D" parent="BodyPivot" unique_id=204123638]
+[node name="@MeshInstance3D@332" type="MeshInstance3D" parent="BodyPivot" unique_id=1286118380]
 transform = Transform3D(0.9004476, -0.43496448, 0, 0.43496448, 0.9004476, 0, 0, 0, 1, 0.84574366, 2.8159106, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_sf2vl")
 
-[node name="@MeshInstance3D@330" type="MeshInstance3D" parent="BodyPivot" unique_id=969451779]
+[node name="@MeshInstance3D@333" type="MeshInstance3D" parent="BodyPivot" unique_id=1609140231]
 transform = Transform3D(0.73168695, -0.6816408, 0, 0.6816408, 0.73168695, 0, 0, 0, 1, 0.8240515, 2.847618, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_2nd7x")
 
-[node name="@MeshInstance3D@331" type="MeshInstance3D" parent="BodyPivot" unique_id=194391461]
+[node name="@MeshInstance3D@334" type="MeshInstance3D" parent="BodyPivot" unique_id=686036040]
 transform = Transform3D(0.49757236, -0.86742246, 0, 0.86742246, 0.49757236, 0, 0, 0, 1, 0.79395795, 2.8714986, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_ss54x")
 
-[node name="@MeshInstance3D@332" type="MeshInstance3D" parent="BodyPivot" unique_id=1457713102]
+[node name="@MeshInstance3D@335" type="MeshInstance3D" parent="BodyPivot" unique_id=1042173057]
 transform = Transform3D(0.21900988, -0.9757226, 0, 0.9757226, 0.21900988, 0, 0, 0, 1, 0.7581512, 2.8854198, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_o8xvi")
 
-[node name="@MeshInstance3D@333" type="MeshInstance3D" parent="BodyPivot" unique_id=1261759194]
+[node name="@MeshInstance3D@336" type="MeshInstance3D" parent="BodyPivot" unique_id=1610245684]
 transform = Transform3D(-0.07912123, -0.99686503, 0, 0.99686503, -0.07912123, 0, 0, 0, 1, 0.7198298, 2.8881373, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_athp3")
 
-[node name="@MeshInstance3D@334" type="MeshInstance3D" parent="BodyPivot" unique_id=1308673174]
+[node name="@MeshInstance3D@337" type="MeshInstance3D" parent="BodyPivot" unique_id=1008741479]
 transform = Transform3D(-0.3701831, -0.9289588, 0, 0.9289588, -0.3701831, 0, 0, 0, 1, 0.68241686, 2.8794088, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_d3115")
 
-[node name="@MeshInstance3D@335" type="MeshInstance3D" parent="BodyPivot" unique_id=1950563883]
+[node name="@MeshInstance3D@338" type="MeshInstance3D" parent="BodyPivot" unique_id=100019136]
 transform = Transform3D(-0.6281723, -0.7780743, 0, 0.7780743, -0.6281723, 0, 0, 0, 1, 0.64925444, 2.8600137, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_oe8cu")
 
-[node name="@MeshInstance3D@336" type="MeshInstance3D" parent="BodyPivot" unique_id=551131487]
+[node name="@MeshInstance3D@339" type="MeshInstance3D" parent="BodyPivot" unique_id=995026036]
 transform = Transform3D(-0.83005404, -0.55768317, 0, 0.55768317, -0.83005404, 0, 0, 0, 1, 0.6233047, 2.8316848, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_gy4su")
 
-[node name="@MeshInstance3D@337" type="MeshInstance3D" parent="BodyPivot" unique_id=1585086852]
+[node name="@MeshInstance3D@340" type="MeshInstance3D" parent="BodyPivot" unique_id=79851098]
 transform = Transform3D(-0.95778704, -0.28747848, 0, 0.28747848, -0.95778704, 0, 0, 0, 1, 0.6068858, 2.7969525, 0.04)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("CylinderMesh_y3jkb")
 
-[node name="BatchedMasonry" type="MeshInstance3D" parent="BodyPivot" unique_id=1394899843]
+[node name="BatchedMasonry" type="MeshInstance3D" parent="BodyPivot" unique_id=388581107]
 material_override = SubResource("StandardMaterial3D_be4i4")
 mesh = SubResource("ArrayMesh_d1fdw")
 
-[node name="@MeshInstance3D@338" type="MeshInstance3D" parent="BodyPivot" unique_id=2083188340]
+[node name="@MeshInstance3D@341" type="MeshInstance3D" parent="BodyPivot" unique_id=1084497461]
 material_override = SubResource("StandardMaterial3D_ccnif")
 mesh = SubResource("ArrayMesh_4d1et")
 
-[node name="@MeshInstance3D@339" type="MeshInstance3D" parent="BodyPivot" unique_id=1400162731]
+[node name="@MeshInstance3D@342" type="MeshInstance3D" parent="BodyPivot" unique_id=231864924]
 material_override = SubResource("StandardMaterial3D_8efh2")
 mesh = SubResource("ArrayMesh_4lfst")
 
-[node name="@MeshInstance3D@340" type="MeshInstance3D" parent="BodyPivot" unique_id=856976004]
+[node name="@MeshInstance3D@343" type="MeshInstance3D" parent="BodyPivot" unique_id=2027061153]
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("ArrayMesh_2losj")
 
-[node name="@MeshInstance3D@341" type="MeshInstance3D" parent="BodyPivot" unique_id=1736045100]
+[node name="@MeshInstance3D@344" type="MeshInstance3D" parent="BodyPivot" unique_id=607357668]
 material_override = SubResource("StandardMaterial3D_4hhns")
 mesh = SubResource("ArrayMesh_haf77")
 
-[node name="@MeshInstance3D@342" type="MeshInstance3D" parent="BodyPivot" unique_id=713850674]
+[node name="@MeshInstance3D@345" type="MeshInstance3D" parent="BodyPivot" unique_id=50572844]
 material_override = SubResource("StandardMaterial3D_bu6aa")
 mesh = SubResource("ArrayMesh_fpjel")
 
-[node name="@MeshInstance3D@343" type="MeshInstance3D" parent="BodyPivot" unique_id=1052935628]
+[node name="@MeshInstance3D@346" type="MeshInstance3D" parent="BodyPivot" unique_id=1820802012]
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("ArrayMesh_migoy")
 
-[node name="@MeshInstance3D@344" type="MeshInstance3D" parent="BodyPivot" unique_id=630171567]
+[node name="@MeshInstance3D@347" type="MeshInstance3D" parent="BodyPivot" unique_id=106650353]
 material_override = SubResource("StandardMaterial3D_wtiql")
 mesh = SubResource("ArrayMesh_p66j6")
 
-[node name="LegLeft" type="Node3D" parent="." unique_id=1440592758]
+[node name="LegLeft" type="Node3D" parent="." unique_id=177484355]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.56, 0.32, 0.13)
 
-[node name="StoneKnee" type="MeshInstance3D" parent="LegLeft" unique_id=1242219185]
+[node name="StoneKnee" type="MeshInstance3D" parent="LegLeft" unique_id=1707277136]
 transform = Transform3D(0.5, 0, 0, 0, 0.52, 0, 0, 0, 0.5, 0, 0, 0)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("SphereMesh_pakr7")
 
-[node name="Foot" type="MeshInstance3D" parent="LegLeft" unique_id=805107633]
+[node name="Foot" type="MeshInstance3D" parent="LegLeft" unique_id=234482698]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, -0.12)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_bcwny")
 
-[node name="FootSnow" type="MeshInstance3D" parent="LegLeft" unique_id=767201248]
+[node name="FootSnow" type="MeshInstance3D" parent="LegLeft" unique_id=531342874]
 transform = Transform3D(0.45, 0, 0, 0, 0.12, 0, 0, 0, 0.42, 0, -0.06, -0.2)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_j7po6")
 
-[node name="LegRight" type="Node3D" parent="." unique_id=515565244]
+[node name="LegRight" type="Node3D" parent="." unique_id=610329626]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.56, 0.32, 0.13)
 
-[node name="StoneKnee" type="MeshInstance3D" parent="LegRight" unique_id=1389078150]
+[node name="StoneKnee" type="MeshInstance3D" parent="LegRight" unique_id=1767640919]
 transform = Transform3D(0.5, 0, 0, 0, 0.52, 0, 0, 0, 0.5, 0, 0, 0)
 material_override = SubResource("StandardMaterial3D_6fsh4")
 mesh = SubResource("SphereMesh_4titr")
 
-[node name="Foot" type="MeshInstance3D" parent="LegRight" unique_id=1988188202]
+[node name="Foot" type="MeshInstance3D" parent="LegRight" unique_id=301593965]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, -0.12)
 material_override = SubResource("StandardMaterial3D_k8rxa")
 mesh = SubResource("ArrayMesh_42nin")
 
-[node name="FootSnow" type="MeshInstance3D" parent="LegRight" unique_id=1842218440]
+[node name="FootSnow" type="MeshInstance3D" parent="LegRight" unique_id=709024351]
 transform = Transform3D(0.45, 0, 0, 0, 0.12, 0, 0, 0, 0.42, 0, -0.06, -0.2)
 material_override = SubResource("StandardMaterial3D_4k3x2")
 mesh = SubResource("SphereMesh_ieq7x")

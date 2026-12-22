@@ -75,6 +75,8 @@ var snow_hot_spring: Node3D
 var last_result_won := false
 var returning_to_title := false
 var cinematic_entry := false
+var startup_core_ready := false
+var startup_initializing := true
 var shelter_active := false
 var shelter_dialogue_active := false
 var aftermath_active := false
@@ -90,6 +92,7 @@ var map_large: Control
 var holiday_presents: Node3D
 var snow_coin_activities: Node3D
 var snow_exploration_chests: Node3D
+var snow_gift_penguins: Node3D
 var sleigh_ride: Node3D
 # Fixed story encounters supplement, rather than replace, wilderness spawns.
 var _chapter_encounters: Dictionary = {}
@@ -106,11 +109,16 @@ func _ready() -> void:
 	_configure_encounter()
 	_configure_terrain_noise()
 	_ensure_input_actions()
-	_build_world()
+	await _build_world()
+	if cinematic_entry:
+		CinematicFlow.snow_loading("正在准备奶蛙的旅程…")
+		await get_tree().process_frame
 	if RunState.chapter_mode:
 		_setup_lamps()
 		_setup_day_night()
 	_start_run()
+	if cinematic_entry:
+		await get_tree().process_frame
 	player.hot_spring = snow_hot_spring
 	furnace_encounter = FurnaceEncounter.new()
 	furnace_encounter.name = "SnowPassEncounter"
@@ -125,14 +133,47 @@ func _ready() -> void:
 	snow_exploration_chests.name = "SnowExplorationChests"
 	snow_exploration_chests.host = self
 	add_child(snow_exploration_chests)
+	snow_gift_penguins = preload("res://scripts/snow_gift_penguins.gd").new()
+	snow_gift_penguins.name = "SnowGiftPenguins"
+	snow_gift_penguins.host = self
+	add_child(snow_gift_penguins)
+	var ice_cave_chest := preload("res://scripts/ice_cave_chest.gd").new()
+	ice_cave_chest.name = "IceCaveChest"
+	ice_cave_chest.host = self
+	add_child(ice_cave_chest)
 	snow_guide.setup(self)
 	add_child(snow_guide)
+	_setup_death_checkpoints()
 	_apply_debug_arguments()
+	while not snow_town.startup_ready:
+		await get_tree().process_frame
 	if cinematic_entry:
+		if not snow_town.startup_error.is_empty():
+			CinematicFlow.clear_snow()
+			CinematicFlow.stop_wind(0.2)
+			push_error(snow_town.startup_error)
+			get_tree().change_scene_to_file("res://scenes/route_map.tscn")
+			return
+	startup_core_ready = true
+	if cinematic_entry:
+		CinematicFlow.snow_loading("正在布置雪林与道路…")
+	var layout := get_node_or_null("TreeRingLayout")
+	while is_instance_valid(layout) and not layout.landscape_ready:
+		await get_tree().process_frame
+	startup_initializing = false
+	if cinematic_entry:
+		CinematicFlow.snow_loading("即将抵达肯德齐的食堂…")
 		_finish_cinematic_entry.call_deferred()
+	else:
+		# Direct chapter entry must also finish loading before starting the wake conversation.
+		var house := get_node_or_null("SnowWorld/House")
+		if is_instance_valid(house) and house.opening_active():
+			house.opening.start()
 
 
 func _process(delta: float) -> void:
+	if startup_initializing:
+		return
 	_update_fireflies(delta)
 	# 摩天轮乘坐按钮显隐（每帧，不受下方早退影响）
 	if _ride_button != null and is_instance_valid(_ride_button):
@@ -190,6 +231,7 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if DeathRespawn.active: return
 	if shelter_dialogue_active or recipe_compose_active:
 		return
 	if is_instance_valid(aftermath_ui) and aftermath_ui.is_open():
@@ -197,6 +239,11 @@ func _input(event: InputEvent) -> void:
 	if cinematic_entry or recipe_arrival_active:
 		return
 	if kitchen.page != "": return
+
+	if event.is_action_pressed("interact") and not event.is_echo() and is_instance_valid(snow_hot_spring) and not player.has_meta("steam_pan_trial"):
+		if snow_hot_spring.interact_relic():
+			get_viewport().set_input_as_handled()
+			return
 	# M 键：开/收雪原布局图（关闭在暂停态由地图自身处理）
 	if event is InputEventKey and event.pressed and not event.echo:
 		if (event.keycode == KEY_M or event.physical_keycode == KEY_M) \
@@ -285,6 +332,7 @@ func _close_recipe_book() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if DeathRespawn.active: return
 	if shelter_dialogue_active or recipe_compose_active:
 		return
 	if is_instance_valid(aftermath_ui) and aftermath_ui.is_open():
@@ -294,12 +342,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("show_snow_guide") and snow_guide.reveal():
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("snow_journal") and not event.is_echo() and RunState.magic_recipe_received and not is_snow_objective_obscured() and not recipe_book.is_open():
+	if event.is_action_pressed("snow_journal") and not event.is_echo() \
+			and (RunState.magic_recipe_received or RunState.has_item(RunState.FROST_RECIPE_FRAGMENT)) \
+			and not is_snow_objective_obscured() and not recipe_book.is_open():
 		snow_town.open_snow_journal()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("interact") and not event.is_echo():
-		if snow_exploration_chests.interact() \
+		if (is_instance_valid(snow_gift_penguins) and snow_gift_penguins.interact()) \
+				or snow_exploration_chests.interact() \
 				or (is_instance_valid(snow_coin_activities) and snow_coin_activities.interact()) \
 				or (is_instance_valid(snow_hot_spring) and snow_hot_spring.interact()) \
 				or (is_holiday_interaction_available() and holiday_presents.open_nearest(player.global_position, hud)):
@@ -360,7 +411,7 @@ func _start_run() -> void:
 		game_camera.cinematic_locked = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	player.level_up_requested.connect(_on_level_up_requested)
-	player.died.connect(func() -> void: _finish_run(false))
+	player.died.connect(func() -> void: DeathRespawn.fail(player))
 	player.camera_shake_requested.connect(_on_camera_shake_requested)
 
 	add_child(kitchen)
@@ -428,8 +479,42 @@ func _finish_cinematic_entry() -> void:
 	# World, collision and follow camera settle behind the opaque curtain.
 	await get_tree().physics_frame
 	await get_tree().process_frame
-	if CinematicFlow.hold.visible:
-		# 转场影片无缝交接：末帧溶解出真实画面，不从黑屏亮起
+	var house: Node3D = get_node_or_null("SnowWorld/House")
+	var waking: bool = is_instance_valid(house) and house.opening_active()
+	if CinematicFlow.snow_veil.visible and waking:
+		# Establish the actual lodge before moving to the bedroom. Keep the
+		# authored roof intact for the outside shot; the player stays on the bed.
+		var exterior := house.to_global(Vector3(-10.0, 7.6, 21.0))
+		var approach := house.to_global(Vector3(-6.5, 6.6, 17.5))
+		var focus := house.to_global(Vector3(0.0, 4.8, 0.0))
+		game_camera.global_position = exterior
+		game_camera.look_at(focus)
+		house.update_cutaway(false)
+		print("CH01_INTRO dining house exterior")
+		var push := create_tween()
+		push.tween_method(func(weight: float) -> void:
+			game_camera.global_position = exterior.lerp(approach, weight)
+			game_camera.look_at(focus)
+		, 0.0, 1.0, 3.0).set_trans(Tween.TRANS_SINE)
+		await CinematicFlow.snow_reveal(1.25)
+		if push.is_running():
+			await push.finished
+		await CinematicFlow.snow_cover(0.65)
+		# 房间内部首次渲染/编译着色器可能停顿数秒：雪幕全白期间保留一行加载提示，
+		# 避免主线程忙碌时窗口看起来像“白屏卡死”。
+		CinematicFlow.snow_loading("正在准备画面…")
+		await get_tree().process_frame
+		house.opening.frame_wake_shot()
+		print("CH01_INTRO bedroom")
+		await get_tree().process_frame
+		CinematicFlow.stop_wind(1.4)
+		await CinematicFlow.snow_reveal(1.4)
+		await get_tree().create_timer(0.65).timeout
+	elif CinematicFlow.snow_veil.visible:
+		# Returning players retain their usual spawn instead of replaying the tutorial.
+		game_camera.follow(player, 0.0, Vector3.ZERO)
+		await CinematicFlow.snow_reveal(1.25)
+	elif CinematicFlow.hold.visible:
 		await CinematicFlow.dissolve_hold(CinematicFlow.hold_dissolve)
 	else:
 		await CinematicFlow.reveal(1.35)
@@ -442,8 +527,9 @@ func _finish_cinematic_entry() -> void:
 	cinematic_entry = false
 	if RunState.chapter_mode:
 		_show_snow_chapter_title()
-	if $SnowWorld/House.opening_active():
-		$SnowWorld/House.opening.start()
+	if waking:
+		house.opening.start()
+		print("CH01_INTRO wake dialogue: ", house.dialogue_open)
 	else:
 		spawn_timer.start()
 		_spawn_enemy("slime")
@@ -494,7 +580,7 @@ func _random_spot(used: Array[Vector2]) -> Vector2:
 
 
 func _on_pickup_collected(id: String) -> void:
-	UiSfx.play_pickup(self)
+	UiSfx.play_reward(self, "collected_item")
 	RunState.cooking_inventory.add_ingredient(id)
 	hud.show_notice("+ " + FoodData.ingredient_name(id))
 
@@ -607,8 +693,8 @@ func snow_curio_allowed(id: String) -> bool:
 		return false
 	if is_instance_valid(furnace_encounter) and (furnace_encounter.observed or furnace_encounter.started):
 		return false
-	# Flight remains inside the town; ground curios can travel throughout the snowfield.
-	return id != "flying_pan" or snow_town.is_town_position(player.global_position)
+	# All curios can travel throughout the snowfield.
+	return true
 
 func chapter_key_guard_active() -> bool:
 	return int(_chapter_encounters.get("key", 0)) > 0
@@ -827,7 +913,7 @@ func _on_upgrade_chosen(id: String) -> void:
 	get_tree().paused = false
 
 func is_hall_investigation_active() -> bool:
-	return RunState.magic_recipe_received and not RunState.has_snow_hall_route_clue()
+	return RunState.magic_recipe_received and RunState.windward_stage >= 4 and not RunState.has_snow_hall_route_clue()
 
 
 func is_snow_objective_obscured() -> bool:
@@ -854,6 +940,22 @@ func _update_quest_hint() -> void:
 		if castle_master != null and castle_master.awaiting_portrait_dialogue():
 			goal = "和画像旁的豆奶聊聊"
 		hud.show_snow_objective("冰堡旧藏", goal)
+	elif RunState.windward_stage in [1, 2, 3]:
+		match RunState.windward_stage:
+			1:
+				hud.show_snow_objective("圣诞小镇", "在雪夜奇物当铺购买特殊燃料（热弹）" if snow_town.in_town else "前往圣诞小镇")
+			2:
+				hud.show_snow_objective("旧飞行设备", "前往迎风试飞高台，爬上绳梯查看旧设备")
+			3:
+				var trial := get_tree().get_first_node_in_group("steam_pan_trial")
+				var goal := "Tab 装填热弹，瞄准积雪发射"
+				if player.has_meta("steam_pan_trial"):
+					goal = "按空格上升，试飞离开高台"
+				elif trial != null and trial.pressure >= trial.MIN_PRESSURE:
+					goal = "蒸汽达到 30% · 靠近旧飞行锅按 F 登锅"
+				elif RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT) <= 0:
+					goal = "前往圣诞小镇当铺补充热弹"
+				hud.show_snow_objective("逐风计划", goal)
 	elif is_hall_investigation_active():
 		hud.show_snow_objective("冰堡旧藏", "在礼堂里找能辨认旧运输线的线索")
 	elif RunState.snow_route_unlocked:
@@ -865,7 +967,7 @@ func _update_quest_hint() -> void:
 		elif RunState.has_item("snow_transport_manifest"):
 			goal = "用冰沙弹打断蓄孢，趁机近身挥锅"
 			if chapter_key_guard_active():
-				hud.show_snow_action(["右键 + 左键", "瞄准蓄孢的蘑菇，发射冰沙弹"] if player.staff_mode
+				hud.show_snow_action((["右键 + 左键", "瞄准蓄孢的蘑菇，发射冰沙弹"] if player.staff_ammo == "ice_shot" else ["Tab", "在料理背包装填冰沙弹"]) if player.staff_mode
 					else ["滚轮 ↑", "切换法杖，打断蘑菇蓄孢"])
 		elif RunState.has_item("snow_old_crate_key"):
 			goal = "用旧钥匙打开货箱"
@@ -957,7 +1059,7 @@ func _on_camera_shake_requested(strength: float, duration: float) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	if game_camera == null or player == null or not is_instance_valid(player):
+	if cinematic_entry or game_camera == null or player == null or not is_instance_valid(player):
 		return
 	var shake := Vector3.ZERO
 	if camera_shake_time > 0.0:
@@ -1010,12 +1112,16 @@ func _build_world() -> void:
 	snow_hot_spring.host = self
 	holiday_presents = snow_world.get_node("KendeqiChristmasTree/HolidayPresents")
 	holiday_presents.host = self
+	if cinematic_entry:
+		await get_tree().process_frame
 	# 冰堡门口雪橇：模型车头在局部 +Z，旋转 180° 后朝向城堡大门（世界 -Z）。
 	sleigh_ride = SleighRideScript.new()
 	sleigh_ride.name = "IceCastleSleighRide"
 	sleigh_ride.position = Vector3(110.0, 0.0, -128.8)
 	sleigh_ride.rotation.y = PI
 	snow_world.add_child(sleigh_ride)
+	if cinematic_entry:
+		await get_tree().process_frame
 	# 初始木屋门口的滑板
 	var skateboard := SkateboardRideScript.new()
 	skateboard.name = "StarterCabinSkateboard"
@@ -1033,6 +1139,8 @@ func _build_world() -> void:
 	else:
 		wall_portal.global_position = Vector3(1.45, 1.03, 0.0)
 		wall_portal.rotation.y = -PI * 0.5
+	if cinematic_entry:
+		await get_tree().process_frame
 	_place_lake_balloon(snow_world)
 	var lake := snow_world.get_node_or_null("WaterZone")
 	if lake != null:
@@ -1044,6 +1152,8 @@ func _build_world() -> void:
 		lakeside_stove.name = "LakesideStove"
 		snow_world.add_child(lakeside_stove)
 		lakeside_stove.setup(self, lake, goddess.global_position)
+	if cinematic_entry:
+		await get_tree().process_frame
 	var embedded_camera := snow_world.get_node_or_null("Camera3D") as Camera3D
 	if embedded_camera != null:
 		embedded_camera.current = false
@@ -1060,6 +1170,8 @@ func _build_world() -> void:
 	game_camera.far = 420.0
 	add_child(game_camera)
 	game_camera.look_at(Vector3(0.0, 1.15, 0.0), Vector3.UP)
+	if cinematic_entry:
+		await get_tree().process_frame
 	_build_ferris_wheel()
 	return
 
@@ -1562,3 +1674,20 @@ func _add_mouse_action(action: StringName, button: MouseButton) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = button
 	InputMap.action_add_event(action, event)
+
+func _setup_death_checkpoints() -> void:
+	DeathRespawn.bind(self, player, Vector3(0, _terrain_height(0, 0) + 0.35, 0), "雪原食堂入口")
+	DeathRespawn.add_checkpoint("雪原食堂入口", Vector3(0, 0.3, 0), 9.0)
+	var stove := get_node_or_null("SnowWorld/LakesideStove") as Node3D
+	if stove != null:
+		DeathRespawn.add_checkpoint("湖边灶台", stove.global_position, 7.0)
+	DeathRespawn.add_checkpoint("雪原礼堂／冰堡入口", Vector3(110, 0.5, -124), 10.0)
+	DeathRespawn.add_checkpoint("迎风试飞高台", Vector3(-55, 13.2, -20), 5.0)
+
+func prepare_checkpoint_respawn() -> void:
+	if _riding and is_instance_valid(ferris_wheel):
+		ferris_wheel.stop_ride()
+		_riding = false
+	if is_instance_valid(furnace_encounter):
+		furnace_encounter.reset_after_player_death()
+	RunState.wall_portal_unlocked = true

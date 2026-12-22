@@ -26,6 +26,7 @@ var _hint_label: Label
 var _lines: PackedStringArray = []
 var _speakers: PackedStringArray = []
 var _index := 0
+var _voice_revision := 0
 var _open := false
 var _saved_mouse := Input.MOUSE_MODE_VISIBLE
 
@@ -109,50 +110,60 @@ func _build_ui() -> void:
 	skin.default_font_size = 18
 	root.theme = skin
 	_hint_label = Label.new()
-	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.position = Vector2(-210, -115)
-	_hint_label.size = Vector2(420, 42)
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint_label.add_theme_font_size_override("font_size", 15)
 	_hint_label.add_theme_color_override("font_color", Color("fff2d3"))
-	_hint_label.add_theme_color_override("font_outline_color", Color("302b25"))
-	_hint_label.add_theme_constant_override("outline_size", 4)
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_hint_label)
-	_hint_label.hide()
 	_panel = PanelContainer.new()
-	_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_panel.offset_left = 320
-	_panel.offset_right = -100
-	_panel.offset_top = -226
-	_panel.offset_bottom = -30
+	_panel.offset_left = 0
+	_panel.offset_right = 0
+	_panel.offset_top = 0
+	_panel.offset_bottom = 0
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("263c3df5")
 	style.border_color = Color("b3a27b")
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(10)
-	style.content_margin_left = 28
-	style.content_margin_right = 28
-	style.content_margin_top = 18
-	style.content_margin_bottom = 14
+	style.content_margin_left = 24
+	style.content_margin_right = 24
+	style.content_margin_top = 14
+	style.content_margin_bottom = 10
 	_panel.add_theme_stylebox_override("panel", style)
 	root.add_child(_panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 8)
 	_panel.add_child(column)
 	_name_label = Label.new()
-	_name_label.add_theme_font_size_override("font_size", 24)
+	_name_label.add_theme_font_size_override("font_size", 22)
 	_name_label.add_theme_color_override("font_color", Color("efd9a8"))
 	column.add_child(_name_label)
 	_text_label = Label.new()
 	_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text_label.add_theme_font_size_override("font_size", 21)
-	_text_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_text_label.add_theme_font_size_override("font_size", 20)
+	_text_label.add_theme_constant_override("line_spacing", 3)
 	column.add_child(_text_label)
 	_choices = HBoxContainer.new()
 	column.add_child(_choices)
 	_choices.hide()
+	column.add_child(_hint_label)
+	_panel.minimum_size_changed.connect(_fit_dialogue)
+	root.resized.connect(_fit_dialogue)
 	_panel.hide()
+	_hint_label.hide()
+
+
+## 对话框按台词长度自适应：底部居中，最大宽 620，高度随内容收缩
+func _fit_dialogue() -> void:
+	if not is_instance_valid(_panel):
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var width := minf(620.0, viewport_size.x * 0.76)
+	_panel.size = Vector2(width, 0.0)
+	_panel.position = Vector2(
+		(viewport_size.x - _panel.size.x) * 0.5,
+		viewport_size.y - _panel.size.y - 30.0
+	).round()
 
 
 func _resolve_castle() -> void:
@@ -378,6 +389,7 @@ func _start_dialogue(lines: PackedStringArray, speakers: PackedStringArray) -> v
 	_speakers = speakers
 	_index = 0
 	_open = true
+	CharacterVoiceManager.begin_dialogue(self)
 	_saved_mouse = Input.mouse_mode
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -387,6 +399,9 @@ func _start_dialogue(lines: PackedStringArray, speakers: PackedStringArray) -> v
 func _update_line() -> void:
 	_text_label.text = _lines[_index]
 	var sp: String = _speakers[_index] if _index < _speakers.size() else ""
+	var voice_id := "naiwa_hello" if sp == "奶蛙" and _lines[_index].begins_with("你好，") else ""
+	_voice_revision += 1
+	var revision := _voice_revision
 	if sp.is_empty():
 		_name_label.text = "旁白"
 		_name_label.add_theme_color_override("font_color", Color("cfd9e0"))
@@ -399,6 +414,18 @@ func _update_line() -> void:
 		_hint_label.text = "[F / Enter] 关闭"
 	_hint_label.show()
 	_panel.show()
+	_fit_dialogue()
+	_fit_dialogue.call_deferred()
+	_play_line_after_display(revision, sp, voice_id)
+
+
+func _play_line_after_display(revision: int, speaker: String, voice_id: String) -> void:
+	await get_tree().process_frame
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+	if not _open or revision != _voice_revision or not _panel.is_visible_in_tree():
+		return
+	CharacterVoiceManager.speak_line(self, speaker, voice_id)
 
 
 func _advance() -> void:
@@ -412,6 +439,8 @@ func _advance() -> void:
 
 
 func _show_choices() -> void:
+	_voice_revision += 1
+	CharacterVoiceManager.speak_line(self, "")
 	_hint_label.text = "选择接下委托，或继续前往山口"
 	for label in ["接下零钱，去买火柴", "先沿路线去山口"]:
 		var button := Button.new()
@@ -420,6 +449,8 @@ func _show_choices() -> void:
 		button.pressed.connect(_choose_offer.bind(_choices.get_child_count() == 1))
 	_choices.show()
 	_choices.get_child(0).grab_focus()
+	_fit_dialogue()
+	_fit_dialogue.call_deferred()
 
 
 func _choose_offer(accept: bool) -> void:
@@ -435,6 +466,8 @@ func _choose_offer(accept: bool) -> void:
 
 
 func _close() -> void:
+	_voice_revision += 1
+	CharacterVoiceManager.end_dialogue(self)
 	_open = false
 	_panel.hide()
 	_hint_label.hide()
@@ -455,11 +488,16 @@ func _close() -> void:
 				var previous_ingredients: Dictionary = inventory.ingredients.duplicate()
 				var previous_journal := RunState.cooking_journal.duplicate()
 				var portrait_seen := RunState.snow_portrait_seen
+				var previous_stage := RunState.windward_stage
+				var previous_coins := RunState.coins
 				var had_map := RunState.has_item("old_transport_map")
 				RunState.give_item("old_recipe_book")
 				if not had_map:
 					RunState.give_item("old_transport_map")
 				RunState.magic_recipe_received = true
+				if RunState.windward_stage == 0:
+					RunState.windward_stage = 2 if inventory.dish_count(FoodData.HEAT_SHOT) > 0 else 1
+					RunState.coins += RunState.HEAT_SHOT_PACK_PRICE
 				RunState.snow_portrait_seen = true
 				inventory.add_ingredient("fruit",2)
 				inventory.add_ingredient("ice",2)
@@ -472,6 +510,8 @@ func _close() -> void:
 					if not had_map:
 						RunState.take_item("old_transport_map")
 					RunState.magic_recipe_received = false
+					RunState.windward_stage = previous_stage
+					RunState.coins = previous_coins
 					RunState.snow_portrait_seen = portrait_seen
 					RunState.cooking_journal.assign(previous_journal)
 					inventory.ingredients = previous_ingredients
@@ -512,8 +552,11 @@ func _start_recipe_dialogue() -> void:
 		"那有什么关系？剩下的空白，就留给你慢慢写满吧！",
 		"……谢谢你！",
 		"等你研究出什么好吃的料理，记得回来请我尝尝哦！",
-		"对了，这张雪原路线图也给你。图上的数字是以前的货运线路编号。要找通往山口的旧路，先看看礼堂相框下面那半张货签，再去对照墙上的原图。",
-	], ["豆奶", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "奶蛙", "豆奶", "奶蛙", "豆奶", "豆奶"])
+		"这张雪原路线图也给你。图上的数字是以前的货运线路编号。要找通往山口的旧路，先看看礼堂相框下面那半张货签，再去对照墙上的原图。",
+		"谢谢你，奶蛙。这本旧食谱是我一直珍藏的东西，就送给你吧。",
+		"对了，圣诞小镇最近可热闹了，那里有不少商铺，卖着各种各样有趣的东西。",
+		"如果你还需要什么，不妨去那里逛逛，说不定能找到惊喜呢！",
+	], ["豆奶", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "奶蛙", "豆奶", "奶蛙", "豆奶", "豆奶", "豆奶", "豆奶", "豆奶"])
 
 
 func _show_recipe_reward() -> void:
@@ -632,7 +675,7 @@ func _close_recipe_reward() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = _saved_mouse
 	game.refresh_snow_minimap()
-	game.hud.show_notice("雪原路线图已入包 · 按 M 查看地图 · 按 R 随身备餐")
+	game.hud.show_notice("获得旧食谱与路线图 · 旅费 +5 金币 · 前往圣诞小镇")
 	head_to_door()
 
 
@@ -660,5 +703,6 @@ func _begin_after_key_walk() -> void:
 
 
 func _exit_tree() -> void:
+	CharacterVoiceManager.end_dialogue(self)
 	if _open or is_instance_valid(_reward_layer):
 		get_tree().paused = false

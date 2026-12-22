@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=4]
+
+[ext_resource type="Script" path="res://scripts/treasure_chest_visual.gd" id="1_chest"]
+[ext_resource type="Script" path="res://scripts/golden_flame_aura.gd" id="2_aura"]
+
+[node name="TreasureChest" type="Node3D"]
+script = ExtResource("1_chest")
+
+[node name="GoldenFlameAura" type="Node3D" parent="."]
+script = ExtResource("2_aura")
+flame_count = 36
+ring_radius = 2.25
+flame_height = 1.7
+rise_speed = 0.55

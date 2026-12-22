@@ -71,6 +71,8 @@ var _dock_bell: Node3D
 var _hub_station: CookingStation
 var _dock_steam: Array[Node3D] = []
 var _alarm_time := 0.0
+var _track_wrench: Node3D
+var _rescue_voice: AudioStreamPlayer
 
 var _prompt_panel: PanelContainer
 var _prompt_label: Label
@@ -165,8 +167,7 @@ func bind_host(host_player: CavePlayer, host_camera: Camera3D) -> void:
 func _process(delta: float) -> void:
 	if not docked and game_camera != null and player != null:
 		game_camera.follow(player, delta, Vector3.ZERO)
-	if docked:
-		_poll_stuck_scene()
+	# 支阀改为主动与陶陶交互，不自动插入主线。
 	if _furnace_light != null:
 		if _alarm_active:
 			_alarm_time += delta
@@ -1121,11 +1122,46 @@ func _build_cart_props(cart: Node3D) -> void:
 func _build_cart_tools(cart: Node3D) -> void:
 	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
 	if not Ch02State.has("ch02.wrench_taken"):
-		var wrench := gear.point(cart, "TrackWrench", Vector3(-0.51, 1.44, 0.29),
+		# 餐车迎客面外侧，避开车内锅盖、饭盒与支柱。
+		var wrench := gear.point(cart, "TrackWrench", Vector3(0.0, 0.76, 1.54),
 			func() -> String: return "按 [F] 拿检修扳手",
 			func() -> void: _take_cart_tool(cart, "TrackWrench", "ch02.wrench_taken", "拿到了检修扳手，可以松开运输站的阀杆。"))
-		wrench.rotation.y = 0.38
-		gear.wrench(wrench)
+		_track_wrench = wrench
+		wrench.interact_range = 2.8
+		wrench.set_meta("quest_interact_priority", 1)
+		var stand := _zone_mat(Color("85633e"))
+		_add_box_part(wrench, Vector3(0.62, 0.70, 0.40), Vector3(0, -0.41, 0), stand)
+		_add_box_part(wrench, Vector3(0.68, 0.06, 0.47), Vector3(0, -0.04, 0), _metal)
+		var model := Node3D.new()
+		wrench.add_child(model)
+		model.position.y = 0.30
+		model.rotation.z = 1.12
+		model.rotation.x = PI * 0.5
+		model.scale = Vector3.ONE * 1.25
+		gear.wrench(model)
+		var shine := StandardMaterial3D.new()
+		shine.albedo_color = Color("ffdb85")
+		shine.metallic = 0.65
+		shine.roughness = 0.30
+		shine.emission_enabled = true
+		shine.emission = Color("ffc45e")
+		shine.emission_energy_multiplier = 0.42
+		for mesh in model.get_children():
+			if mesh is MeshInstance3D:
+				mesh.material_override = shine
+		var marker := Label3D.new()
+		marker.name = "WrenchQuestMarker"
+		marker.text = "检修扳手\n▼"
+		marker.position = Vector3(0, 1.05, 0)
+		marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		marker.font_size = 48
+		marker.pixel_size = 0.008
+		marker.modulate = Color("ffe09a")
+		marker.outline_modulate = Color("29180a")
+		marker.outline_size = 10
+		wrench.add_child(marker)
+		_sync_wrench_available()
+		Ch02State.flag_changed.connect(_on_wrench_flag_changed)
 	if not Ch02State.has("ch02.furnace_door_taken"):
 		var lid := gear.point(cart, "SpareFurnaceDoor", Vector3(0.65, 1.40, -0.22),
 			func() -> String: return "按 [F] 拿旧炉门盖",
@@ -1133,9 +1169,29 @@ func _build_cart_tools(cart: Node3D) -> void:
 		gear.furnace_door(lid)
 
 
+func _sync_wrench_available() -> void:
+	if not is_instance_valid(_track_wrench) or _track_wrench.is_queued_for_deletion():
+		return
+	var active := Ch02State.has("ch02.crash") and not Ch02State.has("ch02.wrench_taken")
+	_track_wrench.visible = active
+	if active:
+		_track_wrench.add_to_group("interactable")
+	else:
+		_track_wrench.remove_from_group("interactable")
+
+
+func _on_wrench_flag_changed(key: String, _value: Variant) -> void:
+	if key == "ch02.crash" or key == "ch02.wrench_taken":
+		_sync_wrench_available()
+
+
 func _take_cart_tool(cart: Node3D, node_name: String, flag: String, notice_text: String) -> void:
+	if Ch02State.has(flag) or (flag == "ch02.wrench_taken" and not Ch02State.has("ch02.crash")):
+		return
 	Ch02State.set_flag(flag, true)
-	cart.get_node(node_name).queue_free()
+	var tool := cart.get_node_or_null(node_name)
+	if tool != null:
+		tool.queue_free()
 	AUDIO.play_3d(self, "clank", cart.global_position, -14.0, 9.0)
 	_announce(notice_text)
 
@@ -1263,14 +1319,36 @@ func _on_npc_talk(npc: Node) -> void:
 	if dialogue == null or dialogue.is_playing():
 		return
 	var key := String(npc.get("line_key"))
+	if key == "taotao" and Ch02State.has("ch02.boss_down"):
+		if not Ch02State.has("ch02.fuel_delivered"):
+			_start_dialogue([{"who": "陶陶", "text": "大家都撤下来了。先去备用小厨房接上应急燃料。"}], "", key)
+		elif not Ch02State.has("ch02.farewell_done"):
+			_start_dialogue(LinesScript.taotao_ending(String(Ch02State.get_flag("ch02.energy", "stove"))), "ch02.farewell_done", key)
+		else:
+			_start_dialogue([{"who": "陶陶", "text": "路上小心。第07线的尽头，应该就是那座大厅。"}], "", key)
+		return
+	if key == "taotao" and Ch02State.has("ch02.energy_branch_set") and not Ch02State.has("ch02.soup_done") and not Ch02State.has("ch02.valve_seen"):
+		_try_start_stuck()
+		return
+	if key == "taotao" and Ch02State.has("ch02.area_transport") and not Ch02State.has("ch02.valve_shift"):
+		var hint := "发件簿在原料仓库的货架上。拿你的货签对对看。"
+		if not Ch02State.has("ch02.station_cart_checked"):
+			hint = "车进站了，先去看看。"
+		elif Ch02State.has("player_has_transport_record") and not Ch02State.has("ch02.golden_learned"):
+			hint = "发件簿里还有来访登记，你再翻翻。"
+		elif Ch02State.has("ch02.golden_learned"):
+			hint = "先安顿好备用厨房，再去紫帐篷翻翻手稿。"
+		if Ch02State.has("ch02.energy_branch_set"):
+			hint = "紫帐篷的通话管接好了。你去看手稿，我守着这头。"
+		if Ch02State.has("ch02.soup_done"):
+			hint = "快去主炉控制区！这边有我。"
+		_start_dialogue([{"who": "陶陶", "text": hint}], "", key)
+		return
 	if key == "taotao" and bool(Ch02State.get_flag("ch02.valve_shift", false)):
 		_start_dialogue(LinesScript.taotao_after_rest(), "", key)
 		return
 	if key == "taotao" and bool(Ch02State.get_flag("met_taotao", false)):
-		if bool(Ch02State.get_flag("ch02.briefed", false)):
-			_start_dialogue(LinesScript.taotao_reminder(), "", key)
-		else:
-			_start_dialogue(LinesScript.taotao_briefing(), "ch02.briefed", key)
+		_start_dialogue(LinesScript.taotao_reminder(), "", key)
 		return
 	match key:
 		"taotao":
@@ -1331,6 +1409,7 @@ func _on_dialogue_finished() -> void:
 	if game_camera != null:
 		game_camera.cinematic_locked = false
 	if _ending:
+		_ending = false
 		_finish_chapter()
 		return
 	if _after_stuck:
@@ -1340,6 +1419,10 @@ func _on_dialogue_finished() -> void:
 		_after_rest = false
 		_finish_valve_beat()
 	if _pending_flag != "":
+		if _pending_flag == "ch02.farewell_done" and not RunState.has_item("ch02_taotao_farewell_box"):
+			RunState.give_item("ch02_taotao_farewell_box")
+			RunState.save_progress()
+			_announce("获得：陶陶的临别饭盒")
 		Ch02State.set_flag(_pending_flag, true)
 		_pending_flag = ""
 	# 只认「刚才是跟陶陶说完话」这一种情况：和居民、旧机械说完话不该让她动身。
@@ -1352,7 +1435,8 @@ func _on_dialogue_finished() -> void:
 	# 已经坐到长椅上（支阀支线做完）就不再赶她起来。
 	if talked_to == "taotao" and terrace_d != null \
 			and bool(Ch02State.get_flag("met_taotao", false)) \
-			and not bool(Ch02State.get_flag("ch02.valve_shift", false)):
+			and not bool(Ch02State.get_flag("ch02.valve_shift", false)) \
+			and not Ch02State.has("ch02.boss_down"):
 		_walk_taotao_to_workshop()
 	if not _gate_opened and bool(Ch02State.get_flag("met_taotao", false)):
 		_gate_opened = true
@@ -1383,13 +1467,18 @@ func _on_line_shown(_index: int, line: Dictionary) -> void:
 		_alarm_active = true
 		# 撞车：先响铃，白汽再翻上来（只挡视线，不挡路）
 		_ring_dock_bell()
-		# 车斗砸在卸货台上的闷响，比铃低一个八度
-		AUDIO.play_3d(self, "clank", global_position + Vector3(0.0, 1.0, 0.0), -4.0, 45.0)
+		# 事故是叙事焦点；不再依赖远处的 3D 金属响，避免被环境音乐盖过。
+		AUDIO.play_2d(self, "dock_collapse", -2.0)
+		CharacterVoiceManager.play_once("taotao_collapse")
 		_show_dock_steam()
 		# 新流程：这句旁白就是「车撞了」。写旗标，任务卡从「跟陶陶去最后一户」切到清运输线
 		Ch02State.set_flag("ch02.crash", true)
 		if not docked:
 			_show_notice("运输站分流阀损坏。先去关闭三处喷气阀。")
+		return
+	if fx == "rescue_call":
+		CharacterVoiceManager.stop_voice()
+		_play_rescue_voice()
 		return
 	if fx == "map":
 		# 摊开地图只把小图亮出来，不抢全屏：玩家还在对话里
@@ -1415,6 +1504,19 @@ func _on_line_shown(_index: int, line: Dictionary) -> void:
 		if host2 != null and host2.has_method("_ch02_note_bell"):
 			host2.call("_ch02_note_bell")
 		return
+
+
+func _play_rescue_voice() -> void:
+	if is_instance_valid(_rescue_voice) and _rescue_voice.playing:
+		return
+	if not is_instance_valid(_rescue_voice):
+		_rescue_voice = AudioStreamPlayer.new()
+		_rescue_voice.name = "RescueVoice"
+		_rescue_voice.stream = load("res://assets/Audio/ch02_child_help.wav") as AudioStream
+		_rescue_voice.volume_db = -1.0
+		add_child(_rescue_voice)
+	if _rescue_voice.stream != null:
+		_rescue_voice.play()
 
 
 ## 往上找火山洞窟宿主（docked 模式时对话层挂在生活区里）
@@ -1735,140 +1837,32 @@ func _on_boss_gate_opened() -> void:
 
 func _on_boss_defeated() -> void:
 	_alarm_active = false
-	# 能源分流在战前的小厨房就定下了，这里不再重复问一遍：
-	# 主炉停下之后只剩「收尾」——去升降台，或者留下来接应急燃料。
-	var energy := String(Ch02State.get_flag("ch02.energy_branch", "stove"))
-	if energy != "pot":
-		energy = "stove"
-	Ch02State.set_flag("ch02.energy", energy)
-	_start_ending(energy)
+	Ch02State.set_flag("ch02.energy", Ch02State.get_flag("ch02.energy_branch", "stove"))
+	# 取消提前传送和结束卡：玩家必须自己撤出主炉，完成善后再告别。
+	Ch02State.set_flag("ch02.after_choice", true)
+	Ch02State.set_flag("ch02.helped_after", true)
+	_pause_taotao_walk()
+	_stop_taotao_shake()
+	if _taotao != null and terrace_d != null:
+		_taotao.global_position = terrace_d.call("get", "bench_spot")
+		_taotao.face_target = player
+	_start_dialogue(LinesScript.furnace_escape(), "")
 
 
-func _on_energy_chosen(id: String) -> void:
-	# 兜底：不管是从按钮进来的还是被直接调用，这里都要确保场景恢复运行，
-	# 否则收尾那串 tween 会因为暂停而永远停在第一帧。
-	if get_tree().paused:
-		get_tree().paused = false
-	Ch02State.set_flag("ch02.energy", id)
-	_start_ending(id)
-
-
-## 战后收尾：淡出 → 黑屏过渡旁白 → 传回生活区 → 按选择切世界状态 → 残页对白 → 章节结束
-func _start_ending(energy: String) -> void:
-	_ending = true
-	_alarm_active = false
-	# 黑屏这段时间玩家看不见自己，按键乱走会让他回来时站在莫名其妙的地方
-	if player != null:
-		player.movement_locked = true
-	var layer := CanvasLayer.new()
-	layer.layer = 20
-	add_child(layer)
-	var fade := ColorRect.new()
-	fade.color = Color(0, 0, 0, 0)
-	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(fade)
-
-	var out_tween := create_tween()
-	out_tween.tween_property(fade, "color:a", 1.0, 0.9)
-	await out_tween.finished
-
-	# 送回生活区，站在陶陶面前（她在哪就回到哪，中央广场/生活区都适用）
-	if player != null:
-		if _taotao != null and is_instance_valid(_taotao):
-			player.global_position = _taotao.global_position + Vector3(0.0, 0.12, 2.6)
-			player.rotation.y = 0.0
-		else:
-			player.global_position = to_global(Vector3(-1.0, 0.3, 1.0))
-			player.rotation.y = atan2(-1.0, 0.0)
-
-	# 两套世界状态：小灶接上就还有热饭，没有就只剩储备
-	if _main_light != null:
-		if energy == "stove":
-			_main_light.light_color = Color(1.0, 0.78, 0.52)
-			_main_light.light_energy = 8.4
-		else:
-			_main_light.light_color = Color(0.84, 0.72, 0.62)
-			_main_light.light_energy = 4.6
-
-	# 黑屏还没散，把「怎么回来的」交代掉：直接亮起来就是瞬移。
-	await _show_ending_caption(layer, energy)
-
-	var in_tween := create_tween()
-	in_tween.tween_property(fade, "color:a", 0.0, 0.9)
-	await in_tween.finished
-	layer.queue_free()
-
-	_start_dialogue(LinesScript.taotao_ending(energy), "")
-
-
-## 黑屏过渡旁白：两句，一句交代回程，一句复盘那点能源接在了哪。
-## 台词只描述画面，不替任务卡说话；能源两种接法各一句，不共用模糊说法。
-func _show_ending_caption(layer: CanvasLayer, energy: String) -> void:
-	var lines: Array[String] = [
-		"升降台的缆绳一路往下。热浪退到身后，铁扶手慢慢凉下来。",
-	]
-	if energy == "stove":
-		lines.append("穿过闸门时，灶台那盏灯还亮着。有人端着锅，正往餐车那边走。")
-	else:
-		lines.append("穿过闸门时，灶台已经凉了。你锅里的余温还够撑一段路。")
-
-	_ending_caption = Label.new()
-	_ending_caption.text = "\n\n".join(lines)
-	_ending_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_ending_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_ending_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_ending_caption.add_theme_font_size_override("font_size", 22)
-	_ending_caption.add_theme_color_override("font_color", CREAM)
-	_ending_caption.add_theme_constant_override("line_spacing", 8)
-	_ending_caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_ending_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ending_caption.modulate.a = 0.0
-	layer.add_child(_ending_caption)
-
-	var tween := create_tween()
-	tween.tween_property(_ending_caption, "modulate:a", 1.0, 0.45)
-	tween.tween_interval(1.9)
-	tween.tween_property(_ending_caption, "modulate:a", 0.0, 0.45)
-	await tween.finished
-	if is_instance_valid(_ending_caption):
-		_ending_caption.queue_free()
-	_ending_caption = null
+# 旧调用兼容：战后不再弹出离开 / 留下的选择。
+func _ask_after_boss() -> void:
+	Ch02State.set_flag("ch02.after_choice", true)
+	Ch02State.set_flag("ch02.helped_after", true)
+	_announce("先撤回备用小厨房接上应急燃料，再向陶陶告别。")
 
 
 func _finish_chapter() -> void:
 	_ask_after_boss()
 
 
-func _ask_after_boss() -> void:
-	var script: Script = load("res://scripts/chapter2/ch02_choice_ui.gd") as Script
-	if script == null:
-		_show_ending_card()
-		return
-	var ui = script.new()
-	ui.name = "AfterBossChoice"
-	add_child(ui)
-	ui.chosen.connect(_on_after_boss_choice)
-	ui.call("present", "主炉停了。走之前，还做点什么吗？", [
-		{"id": "stay", "name": "留下接应急燃料",
-			"battle": "不改变战斗构筑。",
-			"world": "把小厨房的应急燃料接上，几户人今晚有热汤。"},
-		{"id": "leave", "name": "去升降台",
-			"battle": "不改变战斗构筑。",
-			"world": "直接去升降台，看看后面那道岩壁。"},
-	])
-
-
-func _on_after_boss_choice(id: String) -> void:
-	Ch02State.set_flag("ch02.after_choice", true)
-	Ch02State.set_flag("ch02.helped_after", id == "stay")
-	if id == "stay":
-		_announce("先把小厨房的应急燃料接上。几户人家今晚就指着这一锅。")
-	else:
-		_announce("升降台解锁了。陶陶说它后面那道岩壁，最近老响。")
-	_show_ending_card()
-	await _finish_after_card()
-
+func _on_energy_chosen(id: String) -> void:
+	Ch02State.set_flag("ch02.energy", id)
+	_ask_after_boss()
 
 func _show_ending_card() -> void:
 	var layer := CanvasLayer.new()
@@ -2194,6 +2188,8 @@ func _finish_valve_beat() -> void:
 	if terrace_d != null:
 		terrace_d.call("nod_helper")
 func _restore_stuck_state() -> void:
+	if Ch02State.has("ch02.boss_down"):
+		return
 	# 台地 D 由 volcano_cave 在 bind_host 之后才注入，早退出去等它建好再调一次；
 	# 否则这里会把 _stuck_seen 标记成已看，支阀就永远不出现了。
 	if terrace_d == null:
@@ -2218,6 +2214,11 @@ func _restore_taotao_position() -> void:
 	if not bool(Ch02State.get_flag("met_taotao", false)):
 		return
 	if not bool(Ch02State.get_flag("ch02.area_transport", false)):
+		return
+	if Ch02State.has("ch02.boss_down"):
+		_pause_taotao_walk()
+		_stop_taotao_shake()
+		_taotao.global_position = terrace_d.call("get", "bench_spot")
 		return
 	if bool(Ch02State.get_flag("ch02.valve_shift", false)):
 		_pause_taotao_walk()

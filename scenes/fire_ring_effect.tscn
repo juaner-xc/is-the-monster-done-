@@ -97,6 +97,7 @@ material_override = SubResource("StandardMaterial3D_lap3s")
 mesh = ExtResource("2_c6pw6")
 
 [node name="Sparks" type="GPUParticles3D" parent="." unique_id=1426636068]
+emitting = false
 material_override = SubResource("StandardMaterial3D_vj1l8")
 amount = 120
 lifetime = 0.75
@@ -106,6 +107,7 @@ process_material = SubResource("ParticleProcessMaterial_cu1xm")
 draw_pass_1 = SubResource("SphereMesh_unu20")
 
 [node name="BlueSparks" type="GPUParticles3D" parent="." unique_id=1135103417]
+emitting = false
 material_override = SubResource("StandardMaterial3D_oesuq")
 amount = 42
 lifetime = 0.5

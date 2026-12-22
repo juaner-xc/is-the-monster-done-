@@ -35,7 +35,16 @@ outer_radius = 0.21
 rings = 16
 ring_segments = 8
 
+[sub_resource type="SphereShape3D" id="PropColliderShape"]
+radius = 0.75
+
 [node name="ContainerBigbag" type="Node3D"]
+
+[node name="PropCollider" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="PropCollider"]
+position = Vector3(0, 0.85, 0)
+shape = SubResource("PropColliderShape")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")

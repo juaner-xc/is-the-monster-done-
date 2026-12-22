@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dcmfxh06l53d4"
-path="res://.godot/imported/caramel_clockwork_deer_oak_light.png-290cdb93155171b1aca34756e6c9f7bf.ctex"
+path.s3tc="res://.godot/imported/caramel_clockwork_deer_oak_light.png-290cdb93155171b1aca34756e6c9f7bf.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8def319a7d989c93491a2f5ffd470ad3"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/town_props/curio/caramel_clockwork_deer_oak_light.png"
-dest_files=["res://.godot/imported/caramel_clockwork_deer_oak_light.png-290cdb93155171b1aca34756e6c9f7bf.ctex"]
+dest_files=["res://.godot/imported/caramel_clockwork_deer_oak_light.png-290cdb93155171b1aca34756e6c9f7bf.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

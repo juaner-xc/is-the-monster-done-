@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://do2q1803cstgr"
-path="res://.godot/imported/Winds_Christmas_Stage_cranberry.png-a4a5d6c7dd79e8bedd19f306706f95e2.ctex"
+path.s3tc="res://.godot/imported/Winds_Christmas_Stage_cranberry.png-a4a5d6c7dd79e8bedd19f306706f95e2.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5e8325d0a5fefb336b83bf9c70853387"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/town_props/stage/Winds_Christmas_Stage_cranberry.png"
-dest_files=["res://.godot/imported/Winds_Christmas_Stage_cranberry.png-a4a5d6c7dd79e8bedd19f306706f95e2.ctex"]
+dest_files=["res://.godot/imported/Winds_Christmas_Stage_cranberry.png-a4a5d6c7dd79e8bedd19f306706f95e2.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

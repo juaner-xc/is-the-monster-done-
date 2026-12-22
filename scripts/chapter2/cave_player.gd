@@ -10,6 +10,8 @@ var unstuck := preload("res://scripts/player_unstuck.gd").new()
 const JUMP_SPEED := 7.2
 var travel_combat := false
 var staff_mode := false
+var staff_ammo := ""
+var staff_reload_left := 0.0
 var pan_dish := ""
 var cooking := false
 var input_latch := false
@@ -80,6 +82,7 @@ var dodge_direction := Vector3.ZERO
 var dodge_side := 1.0 # 无左右输入时沿用上次侧闪方向，首次默认右侧
 ## 第二章没有伤害来源，计时仅与第一章保持同一套状态机
 var invulnerable_time := 0.0
+var respawn_grace := 0.0
 var dodge_invulnerable_time := 0.0
 var projectile_damage := Balance.SHOT_BASE
 var slow_strength := 0.0
@@ -128,6 +131,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	respawn_grace = maxf(0.0, respawn_grace - delta)
 	pan_heat.tick(delta, not staff_mode)
 	if travel_combat and health > 0 and health_regeneration > 0 and health < max_health: heal(health_regeneration*delta)
 	if health <= 0.0:
@@ -244,10 +248,16 @@ func _physics_process(delta: float) -> void:
 		attack_cooldown = Balance.SWING_INTERVAL
 		skill_cooldown = maxf(skill_cooldown, Balance.SHARED_LOCK)
 		if staff_mode:
-			if spend_dish("ice_shot"):
+			if staff_ammo.is_empty():
+				if Input.is_action_just_pressed("basic_attack"):
+					attack_dish_missing.emit("staff_unloaded")
+			elif spend_dish(staff_ammo):
 				_fire_projectile(true)
+				staff_reload_left = 0.18
+				if hero_motion != null:
+					hero_motion.wardrobe.update_staff_ammo("", 0.0)
 			elif Input.is_action_just_pressed("basic_attack"):
-				attack_dish_missing.emit("ice_shot")
+				attack_dish_missing.emit(staff_ammo)
 		else:
 			_basic_attack()
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("main_skill") and skill_cooldown <= 0.0:
@@ -310,6 +320,7 @@ func _try_interact() -> void:
 func _update_focus() -> void:
 	var best: Node = null
 	var best_distance := INF
+	var best_priority := -1
 	for node in get_tree().get_nodes_in_group(INTERACT_GROUP):
 		if node == null or not is_instance_valid(node) or not (node is Node3D):
 			continue
@@ -321,7 +332,9 @@ func _update_focus() -> void:
 		if "interact_range" in spatial:
 			limit = float(spatial.get("interact_range"))
 		var distance := global_position.distance_to(spatial.global_position)
-		if distance <= limit and distance < best_distance:
+		var priority := int(spatial.get_meta("quest_interact_priority", 0))
+		if distance <= limit and (priority > best_priority or (priority == best_priority and distance < best_distance)):
+			best_priority = priority
 			best_distance = distance
 			best = spatial
 	if best != _focus:
@@ -399,11 +412,11 @@ func _fire_projectile(cooking_ice := false) -> void:
 	_spawn_action_flash(Color(0.44, 0.82, 1.0, 0.42), 0.52, 0.16)
 	var projectile := PROJECTILE_SCENE.instantiate()
 	get_tree().current_scene.add_child(projectile)
-	var muzzle := global_position + Vector3.UP * 0.75
+	var muzzle := staff_shot_origin() if cooking_ice else global_position + Vector3.UP * 0.75
 	var forward := -global_transform.basis.z
 	var environmental_ice := false
 	if cooking_ice:
-		forward = _aim_direction()
+		forward = _aim_direction(muzzle)
 	else:
 		# 旧版第二章的右键调味弹在冷却矿脉前可转为冰沙弹；其他区域仍然原样。
 		var ore := _warehouse_ice_target(forward)
@@ -464,8 +477,12 @@ func _try_terrain_fire_ring() -> bool:
 ## 否则以准星射出的射线命中的地形/墙体为准，打空则沿视线飞出。
 ## 旧写法取“相机前方 40 米处”，相机俯角会把该点算到地下，
 ## 冰矛飞几米就钻进地底，只剩贴脸能打中。
-func _aim_direction() -> Vector3:
-	var muzzle := global_position + Vector3.UP * 0.75
+func staff_shot_origin() -> Vector3:
+	var fallback := global_position + Vector3.UP * 0.75
+	return hero_motion.wardrobe.ammo_origin(fallback) if hero_motion != null else fallback
+
+
+func _aim_direction(muzzle: Vector3) -> Vector3:
 	var flat := -global_transform.basis.z
 	flat.y = 0.0
 	flat = flat.normalized() if flat.length_squared() > 0.001 else Vector3.FORWARD
@@ -702,6 +719,7 @@ func _play_pan_swing() -> void:
 
 
 func _play_dodge_visual() -> void:
+	CharacterVoiceManager.play_reaction("naiwa_dodge")
 	if hero_motion != null:
 		play_hero_action(&"SpinDodge")
 	elif animation_player != null and not dodge_clip.is_empty():
@@ -778,6 +796,7 @@ func _add_mouse_action(action: StringName, button: MouseButton) -> void:
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		return
+	if respawn_grace > 0.0: return
 	if invulnerable_time > 0.0:
 		if amount > 0.0 and dodge_time > 0.0 and dodge_invulnerable_time > 0.0:
 			dodge_presentation.confirm_evade()
@@ -801,7 +820,7 @@ func take_damage(amount: float) -> void:
 
 ## 熔岩、深渊这类「碰到就死」的伤害走这里，吃满血直接倒下
 func kill_now() -> void:
-	if health <= 0.0:
+	if health <= 0.0 or respawn_grace > 0.0:
 		return
 	health = 0.0
 	health_changed.emit(health, max_health)
@@ -809,28 +828,46 @@ func kill_now() -> void:
 
 
 func heal(amount: float) -> void:
+	if health <= 0.0 and DeathRespawn.active:
+		return
 	health = minf(max_health, health + amount)
 	health_changed.emit(health, max_health)
 
 
-## 白模阶段还没有真正的失败流程：原地倒下 1.2 秒，然后满血站起来。
-## 以后接存档/关卡重开时，把这里换成真正的失败。
 func _on_defeated() -> void:
 	defeated.emit()
 	movement_locked = true
-	if _health_fill != null:
-		_health_fill.color = Color(0.4, 0.05, 0.03)
-	await get_tree().create_timer(1.2).timeout
-	if respawn_point != Vector3.ZERO:
-		global_position = respawn_point
-		reset_physics_interpolation()
-		velocity = Vector3.ZERO
-	health = max_health
-	invulnerable_time = 1.2
-	health_changed.emit(health, max_health)
+	DeathRespawn.fail(self)
+
+
+func restore_checkpoint(at: Vector3) -> void:
 	movement_locked = false
-	if _health_fill != null:
-		_health_fill.color = Color(0.86, 0.36, 0.18)
+	cooking = false
+	input_latch = true
+	_jumping = false
+	dodge_time = 0.0
+	dodge_invulnerable_time = 0.0
+	dodge_presentation.cancel()
+	_finish_dodge(false)
+	timed.clear()
+	spicy_shots = 0
+	crust_hits = 0
+	attack_cooldown = 0.0
+	skill_cooldown = 0.0
+	dodge_cooldown = 0.0
+	pan_heat.value = 0.0
+	pan_heat.wash_left = 0.0
+	pan_heat.overheat_left = pan_heat.OVERHEAT_SECONDS
+	velocity = Vector3.ZERO
+	global_position = at
+	reset_physics_interpolation()
+	unstuck.history.clear()
+	health = max_health
+	invulnerable_time = 3.0
+	respawn_grace = 3.0
+	health_changed.emit(health, max_health)
+	if camera != null:
+		camera.set("initialized", false)
 
 
 func _flash_damage() -> void:
@@ -931,7 +968,7 @@ func _build_dish_meter(root: Control) -> void:
 
 
 func _on_pan_burned() -> void:
-	if health <= 0.0:
+	if health <= 0.0 or respawn_grace > 0.0:
 		return
 	health = maxf(0.0, health - max_health * 0.15)
 	_spawn_action_flash(Color("ff351f"), 1.2, 0.35)
@@ -957,12 +994,31 @@ func meal_power() -> float:
 	spicy_shots = maxi(0, spicy_shots - 1)
 	return damage_multiplier * (1.2 if boosted else 1.0)
 
+func staff_ammo_available(id: String) -> bool:
+	return id == "ice_shot" and RunState.cooking_inventory.dish_count(id) > 0
+
+
+func load_staff_ammo(id: String) -> bool:
+	if not staff_ammo_available(id):
+		return false
+	staff_ammo = id
+	staff_mode = true
+	staff_reload_left = 0.0
+	return true
+
+
+func unload_staff_ammo() -> void:
+	staff_ammo = ""
+	if hero_motion != null:
+		hero_motion.wardrobe.update_staff_ammo("", 0.0)
+
+
 func kitchen_status() -> String:
 	if cooking:
 		return "备餐中…"
-	var id := "ice_shot" if staff_mode else pan_dish
+	var id := staff_ammo if staff_mode else pan_dish
 	if id.is_empty():
-		return "调味弹"
+		return "法杖未装填 · Tab" if staff_mode else "调味弹"
 	return "%s  × %d" % [FoodData.dish_name(id), RunState.cooking_inventory.dish_count(id)]
 
 func _tick_kitchen(delta: float) -> void:
@@ -990,10 +1046,13 @@ func _update_cooking_weapon(delta: float) -> void:
 	if hero_motion != null:
 		hero_motion.wardrobe.combat_mode = "staff" if staff_mode else "pan"
 		hero_motion.wardrobe.update(hero_motion.current, false)
+		staff_reload_left = maxf(0.0, staff_reload_left - delta)
+		var loaded := staff_ammo if staff_mode and staff_reload_left <= 0.0 and staff_ammo_available(staff_ammo) else ""
+		hero_motion.wardrobe.update_staff_ammo(loaded, delta)
 	if _dish_label != null:
 		var dish_text := kitchen_status()
 		if dish_text != _dish_text:
 			_dish_text = dish_text
-			_dish_label.text = "锅里　%s" % dish_text
+			_dish_label.text = ("法杖　" if staff_mode else "锅里　") + dish_text
 	if camera != null:
 		camera.fov = lerpf(camera.fov, 50.0 if staff_mode and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) else 65.0, minf(1.0,delta*12.0))

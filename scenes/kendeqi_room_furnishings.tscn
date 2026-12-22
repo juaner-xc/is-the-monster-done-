@@ -4674,17 +4674,17 @@ material_override = SubResource("StandardMaterial3D_0im4o")
 mesh = SubResource("CylinderMesh_hqtch")
 
 [node name="BasinBowl" type="MeshInstance3D" parent="WashAlcove" unique_id=1160432142]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.77, 0.05)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.865, 0.05)
 material_override = SubResource("StandardMaterial3D_6i4cq")
 mesh = SubResource("CylinderMesh_1elbo")
 
 [node name="BasinRim" type="MeshInstance3D" parent="WashAlcove" unique_id=1522922617]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.904, 0.05)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.999, 0.05)
 material_override = SubResource("StandardMaterial3D_3xts3")
 mesh = SubResource("TorusMesh_j7ucf")
 
 [node name="Water" type="MeshInstance3D" parent="WashAlcove" unique_id=1951275349]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.911, 0.05)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 1.006, 0.05)
 material_override = SubResource("StandardMaterial3D_bsgsf")
 mesh = SubResource("CylinderMesh_4cm1a")
 

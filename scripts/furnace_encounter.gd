@@ -477,3 +477,26 @@ func _box(label: String, at: Vector3, size: Vector3, material: Material, solid :
 		body.add_child(collision)
 	return node
 
+
+func reset_after_player_death() -> void:
+	if completed or not started or not is_instance_valid(boss) or boss.dead:
+		return
+	if intro_running:
+		_finish_intro()
+	boss.set_physics_process(false)
+	boss.remove_from_group("enemies")
+	boss.queue_free()
+	boss = game._spawn_furnace(PASS + Vector3.UP * 0.2)
+	boss.rotation.y = PI
+	boss.furnace_damage_gate = _route_accessible
+	boss.furnace_brain.engaged.connect(_begin_combat)
+	started = false
+	observed = false
+	health_panel.hide()
+	landmark.show()
+	intro_bread.show()
+	for item in fuel:
+		item.show()
+	state_last = ""
+	state_age = 0.0
+	game.spawn_timer.start()

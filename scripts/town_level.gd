@@ -6,6 +6,10 @@ const TownHouseDoorScript = preload("res://scripts/town_house_door.gd")
 const HungerSet := preload("res://scripts/town_hunger_set.gd")
 const PERFORMANCE_STAGE := preload("res://scripts/town_performance_stage.gd")
 const PERFORMANCE_STAGE_POSITION := Vector3(19.8, 0.0, 11.15)
+# 扭蛋机摆在圣诞小镇门口：入口「圣诞小镇」木牌旁的雪地，正面朝向进镇的路。
+# 世界坐标约 (5.9, 0, 66.8)；小镇根节点带 -71° 朝向，故这里存小镇局部坐标与朝向。
+const GACHA_POSITION := Vector3(-19.13, 0.0, -23.17)
+const GACHA_YAW := 4.9808
 
 # 原生门的准确位置、宽高和贴图坐标由 town_house_door.gd 记录。
 const OPENABLE_HOUSES: Array[StringName] = [
@@ -221,8 +225,10 @@ var _custom_tex_cache: Dictionary = {}
 # 没有 resource_path，扶正阶段无法再靠贴图路径判断，故用这份名字集合。
 var _snowman_names: Dictionary = {}
 var lights_errand: Node3D
+var _staged_build := false
 
-func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector3]) -> void:
+func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector3], staged := false) -> void:
+	_staged_build = staged
 	model.name = "model"
 	model.scale = Vector3.ONE * TOWN_SCALE
 	model.position = SPAWN_ANCHOR - TOWN_ANCHOR * TOWN_SCALE + Vector3.UP * 0.05
@@ -231,10 +237,16 @@ func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector
 		if backdrop != null:
 			backdrop.free()
 	add_child(model)
+	if staged:
+		await get_tree().process_frame
 	_clear_dining_approach(model, plaza_transform.basis.inverse())
-	_fix_materials(model)
+	await _fix_materials(model)
+	if staged:
+		await get_tree().process_frame
 	_set_plaza_surface(model)
 	_straighten_snowmen(model)
+	if staged:
+		await get_tree().process_frame
 	if HIDE_FLOATING_DECORATIONS:
 		_hide_floating_decorations(model)
 	# Only the old circus-tent group: remove before generating collision meshes.
@@ -244,8 +256,15 @@ func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector
 	# Clear the approach from the band to the shop. Shift the original meshes
 	# before collision creation so visual objects and collision stay aligned.
 	_relocate_curio_foreground(model)
-	_add_building_collisions(model)
-	_setup_openable_houses(model)
+	if staged:
+		await get_tree().process_frame
+	if staged:
+		CinematicFlow.snow_loading("正在建立小镇碰撞与房门…")
+	await _add_building_collisions(model)
+	await _setup_openable_houses(model)
+	_budget_static_town_details(model)
+	if staged:
+		await get_tree().process_frame
 	# 卖火柴的小姑娘：站在广场红色圣诞老人装饰那一排旁边（local 约 (12,3,5)），
 	# 往左错开 3m 避免与装饰重叠；仍离返回门足够远，F 提示不与出口重叠。
 	var girl_scene := load("res://scenes/match_girl.tscn") as PackedScene
@@ -257,9 +276,12 @@ func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector
 	stage.name = "ChristmasPerformanceStage"
 	stage.position = PERFORMANCE_STAGE_POSITION
 	add_child(stage)
+	if staged:
+		await get_tree().process_frame
 	var gacha := GACHA_MACHINE.new()
 	gacha.name = "GachaMachine"
-	gacha.position = Vector3(1.85, 0.0, -26.30)
+	gacha.position = GACHA_POSITION
+	gacha.rotation.y = GACHA_YAW
 	add_child(gacha)
 	var curio := preload("res://scripts/town_curio_shop.gd").new()
 	curio.name = "SnowNightCurioShop"
@@ -267,6 +289,8 @@ func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector
 	var toward_stage := PERFORMANCE_STAGE_POSITION - curio.position
 	curio.rotation.y = atan2(toward_stage.x, toward_stage.z)
 	add_child(curio)
+	if staged:
+		await get_tree().process_frame
 	var plaza := Node3D.new()
 	plaza.name = "EntranceBonfireSquare"
 	plaza.transform = plaza_transform
@@ -275,7 +299,9 @@ func build(model: Node3D, plaza_transform: Transform3D, plaza_walk: Array[Vector
 	hunger_set.name = "HungerTownProps"
 	hunger_set.gate_walk = plaza_walk
 	plaza.add_child(hunger_set)
-	_spawn_residents(plaza)
+	if staged:
+		CinematicFlow.snow_loading("正在准备小镇居民…")
+	await _spawn_residents(plaza)
 	var shop := preload("res://scripts/town_leave_light_shop.gd").new()
 	shop.name = "LeaveLightShop"
 	add_child(shop)
@@ -322,6 +348,15 @@ func _clear_dining_approach(model: Node3D, town_basis: Basis) -> void:
 
 func _spawn_residents(plaza: Node3D) -> void:
 	for data in RESIDENTS:
+		# Hold the resource through add_child so NPC _ready's load() hits the cache.
+		var warm_model: Resource
+		if _staged_build:
+			var path := String(data["path"])
+			if ResourceLoader.load_threaded_request(path, "PackedScene", false) == OK:
+				while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+					await get_tree().process_frame
+				if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+					warm_model = ResourceLoader.load_threaded_get(path)
 		var npc: Node3D = RESIDENT_SCENE.instantiate()
 		npc.resident_id = String(data["id"])
 		npc.name = npc.resident_id
@@ -336,6 +371,9 @@ func _spawn_residents(plaza: Node3D) -> void:
 		npc.position = data["pos"]
 		npc.rotation.y = float(data["yaw"])
 		plaza.add_child(npc)
+		warm_model = null
+		if _staged_build:
+			await get_tree().process_frame
 
 
 func _set_plaza_surface(root: Node3D) -> void:
@@ -369,7 +407,7 @@ func _fix_materials(root: Node3D) -> void:
 	_collect_snowmen(root)
 	var seen: Dictionary = {}
 	var counter := [0]
-	_fix_walk(root, seen, counter)
+	await _fix_walk(root, seen, counter)
 	print("TOWN_MATS_FIXED=", counter[0])
 	print("TOWN_SNOW_SWAPS=", _snow_swap_count)
 
@@ -396,9 +434,11 @@ func _fix_walk(n: Node, materials: Dictionary, counter: Array) -> void:
 			if not materials.has(source):
 				materials[source] = _town_material(source)
 				counter[0] += 1
+				if _staged_build and counter[0] % 2 == 0:
+					await get_tree().process_frame
 			mesh_instance.set_surface_override_material(i, materials[source])
 	for child in n.get_children():
-		_fix_walk(child, materials, counter)
+		await _fix_walk(child, materials, counter)
 
 
 func _town_material(source: BaseMaterial3D) -> Material:
@@ -608,6 +648,8 @@ func _add_building_collisions(model: Node3D) -> void:
 			continue
 		mi.create_trimesh_collision()
 		n += 1
+		if _staged_build and n % 8 == 0:
+			await get_tree().process_frame
 	print("TOWN_COLLIDERS=", n)
 
 
@@ -652,6 +694,8 @@ func _setup_openable_houses(model: Node3D) -> void:
 		door.top_level = false
 		door.global_transform = built_transform
 		built += 1
+		if _staged_build:
+			await get_tree().process_frame
 	print("TOWN_OPENABLE_HOUSES=", built)
 
 func _collect_collidable(n: Node, out: Array[MeshInstance3D]) -> void:
@@ -672,3 +716,24 @@ func _collect_collidable(n: Node, out: Array[MeshInstance3D]) -> void:
 			out.append(n)
 	for c in n.get_children():
 		_collect_collidable(c, out)
+
+
+## The imported town has many little standalone decorative meshes. Preserve the
+## town itself, all collisions and interactive doors; omit only sub-pixel/remote
+## detailing and tiny shadows. No node is deleted or moved.
+func _budget_static_town_details(model: Node3D) -> void:
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var item := node as MeshInstance3D
+		if item.mesh == null or item.skin != null or item.visibility_range_end > 0.0:
+			continue
+		var size := item.mesh.get_aabb().size * item.global_basis.get_scale().abs()
+		var extent := maxf(size.x, maxf(size.y, size.z))
+		if extent < 0.65:
+			item.visibility_range_end = 48.0
+			item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif extent < 1.5:
+			item.visibility_range_end = 65.0
+		elif extent < 3.0:
+			item.visibility_range_end = 95.0
+		elif extent < 5.0:
+			item.visibility_range_end = 145.0

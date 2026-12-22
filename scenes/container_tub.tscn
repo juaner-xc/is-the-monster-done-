@@ -25,7 +25,16 @@ roughness = 0.35
 [sub_resource type="PlaneMesh" id="MeshFloor"]
 size = Vector2(20, 20)
 
+[sub_resource type="BoxShape3D" id="PropColliderShape"]
+size = Vector3(1.0, 0.6, 0.68)
+
 [node name="ContainerTub" type="Node3D"]
+
+[node name="PropCollider" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="PropCollider"]
+position = Vector3(0, 0.3, 0)
+shape = SubResource("PropColliderShape")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")

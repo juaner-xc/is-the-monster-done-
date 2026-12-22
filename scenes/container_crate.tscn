@@ -38,7 +38,16 @@ size = Vector2(40, 40)
 left_to_right = 0.5
 size = Vector3(0.3, 0.2, 0.05)
 
+[sub_resource type="BoxShape3D" id="PropColliderShape"]
+size = Vector3(1.95, 1.65, 1.95)
+
 [node name="ContainerCrate" type="Node3D"]
+
+[node name="PropCollider" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="PropCollider"]
+position = Vector3(0, 0.82, 0)
+shape = SubResource("PropColliderShape")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")

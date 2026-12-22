@@ -62,14 +62,6 @@ func _floor(y: float, level: int) -> void:
 		_box(self, Vector3(4.13-float(level)*2.20,y+0.24,-3.50+float(i)*0.700), Vector3(0.11,0.53,0.11), trim)
 	for z in [-4.73,4.73]:
 		_box(self, Vector3(0,y-0.19,z), Vector3(12.15,0.31,0.38), trim)
-	var sign := Label3D.new()
-	sign.text = "二楼 · 旅人客房" if level == 0 else "三楼 · 送货阁楼"
-	sign.position = Vector3(3.59,y+1.94,-3.94 if level == 0 else 3.94)
-	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign.modulate = linen
-	sign.font_size = 38
-	sign.pixel_size = 0.008
-	add_child(sign)
 
 func _stairs(low: float, level: int) -> void:
 	var sign := 1.0 if level == 0 else -1.0

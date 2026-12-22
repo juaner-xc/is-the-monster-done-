@@ -2,7 +2,6 @@ extends Area3D
 const CombatSfx := preload("res://scripts/combat_sfx.gd")
 const Syrup := preload("res://scripts/cooking_syrup.gd")
 const Steam := preload("res://scripts/snow_steam.gd")
-const SteamVent := preload("res://scripts/steam_pan_vent.gd")
 
 const ICE_SPEAR_SCENE: PackedScene = preload("res://assets/models/ice_spear.glb")
 # 惰性加载冰矛预设，避免引擎全局 class_name 注册完成前 preload 触发循环依赖报错
@@ -20,11 +19,13 @@ var _heat_shot := false
 var _heat_shooter: RID
 var mesh_instance: MeshInstance3D
 var _ice_node: Node3D = null
-var _lance_scene: PackedScene = null
+static var _lance_scene: PackedScene = null
+static var _shatter_scene: PackedScene = null
 var _glacilux_lance: Node3D = null
 
 
 func _ready() -> void:
+	add_to_group("death_clear_projectiles")
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	collision_layer = 4
 	collision_mask = 2
@@ -54,6 +55,9 @@ func configure(start_position: Vector3, travel_direction: Vector3, new_damage: f
 			material.emission = material.albedo_color * 0.65
 			mesh_instance.material_override = material
 	if is_ice:
+		var budget := get_tree().get_first_node_in_group("ch01_vfx_budget")
+		if is_instance_valid(budget):
+			budget.note_combat_burst()
 		monitoring = false  # 关闭旧 Area3D 检测，避免与冰矛 raycast 重复结算
 		_enable_glacilux_lance(direction)
 
@@ -139,10 +143,11 @@ func _spawn_shatter(pos: Vector3, normal: Vector3) -> void:
 	var root := get_tree().current_scene
 	if root == null:
 		return
-	var scene: PackedScene = load("res://addons/glacilux_fx/presets/3d/impact_shards.tscn") as PackedScene
-	if scene == null:
+	if _shatter_scene == null:
+		_shatter_scene = load("res://addons/glacilux_fx/presets/3d/impact_shards.tscn") as PackedScene
+	if _shatter_scene == null:
 		return
-	var fx: Node = scene.instantiate()
+	var fx: Node = _shatter_scene.instantiate()
 	fx.set("free_when_done", true)
 	root.add_child(fx)
 	if fx.has_method("burst_at"):
@@ -171,15 +176,15 @@ func _physics_process(delta: float) -> void:
 		return  # 冰沙弹：飞行与生命周期由 Glacilux 冰矛接管
 	var next := global_position + direction * speed * delta
 	if _heat_shot:
-		var query := PhysicsRayQueryParameters3D.create(global_position, next, 3 | SteamVent.HEAT_LAYER, [_heat_shooter])
-		query.collide_with_areas = true
+		var query := PhysicsRayQueryParameters3D.create(global_position, next, 3, [_heat_shooter])
 		query.hit_from_inside = true
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if not hit.is_empty():
-			if hit.collider.get_script() == SteamVent:
-				hit.collider.receive_heat()
-			elif Steam.is_snow_hit(hit):
+			if Steam.is_snow_hit(hit):
 				Steam.burst_on_snow(get_parent(), hit.position, hit.normal)
+				var trial := get_tree().get_first_node_in_group("steam_pan_trial")
+				if is_instance_valid(trial):
+					trial.collect_steam(_heat_shooter)
 			queue_free()
 			return
 	global_position = next

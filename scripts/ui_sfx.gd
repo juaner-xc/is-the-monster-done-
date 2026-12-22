@@ -84,3 +84,32 @@ static func create_footstep_player(parent: Node) -> AudioStreamPlayer:
 	player.volume_db = -10.0
 	parent.add_child(player)
 	return player
+
+
+## Chest/reward sounds stay separate from generic pickups. Missing assets fall back
+## to the original SFX so the project remains playable before the pack is imported.
+static func _pack_sound(file_name: String, fallback: AudioStream) -> AudioStream:
+	var path := "res://assets/Audio/sfx/" + file_name + ".mp3"
+	if ResourceLoader.exists(path, "AudioStream"):
+		var stream := load(path) as AudioStream
+		if stream != null:
+			return stream
+	return fallback
+
+
+static func play_reward(parent: Node, kind := "item_collected") -> void:
+	play_one_shot(parent, _pack_sound(kind, PICKUP), -9.0)
+
+
+static func play_chest(parent: Node, kind := "chest_opening", reward := "") -> void:
+	play_one_shot(parent, _pack_sound(kind, DOOR_OPEN), -8.0)
+	CharacterVoiceManager.play_reaction("naiwa_chest")
+	if not reward.is_empty() and parent.is_inside_tree():
+		# Let the lid/latch sound lead the reward chime.
+		var delay := parent.create_tween()
+		delay.tween_interval(0.38)
+		delay.tween_callback(func() -> void: play_reward(parent, reward))
+
+
+static func play_chest_unlock(parent: Node) -> void:
+	play_one_shot(parent, _pack_sound("metallic_latch_release", SWITCH), -8.0)

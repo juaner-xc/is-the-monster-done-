@@ -9,6 +9,8 @@
 [ext_resource type="PackedScene" path="res://assets/Blender/Trees/TreeL.blend" id="7_tl"]
 [ext_resource type="PackedScene" path="res://assets/Blender/Trees/TreeM.blend" id="8_tm"]
 [ext_resource type="PackedScene" path="res://assets/Blender/Trees/TreeS.blend" id="9_ts"]
+[ext_resource type="Script" path="res://scripts/ice_cave_bats.gd" id="10_bats"]
+[ext_resource type="PackedScene" path="res://assets/models/treasure_chest/treasure_chest_model.tscn" id="11_chest"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
@@ -88,6 +90,9 @@ emission_energy_multiplier = 3.0
 [sub_resource type="PlaneMesh" id="MeshGround"]
 size = Vector2(800, 800)
 
+[sub_resource type="BoxShape3D" id="ShapeFloor"]
+size = Vector3(800, 0.2, 800)
+
 [sub_resource type="CylinderMesh" id="MeshPost"]
 top_radius = 0.09
 bottom_radius = 0.14
@@ -132,6 +137,15 @@ height = 0.06
 radius = 0.045
 height = 0.09
 
+[sub_resource type="BoxShape3D" id="MountainColliderShape"]
+size = Vector3(14, 5, 7.5)
+
+[sub_resource type="BoxShape3D" id="PillarLColliderShape"]
+size = Vector3(1.6, 3, 1.5)
+
+[sub_resource type="BoxShape3D" id="PillarRColliderShape"]
+size = Vector3(1.7, 3, 1.5)
+
 [node name="IceCave" type="Node3D"]
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
@@ -149,6 +163,9 @@ shadow_enabled = true
 mesh = SubResource("MeshGround")
 surface_material_override/0 = SubResource("MatGroundSnow")
 
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("ShapeFloor")
+
 [node name="DarkMouth" type="CSGSphere3D" parent="."]
 position = Vector3(0, 1.9, 3.7)
 scale = Vector3(1.25, 1.05, 0.6)
@@ -158,7 +175,7 @@ rings = 6
 material = SubResource("MatDark")
 
 [node name="Cave" type="CSGCombiner3D" parent="."]
-use_collision = true
+use_collision = false
 
 [node name="GroundSkirt" type="CSGSphere3D" parent="Cave"]
 position = Vector3(0, 0.3, -0.5)
@@ -389,6 +406,7 @@ light_energy = 0.7
 omni_range = 6
 
 [node name="Trees" type="Node3D" parent="."]
+visible = false
 
 [node name="TreeL1" parent="Trees" instance=ExtResource("7_tl")]
 position = Vector3(-14, 0, -14)
@@ -505,3 +523,33 @@ spot_angle = 40.0
 [node name="Camera3D" type="Camera3D" parent="."]
 position = Vector3(0, 3.2, 14)
 rotation = Vector3(-0.13, 0, 0)
+
+[node name="CaveBats" type="Node3D" parent="."]
+script = ExtResource("10_bats")
+bat_count = 9
+cycle_seconds = 8.0
+flight_seconds = 4.4
+
+[node name="CaveCollision" type="Node3D" parent="."]
+
+[node name="MountainBody" type="StaticBody3D" parent="CaveCollision"]
+position = Vector3(0, 1.8, -2.9)
+
+[node name="Shape" type="CollisionShape3D" parent="CaveCollision/MountainBody"]
+shape = SubResource("MountainColliderShape")
+
+[node name="PillarL" type="StaticBody3D" parent="CaveCollision"]
+position = Vector3(-2.5, 1.5, 3.5)
+
+[node name="Shape" type="CollisionShape3D" parent="CaveCollision/PillarL"]
+shape = SubResource("PillarLColliderShape")
+
+[node name="PillarR" type="StaticBody3D" parent="CaveCollision"]
+position = Vector3(2.6, 1.5, 3.4)
+
+[node name="Shape" type="CollisionShape3D" parent="CaveCollision/PillarR"]
+shape = SubResource("PillarRColliderShape")
+
+[node name="TreasureChest" parent="." instance=ExtResource("11_chest")]
+position = Vector3(-5.0, 0, 5.5)
+scale = Vector3(0.62, 0.62, 0.62)

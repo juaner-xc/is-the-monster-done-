@@ -422,3 +422,19 @@ func _build() -> void:
 	bar_back.material_override = back_mat
 	add_child(bar_back)
 	_bar = bar_back
+
+
+func reset_after_player_death() -> void:
+	if state == State.DEAD:
+		return
+	hp = max_hp
+	state = State.IDLE
+	_cycle = 0
+	_timer = 4.0
+	_valves_used = 0
+	_reset_valves()
+	_set_valve_window(false)
+	if _bar != null:
+		_bar.scale.x = 1.0
+	if _core != null:
+		_core.rotation.z = 0.0

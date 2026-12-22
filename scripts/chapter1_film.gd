@@ -10,12 +10,8 @@ func _ready() -> void:
 	last_frame_path = "res://assets/cinematics/202611011304_last.png"
 	skip_message = "跳过这段影片，直接进入第一章？"
 	skip_accept = "进入第一章"
-	snow_arrival = false
-	seamless_handoff = true
-	# 切到战斗场景后末帧溶解时长（0 = 完全硬切，无过渡）
-	CinematicFlow.hold_dissolve = 0.1
-	# 落到战斗场景时交给 game.gd 做入场亮场，避免停在黑幕
-	if next_scene == "res://scenes/main.tscn":
-		CinematicFlow.battle_arrival = true
+	snow_arrival = true
+	seamless_handoff = false
+	CinematicFlow.battle_arrival = false
 	super._ready()
 	CinematicFlow.reveal(0.55)

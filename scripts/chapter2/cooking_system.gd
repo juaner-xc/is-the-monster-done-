@@ -44,38 +44,63 @@ func preview(id_a: String, id_b: String) -> Dictionary:
 ## 试做会消耗两份有效食材，成果写入手记，失败留下焦糊原料。
 ## notches：表针再走的格数。0 = 停在第一格直接出锅；1 = 再等半格，多出一份；2 = 烧过头，整锅糊掉。
 func craft(id_a: String, id_b: String, notches: int = 0) -> Dictionary:
+	if inventory == null:
+		return _failure(id_a, id_b, FAIL_MISSING)
 	var result := preview(id_a, id_b)
 	var reason := String(result["reason"])
 	var overdone := notches >= MAX_NOTCHES
-	if reason == FAIL_NO_RECIPE or overdone:
-		if inventory.take_pair(id_a, id_b):
-			inventory.add_ingredient(FoodData.BURNT)
-	if overdone:
-		craft_failed.emit(id_a, id_b, FAIL_BURNT)
-		return _failure(id_a, id_b, FAIL_BURNT)
-	if not bool(result["ok"]):
+	if not bool(result["ok"]) and reason != FAIL_NO_RECIPE:
 		craft_failed.emit(id_a, id_b, reason)
 		return result
-	var recipe_id := String(result["recipe_id"])
-	if RunState.record_cooked_recipe(recipe_id) != OK:
-		return {"ok": false, "message": "手记写入失败，请重试。"}
+	if not inventory.has_ingredient(id_a) or not inventory.has_ingredient(id_b):
+		return _failure(id_a, id_b, FAIL_MISSING)
+
+	# 一次烹饪是一个事务：扣料、产出、手记、祝福与存档要么全部成功，要么全部回滚。
+	var ingredients_before: Dictionary = inventory.ingredients.duplicate(true)
+	var dishes_before: Dictionary = inventory.dishes.duplicate(true)
+	var journal_before: Array = RunState.cooking_journal.duplicate()
+	var lucky_before := int(RunState.quest_items.get("lucky_scale", 0))
 	if not inventory.take_pair(id_a, id_b):
 		return _failure(id_a, id_b, FAIL_MISSING)
-	var dish_id := String(result["dish_id"])
-	var base := 6 if dish_id == "ice_shot" else (3 if dish_id == "fire_ring" else 1)
-	var lucky := RunState.consume_lucky_cooking_bonus()
-	var amount := base + (1 if notches == 1 else 0) + (1 if lucky else 0)
-	inventory.add_dish(dish_id, amount)
-	RunState.save_progress()
-	if notches == 1:
-		result["message"] = "火候正好，%s 多出了一份（×%d），已记进料理手记。" % [
-			FoodData.dish_name(dish_id), amount]
+
+	if overdone or reason == FAIL_NO_RECIPE:
+		inventory.add_ingredient(FoodData.BURNT)
+		if overdone:
+			reason = FAIL_BURNT
 	else:
-		result["message"] = "做成了 %s，已记进料理手记。" % FoodData.dish_name(dish_id)
-	if lucky:
-		result["message"] = "幸运鳞片生效 · %s ×%d（额外一份）" % [FoodData.dish_name(dish_id),amount]
-	dish_crafted.emit(dish_id, recipe_id)
-	return result
+		var recipe_id := String(result["recipe_id"])
+		var dish_id := String(result["dish_id"])
+		var base := 6 if dish_id == "ice_shot" else (3 if dish_id == "fire_ring" else 1)
+		var lucky := lucky_before > 0
+		var amount := base + (1 if notches == 1 else 0) + (1 if lucky else 0)
+		inventory.add_dish(dish_id, amount)
+		if not RunState.cooking_journal.has(recipe_id):
+			RunState.cooking_journal.append(recipe_id)
+		if lucky:
+			RunState.take_item("lucky_scale")
+		if RunState.save_progress() != OK:
+			_rollback_cook(ingredients_before, dishes_before, journal_before, lucky_before)
+			return {"ok": false, "message": "存档失败，食材和料理已恢复，请重试。", "reason": "save_failed"}
+		result["message"] = "火候正好，%s ×%d 已放入背包并记入手记。" % [FoodData.dish_name(dish_id), amount]
+		dish_crafted.emit(dish_id, recipe_id)
+		return result
+
+	if RunState.save_progress() != OK:
+		_rollback_cook(ingredients_before, dishes_before, journal_before, lucky_before)
+		return {"ok": false, "message": "存档失败，食材已恢复，请重试。", "reason": "save_failed"}
+	craft_failed.emit(id_a, id_b, reason)
+	return _failure(id_a, id_b, reason)
+
+
+func _rollback_cook(ingredients_before: Dictionary, dishes_before: Dictionary, journal_before: Array, lucky_before: int) -> void:
+	inventory.ingredients = ingredients_before
+	inventory.dishes = dishes_before
+	RunState.cooking_journal = journal_before
+	if lucky_before > 0:
+		RunState.quest_items["lucky_scale"] = lucky_before
+	else:
+		RunState.quest_items.erase("lucky_scale")
+	inventory.changed.emit()
 
 
 func failure_text(reason: String) -> String:

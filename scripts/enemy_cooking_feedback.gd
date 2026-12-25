@@ -31,20 +31,27 @@ var _reaction_tween: Tween
 var _status_kind := ""
 
 
-func configure(enemy_name: String) -> void:
-	var name_label := _make_label(self,24,Vector2(0,21),GOLD)
-	name_label.text = enemy_name
-	_make_bar(Color("30262b"),Vector2(-BAR_WIDTH * 0.5,-3))
-	_bar_fill = _make_bar(Color("e87869"),Vector2(-BAR_WIDTH * 0.5,-3))
+## `compact`：杂兵用。不挂名字和血条，只留头顶的状态图标与文字
+## （第二章的史莱姆本来就不显示血量，硬加一条血条会改变整片场地的观感）。
+func configure(enemy_name: String, compact := false) -> void:
+	if not compact:
+		var name_label := _make_label(self,24,Vector2(0,21),GOLD)
+		name_label.text = enemy_name
+		_make_bar(Color("30262b"),Vector2(-BAR_WIDTH * 0.5,-3))
+		_bar_fill = _make_bar(Color("e87869"),Vector2(-BAR_WIDTH * 0.5,-3))
 	_status_label = _make_label(self,22,Vector2(12,-25),GOLD)
 	_status_icon = _make_icon(self,0.0068)
-	_status_timer = _make_bar(Color("e1c79b"),Vector2(-BAR_WIDTH * 0.5,-41))
+	if not compact:
+		_status_timer = _make_bar(Color("e1c79b"),Vector2(-BAR_WIDTH * 0.5,-41))
 	_status_label.hide()
 	_status_icon.hide()
-	_status_timer.hide()
+	if _status_timer != null:
+		_status_timer.hide()
 
 
 func update_health(fraction: float) -> void:
+	if _bar_fill == null:
+		return
 	var width := roundi(clampf(fraction,0.0,1.0)*BAR_WIDTH)
 	_bar_fill.visible = width > 0
 	if width > 0:
@@ -52,6 +59,8 @@ func update_health(fraction: float) -> void:
 
 
 func update_status(message: String, color: Color, kind := "", progress := -1.0) -> void:
+	if _status_label == null:
+		return
 	if _status_label.text != message or _status_kind != kind:
 		_status_label.text = message
 		_status_label.modulate = color
@@ -62,6 +71,8 @@ func update_status(message: String, color: Color, kind := "", progress := -1.0) 
 			_status_icon.texture = _icon_texture(kind)
 			# 按文字宽度向左排图标，仍与名称、血条保持独立。
 			_status_icon.offset = Vector2(-(float(message.length()) * 10.0 + 11.0)*PIXEL/_status_icon.pixel_size,-25.0*PIXEL/_status_icon.pixel_size)
+	if _status_timer == null:
+		return
 	_status_timer.visible = not message.is_empty() and progress >= 0.0
 	if _status_timer.visible:
 		_status_timer.modulate = color
@@ -207,6 +218,12 @@ static func _icon_texture(kind: String) -> Texture2D:
 		"ice":
 			color = "#b8ecff"
 			inner = '<path d="M22 7 V37 M9 14 L35 30 M9 30 L35 14 M17 10 L22 15 27 10 M17 34 L22 29 27 34 M10 19 L16 18 15 12 M29 32 L28 26 34 25" stroke="#d7f6ff" stroke-width="2.7" fill="none" stroke-linecap="round"/>'
+		"burn":
+			color = "#ffa468"
+			inner = '<path d="M22 5 C15 15 9 20 9 27 Q9 38 22 38 Q35 38 35 27 C35 21 31 17 28 11 C27 18 23 20 22 24 Q17 18 22 5 Z" fill="#ff7a3a" stroke="#ffd6ac" stroke-width="1.7"/><path d="M22 22 Q17 28 22 34 Q27 28 22 22" fill="#ffe6ae"/><circle cx="33" cy="10" r="2.6" fill="#ffcf8a"/>'
+		"sticky":
+			color = "#ffcf8a"
+			inner = '<path d="M22 6 C30 16 34 21 34 27 Q34 37 22 37 Q10 37 10 27 C10 21 14 16 22 6 Z" fill="#e0a03c" stroke="#ffedc4" stroke-width="1.8"/><path d="M17 26 Q22 23 27 26 Q30 31 22 32 Q14 31 17 26 Z" fill="#ffe0a0"/><path d="M22 12 V18" stroke="#fff3d0" stroke-width="2.2" stroke-linecap="round"/>'
 		_:
 			color = "#fff5d8"
 			inner = '<path d="M22 3 L26 18 41 22 26 26 22 41 18 26 3 22 18 18 Z" fill="#ffffff" stroke="#ffe7b0" stroke-width="1.4"/>'

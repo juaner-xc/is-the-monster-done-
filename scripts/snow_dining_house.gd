@@ -126,10 +126,6 @@ func _input(event: InputEvent) -> void:
 	if game != null and is_instance_valid(game.kitchen):
 		if game.kitchen.page != "":
 			return
-		if dialogue_open and event.is_action_pressed("pause"):
-			game.kitchen.show_page("设置")
-			get_viewport().set_input_as_handled()
-			return
 	if event is InputEventKey and event.echo:
 		return
 	if dialogue_open:
@@ -141,7 +137,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				_answer(focused.text)
 			return
-		if event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
+		if event.is_action_pressed("interact") or event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			get_viewport().set_input_as_handled()
 			advance_dialogue()
 	elif opening_active():
@@ -157,6 +153,15 @@ func begin_opening(host: Node) -> void:
 	add_child(opening)
 	player = host.player
 	opening.setup(self, host)
+
+func resume_route_conversation(host: Node) -> void:
+	opening = preload("res://scripts/snow_opening.gd").new()
+	add_child(opening)
+	player = host.player
+	opening.house = self
+	opening.game = host
+	opening.player = player
+	opening.ice_hint_pending = true
 
 func opening_active() -> bool:
 	return is_instance_valid(opening) and opening.stage != 0
@@ -232,7 +237,7 @@ func _update_line() -> void:
 			action = "起身"
 		elif opening.stage in [opening.ROUTE, opening.AFTER]:
 			action = "接过热汤"
-	continue_button.text = "F · " + action
+	continue_button.text = "Space / 左键 · " + action
 	dialogue_panel.show()
 	_play_visible_line_voice(voice_revision, speaker, voice_id)
 
@@ -284,10 +289,10 @@ func _exit_tree() -> void:
 
 func _fit_dialogue() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
-	dialogue_panel.size = Vector2(minf(620.0, viewport_size.x * 0.76), 0.0)
+	dialogue_panel.size = Vector2(minf(640.0, viewport_size.x * 0.84), 0.0)
 	dialogue_panel.position = Vector2(
 		(viewport_size.x - dialogue_panel.size.x) * 0.5,
-		viewport_size.y - dialogue_panel.size.y - 30.0
+		viewport_size.y - dialogue_panel.size.y - 24.0
 	).round()
 
 
@@ -326,34 +331,23 @@ func _build_ui() -> void:
 	skin.set_stylebox("focus", "Button", button_focus)
 	root.theme = skin
 
-	dialogue_panel = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("172931ed")
-	style.border_color = Color("a7c8d67a")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(7)
-	style.content_margin_left = 17
-	style.content_margin_right = 17
-	style.content_margin_top = 9
-	style.content_margin_bottom = 9
-	style.shadow_color = Color("08151c48")
-	style.shadow_size = 7
-	style.shadow_offset = Vector2(0, 2)
-	dialogue_panel.add_theme_stylebox_override("panel", style)
+	dialogue_panel = preload("res://scripts/snow_dialogue_panel.gd").new()
 	root.add_child(dialogue_panel)
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 5)
+	column.add_theme_constant_override("separation", 7)
 	dialogue_panel.add_child(column)
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 7)
 	column.add_child(heading)
 	heading.add_child(Book.label("❄", 14, Color("b6dae8")))
 	dialogue_name = Book.label("", 16, Color("efd9a8"))
+	preload("res://scripts/snow_dialogue_panel.gd").decorate_name(dialogue_name)
 	heading.add_child(dialogue_name)
 
 	dialogue_text = Book.paragraph("", 19, Color("f4f2e9"))
 	dialogue_text.add_theme_constant_override("line_spacing", 3)
+	preload("res://scripts/snow_dialogue_panel.gd").decorate_text(dialogue_text)
 	column.add_child(dialogue_text)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END

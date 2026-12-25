@@ -13,6 +13,9 @@ extends RefCounted
 ## 3. 敌人血量只随「章节进度」抬，不随玩家等级抬——玩家变强要能被感觉到。
 
 # ---------------------------------------------------------------- 玩家输出
+const HERO_MOVE_SPEED := 6.9
+const HERO_DODGE_REFERENCE_SPEED := 6.2
+
 const MELEE_BASE := 15.0          # 平底锅基础伤害（原 18）
 const MELEE_LEVEL_BONUS := 2.0    # 每级辣椒加成（原 3）
 const SHOT_BASE := 26.0           # 调味弹基础伤害（原 30）

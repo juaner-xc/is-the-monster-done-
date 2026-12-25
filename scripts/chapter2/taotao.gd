@@ -34,6 +34,17 @@ func _ground():
 	if not hit.is_empty(): global_position.y = hit.position.y+0.012
 
 func _process(delta):
+	if is_instance_valid(story_host):
+		var away: bool = Ch02State.has("met_taotao") and not Ch02State.has("ch02.boss_down") and story_host.get("_taotao_walk_tween") == null and not story_host.get("_taotao_conversation")
+		if visible == away:
+			visible = not away
+			collision_layer = 0 if away else 1
+			if away:
+				remove_from_group("interactable")
+			else:
+				add_to_group("interactable")
+		if away:
+			return
 	var yaw := global_rotation.y
 	if is_instance_valid(story_proxy):
 		global_position = story_proxy.global_position

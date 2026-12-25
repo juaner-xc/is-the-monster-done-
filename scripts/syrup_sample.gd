@@ -16,9 +16,6 @@ func setup(hero: Node3D, flag: String, note: String, notice: Callable, available
 	_note = note
 	_notice = notice
 	_available = available
-	if RunState.has_item(_flag):
-		queue_free()
-		return
 	_jar(0.09, 0.25, 0.22, 0.27, Color("ba6d26"), 0.32)
 	_jar(0.235, 0.048, 0.156, 0.164, Color("584232"), 0.0)
 	_jar(0.115, 0.052, 0.251, 0.255, Color("dfba78"), 0.0)
@@ -57,7 +54,7 @@ func _within_reach() -> bool:
 
 
 func _process(_delta: float) -> void:
-	_prompt.visible = _within_reach()
+	_prompt.visible = _within_reach() and (not RunState.has_item(_flag) or RunState.cooking_inventory.dish_count(Syrup.SYRUP_DISH) == 0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -66,7 +63,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func try_collect() -> bool:
-	if not _within_reach() or RunState.has_item(_flag):
+	if not _within_reach() or (RunState.has_item(_flag) and RunState.cooking_inventory.dish_count(Syrup.SYRUP_DISH) > 0):
 		return false
 	_collect()
 	return true
@@ -74,13 +71,11 @@ func try_collect() -> bool:
 
 func _collect() -> void:
 	var inventory := RunState.cooking_inventory
+	var first := not RunState.has_item(_flag)
 	RunState.give_item(_flag)
 	inventory.add_dish(Syrup.SYRUP_DISH, 3)
-	inventory.add_dish("ice_shot", maxi(0, 3 - inventory.dish_count("ice_shot")))
-	inventory.add_dish("fire_ring", maxi(0, 2 - inventory.dish_count("fire_ring")))
-	inventory.add_ingredient("sugar")
-	inventory.add_ingredient("butter")
-	RunState.record_cooked_recipe("caramel_oil")
+	if first:
+		inventory.add_dish("ice_shot", maxi(0, 3 - inventory.dish_count("ice_shot")))
+		inventory.add_dish("fire_ring", maxi(0, 2 - inventory.dish_count("fire_ring")))
 	RunState.save_progress()
-	queue_free()
-	_notice.call(_note)
+	_notice.call(_note if first else "机关糖浆已补充 ×3")

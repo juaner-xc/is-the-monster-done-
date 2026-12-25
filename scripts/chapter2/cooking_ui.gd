@@ -395,7 +395,7 @@ func _refresh_recipes() -> void:
 		_recipe_page.remove_child(child)
 		child.queue_free()
 	_recipe_page.add_child(Book.label("配方一览", 21, Book.GOLD))
-	_recipe_page.add_child(Book.paragraph("读过魔法台下那本食谱之后，这里才会写全。试过一次的也会记下来。", 15))
+	_recipe_page.add_child(Book.paragraph("读过紫帐篷的料理手稿后，魔法烤肉串与魔法咖喱饭的做法会显示。试做成功的配方也会记下来。", 15))
 	for entry in FoodData.RECIPES:
 		var recipe: Dictionary = entry
 		var recipe_id := String(recipe.get("id", ""))
@@ -481,6 +481,8 @@ func _recipe_known(recipe_id: String) -> bool:
 		return false
 	if RunState.cooking_journal.has(recipe_id):
 		return true
+	if recipe_id in ["kebab", "curry_rice"]:
+		return Ch02State.recipe_unlocked(recipe_id)
 	return bool(Ch02State.get_flag("ch02.recipe_found", false))
 
 

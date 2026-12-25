@@ -1,5 +1,5 @@
 extends Control
-## Main-menu-only port of cursor-fireworks.html. Never consumes GUI input.
+## Shared menu and achievement-book cursor. Never consumes GUI input.
 
 const MAX_PARTICLES := 240
 const STEP := 1.0 / 60.0
@@ -19,11 +19,16 @@ var inside := true
 var previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
 var hovered_button: BaseButton
 var glow: GradientTexture2D
+var overlay_mode := false
+var overlay_reduced_motion := false
+var _overlay_blocked := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if not overlay_mode:
+		add_to_group("menu_fireworks_cursor")
 	rng.randomize()
 	var additive := CanvasItemMaterial.new()
 	additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -81,11 +86,22 @@ func _input(event: InputEvent) -> void:
 		_burst(get_local_mouse_position(), 40, 4.2)
 		queue_redraw()
 
-func _process(delta: float) -> void:
-	var menu := get_parent().get_parent()
-	var enabled := inside and get_window().has_focus() and is_visible_in_tree()
-	enabled = enabled and not bool(menu.get("reduced_motion"))
+func set_overlay_blocked(blocked: bool) -> void:
+	_overlay_blocked = blocked
+	if blocked:
+		_set_active(false)
+
+func refresh_activation() -> void:
+	var enabled := inside and get_window().has_focus() and is_visible_in_tree() and not _overlay_blocked
+	if overlay_mode:
+		enabled = enabled and not overlay_reduced_motion
+	else:
+		var menu := get_parent().get_parent()
+		enabled = enabled and not bool(menu.get("reduced_motion"))
 	_set_active(enabled)
+
+func _process(delta: float) -> void:
+	refresh_activation()
 	if not active:
 		return
 	# The menu can reset the OS cursor while rebuilding a panel.

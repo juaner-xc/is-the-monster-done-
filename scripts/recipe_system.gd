@@ -23,7 +23,7 @@ const UPGRADE_DEFS := {
 	},
 	"mushroom": {
 		"name": "蘑菇",
-		"description": "提高最大生命；与奶油组成奶油菌卫。",
+		"description": "提高最大生命。",
 	},
 	"cream": {
 		"name": "奶油",
@@ -50,7 +50,6 @@ const UPGRADE_DEFS := {
 const RECIPE_NAMES := {
 	"fire_ring": "爆炒火圈",
 	"ice_shot": "冰沙弹",
-	"cream_guard": "奶油菌卫",
 	"pastry_shield": "酥皮护盾",
 	"dark_dish": "黑暗料理",
 	"baked_sweet_potato": "烤红薯",
@@ -69,12 +68,6 @@ const RECIPE_DETAILS := {
 		"kind": "远程减速", "color": "8dcfdf",
 		"effect": "调味弹命中后，使敌人至少减速 40%，持续 2.5 秒。更高等级的冰块可进一步提高减速。",
 		"usage": "在背包料理中装填冰沙弹到法杖，右键瞄准，左键消耗一份冰沙弹。",
-	},
-	"cream_guard": {
-		"ingredients": ["mushroom", "cream"], "formula": "蘑菇 + 奶油",
-		"kind": "被动恢复", "color": "c3abd9",
-		"effect": "蘑菇每级提高 8 点生命上限；奶油每级每秒恢复 0.35 点生命。每次选择奶油还会立即恢复 10 点生命。",
-		"usage": "获得食材后自动生效，无需按键；效果为生命与恢复加成，不会召唤守卫。",
 	},
 	"pastry_shield": {
 		"ingredients": ["flour", "cream"], "formula": "面粉 + 奶油",
@@ -96,18 +89,94 @@ const RECIPE_DETAILS := {
 	},
 }
 
+# 料理手册里的「灶台料理」：第一章温泉 2 道 + 第二章火山篇 4 道。
+# 与上面 5 道战斗配方分开存放：cooking_session.entries() / FoodData.find_recipe()
+# 会把 RECIPE_DETAILS 当成「升级食材两两组合」逐条扫描，灶台料理混进去会串味。
+# 解锁状态看 RunState.cooking_journal 里有没有同名 id（试做成功即记录）。
+const COOKED_RECIPE_NAMES := {
+	"hot_spring_tea": "地热浆果茶",
+	"hot_spring_cream": "暖泉莓乳羹",
+	"kebab": "魔法烤肉串",
+	"curry_rice": "魔法咖喱饭",
+	"pizza": "披萨",
+	"corn_tortilla": "玉米饼",
+}
+
+const COOKED_RECIPE_DETAILS := {
+	"hot_spring_tea": {
+		"ingredients": ["thawed_spring_berries", "sugar"], "formula": "解冻浆果 + 糖",
+		"kind": "温泉料理 · 恢复", "color": "d8779c", "icon": "dish_hot_spring_tea",
+		"effect": "饮用后立刻恢复 15% 最大生命。",
+		"usage": "在背包料理中食用；把霜冻浆果带到温泉暖石台解冻后用蒸汽烹制。",
+	},
+	"hot_spring_cream": {
+		"ingredients": ["thawed_spring_berries", "cream"], "formula": "解冻浆果 + 奶油",
+		"kind": "温泉料理 · 恢复", "color": "efc0b5", "icon": "dish_hot_spring_cream",
+		"effect": "食用后立刻恢复 28% 最大生命。",
+		"usage": "在背包料理中食用；把霜冻浆果带到温泉暖石台解冻后用蒸汽烹制。",
+	},
+	"kebab": {
+		"ingredients": ["mutton", "curry"], "formula": "岩羊肉 + 咖喱粉",
+		"kind": "失传料理 · 360° 范围攻击", "color": "c4553a", "icon": "dish_kebab",
+		"effect": "装到锅左键。以自己为圆心 4 米的 360° 火圈，伤害为挥锅的 110%，命中后灼烧 2 秒。",
+		"usage": "被围住时按右键放出火圈，再闪避脱离；每次消耗 1 份。",
+	},
+	"curry_rice": {
+		"ingredients": ["rice", "curry"], "formula": "大米 + 咖喱粉",
+		"kind": "失传料理 · 指定地面区域", "color": "d89434", "icon": "dish_curry_rice",
+		"effect": "装到锅左键。瞄准地面时显示范围提示圈，左键释放，对 3.5 米范围内的敌人造成挥锅 130% 的伤害，并减速 30%，持续 2 秒。",
+		"usage": "先把范围圈移到敌群脚下再按右键；每次消耗 1 份。",
+	},
+	"pizza": {
+		"ingredients": ["bread", "cheese"], "formula": "面包 + 奶酪",
+		"kind": "攻击料理 · 远程散射", "color": "e8b455", "icon": "dish_pizza",
+		"effect": "法杖散射弹药，不可食用。一次射出 3 发扇形金色弹药，每发造成 50% 远程伤害。",
+		"usage": "背包装填法杖，右键瞄准、左键发射；每次散射仅消耗 1 份库存。",
+	},
+	"corn_tortilla": {
+		"ingredients": ["corn", "egg"], "formula": "火山玉米 + 岩鸡蛋",
+		"kind": "攻击料理 · 远程重弹", "color": "e6c15c", "icon": "dish_corn_tortilla",
+		"effect": "法杖穿透弹药，不可食用。一发重弹造成 150% 远程伤害，可穿透多个目标（最多命中 3 个）。",
+		"usage": "对准排成直线的敌人右键瞄准、左键发射；每发消耗 1 份库存。",
+	},
+}
+
+
+static func book_recipe_name(id: String) -> String:
+	if RECIPE_NAMES.has(id):
+		return String(RECIPE_NAMES[id])
+	return String(COOKED_RECIPE_NAMES.get(id, id))
+
+
+static func book_recipe_detail(id: String) -> Dictionary:
+	if RECIPE_DETAILS.has(id):
+		return RECIPE_DETAILS[id]
+	return COOKED_RECIPE_DETAILS.get(id, {})
+
 
 var ingredient_levels: Dictionary = {}
 var fresh_picks := 0
 
 
-func get_upgrade_options(count: int = 3) -> Array[Dictionary]:
+func get_upgrade_options(count: int = 3, extra: Dictionary = {}) -> Array[Dictionary]:
 	var ids: Array = UPGRADE_DEFS.keys()
+	var selected: Array = []
+	if not extra.is_empty() and count > 0:
+		var local_ids: Array = extra.keys()
+		local_ids.shuffle()
+		selected.append(local_ids[0])
+		ids.append_array(local_ids)
 	ids.shuffle()
+	for id in ids:
+		if selected.size() >= count:
+			break
+		if not selected.has(id):
+			selected.append(id)
+	selected.shuffle()
 	var options: Array[Dictionary] = []
-	for index in mini(count, ids.size()):
-		var id: String = ids[index]
-		var definition: Dictionary = UPGRADE_DEFS[id]
+	for raw in selected:
+		var id := String(raw)
+		var definition: Dictionary = UPGRADE_DEFS.get(id, extra.get(id, {}))
 		options.append({
 			"id": id,
 			"name": definition["name"],
@@ -148,8 +217,6 @@ func get_active_recipes() -> Array[String]:
 		active.append("fire_ring")
 	if get_level("fruit") > 0 and get_level("ice") > 0:
 		active.append("ice_shot")
-	if get_level("mushroom") > 0 and get_level("cream") > 0:
-		active.append("cream_guard")
 	if get_level("flour") > 0 and get_level("cream") > 0:
 		active.append("pastry_shield")
 	if get_level("sweet_potato") > 0 and get_level("caramel") > 0:

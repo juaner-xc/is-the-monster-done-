@@ -66,7 +66,9 @@ func _make_materials() -> void:
 	_stone_mat.resource_name = "MatVolcanicMasonry"
 	if ResourceLoader.exists(ROCK_TEX):
 		_stone_mat.albedo_texture = load(ROCK_TEX) as Texture2D
-	_stone_mat.albedo_color = Color(0.30, 0.29, 0.29)
+		# 0.30 乘上岩石贴图后实际只有 0.15 左右，叠在 0.38 的环境光下就是一片黑。
+		# 抬到 0.56：石头先有明暗，暖色继续交给熔岩。
+		_stone_mat.albedo_color = Color(0.56, 0.54, 0.53)
 	_stone_mat.vertex_color_use_as_albedo = true
 	_stone_mat.vertex_color_is_srgb = false
 	_stone_mat.uv1_triplanar = true
@@ -76,14 +78,14 @@ func _make_materials() -> void:
 	_stone_mat.metallic = 0.02
 
 	_warm_mat = StandardMaterial3D.new()
-	_warm_mat.albedo_color = Color(0.22, 0.14, 0.10)
+	_warm_mat.albedo_color = Color(0.36, 0.26, 0.19)
 	_warm_mat.roughness = 0.9
 	_warm_mat.emission_enabled = true
 	_warm_mat.emission = Color(0.22, 0.075, 0.025)
 	_warm_mat.emission_energy_multiplier = 0.7
 
 	_metal_mat = StandardMaterial3D.new()
-	_metal_mat.albedo_color = Color(0.16, 0.145, 0.13)
+	_metal_mat.albedo_color = Color(0.30, 0.28, 0.26)
 	_metal_mat.metallic = 0.65
 	_metal_mat.roughness = 0.55
 
@@ -586,6 +588,29 @@ func _build_stair_handrails(start: Vector3, dir: Vector3, run: float, rise: floa
 			add_child(post)
 
 
+## 楼梯两侧的隐形挡板：外观仍是原来的石侧墙 + 细铁扶手，
+## 只补一条和坡度同向的薄碰撞，防止玩家从踏步边缘直接滑下去。
+func _build_stair_side_guards(start: Vector3, dir: Vector3, run: float, rise: float,
+		width: float, tag: String) -> void:
+	var perp := Vector3(0, 0, 1) if absf(dir.x) > 0.5 else Vector3(1, 0, 0)
+	var yaw := atan2(dir.x, dir.z)
+	var slope := atan2(rise, run)
+	var slope_len := sqrt(rise * rise + run * run)
+	var mid := start + dir * (run * 0.5) + Vector3.UP * (rise * 0.5)
+	var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -slope)
+	for side in [-1.0, 1.0]:
+		var body := StaticBody3D.new()
+		body.name = "%s_%d" % [tag, int(side)]
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(0.12, 1.06, slope_len)
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		body.add_child(cs)
+		body.transform = Transform3D(basis,
+				mid + perp * (side * (width * 0.5 + 0.16)) + Vector3.UP * 0.53)
+		add_child(body)
+
+
 func _build_stair(rect: Rect2, top: float, front: String, stair: Dictionary,
 		base_y: float) -> void:
 	var width: float = float(stair.get("width", 3.4))
@@ -676,6 +701,9 @@ func _build_stair(rect: Rect2, top: float, front: String, stair: Dictionary,
 	slope_body.position = start + dir * hr
 	slope_body.rotation.y = yaw
 	add_child(slope_body)
+	_build_stair_side_guards(start, dir, run, rise, width,
+			"StairGuard_%s_%s" % [front,
+			str(stair.get("x", stair.get("z", 0.0)))])
 
 	# 旧版在楼梯口外挑 7m 平台，结果平台顶面高于中层地面，
 	# 反而把 A/B/C/D 的连接口堵死；这里只保留楼梯本体。

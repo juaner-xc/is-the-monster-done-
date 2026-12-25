@@ -9,8 +9,19 @@ const Surface = preload("res://scripts/recipe_book_surface.gd")
 const Codex = preload("res://scripts/codex_data.gd")
 const INK=Color("493a2c")
 const MUTED=Color("7d7056")
+const LOCKED_INK=Color("8f8778")
+const LOCKED_MUTED=Color("9c9484")
 const DESIGN=Vector2(1160,630)
-const NOTES={"chili":"让平底锅与火焰更有威力。","oil":"扩大挥锅范围。","fruit":"提高调味弹伤害。","ice":"让调味弹附加减速。","mushroom":"提高最大生命。","cream":"恢复生命，强化持续恢复。","flour":"减少受到的伤害。","black_salt":"提高伤害，代价是生命上限。","sweet_potato":"减少受到的伤害。","caramel":"强化持续恢复。","any":"任意一种其他食材均可搭配。"}
+## 各章节料理手册里列出的配方（全部列出；没解锁的显示为灰色）。
+## 解锁状态：RunState.cooking_journal 里是否有该配方 id（灶台试做成功即记录）。
+const CHAPTER_RECIPES={
+	"snow":["fire_ring","ice_shot","pastry_shield","dark_dish","baked_sweet_potato","hot_spring_tea","hot_spring_cream"],
+	"second":["kebab","curry_rice","pizza","corn_tortilla"],
+	"third":[],
+}
+const NOTES={"chili":"让平底锅与火焰更有威力。","oil":"扩大挥锅范围。","fruit":"提高调味弹伤害。","ice":"让调味弹附加减速。","mushroom":"提高最大生命。","cream":"恢复生命，强化持续恢复。","flour":"减少受到的伤害。","black_salt":"提高伤害，代价是生命上限。","sweet_potato":"减少受到的伤害。","caramel":"强化持续恢复。","any":"任意一种其他食材均可搭配。","sugar":"把解冻浆果的酸味收住，暖泉茶更顺口。","egg":"壳厚，蛋黄大，煎炒都顶饱。","corn":"颗粒饱满，烤过更甜。","mutton":"带岩草味，耐炖，越煮越软。","rice":"宴席的主食，平时舍不得敞开吃。","cheese":"咸香，能拉丝，放久了也不坏。","curry":"运输站最早运来的外来货，一罐能用很久。","bread":"陶陶每天烤一炉，外壳硬，掰开还热。","thawed_spring_berries":"解冻后的浆果，酸甜多汁。","frozen_spring_berries":"果皮结着一层硬霜，带到温泉暖石台解冻。"}
+const GRAY_SHADER="shader_type canvas_item;\nuniform float gray : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() {\n\tfloat g = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114));\n\tCOLOR.rgb = mix(COLOR.rgb, vec3(g), gray);\n}"
+var _gray_mat: ShaderMaterial
 var overlay: ColorRect
 var stage: Control
 var surface: Control
@@ -192,6 +203,9 @@ func open_book(recipe_source: Node=null):
  if is_open():return
  UiSfx.play_page_turn(self)
  previous_focus=get_viewport().gui_get_focus_owner();source=recipe_source;owned_only=false
+ # 打开时默认停在当前章节的书签页（火山篇直接看到烤肉串/咖喱饭/披萨/玉米饼）
+ var cid:=String(RunState.chapter_id)
+ if CHAPTER_RECIPES.has(cid):current_chapter=cid
  owned_button.visible=is_instance_valid(source)
  heading.text="旅行手记 · 本局" if is_instance_valid(source) else "旅行手记"
  overlay.show();_refresh();_layout();close_button.grab_focus()
@@ -224,13 +238,39 @@ func _refresh():
  visible_ids=[]
  var active=[]
  if is_instance_valid(source):active=source.get_active_recipes()
- # 第一章为现有料理；第二、三章暂无独立配方
- var chapter_recipes:Array = ["fire_ring","ice_shot","cream_guard","pastry_shield","dark_dish","baked_sweet_potato"] if current_chapter=="snow" else []
+ # 本章配方全部列出：没解锁的保留在册，书签与内页显示为灰色。
+ var chapter_recipes:Array=CHAPTER_RECIPES.get(current_chapter,[])
  for id in chapter_recipes:
-  if RunState.cooking_journal.has(id) and (not owned_only or active.has(id)):visible_ids.append(id)
+  if owned_only and not (_is_unlocked(id) if current_chapter=="second" else active.has(id)):continue
+  visible_ids.append(id)
  if not visible_ids.has(selected_id):selected_id=visible_ids[0] if not visible_ids.is_empty() else ""
  all_button.disabled=not owned_only;owned_button.disabled=owned_only
  _bookmarks();_show_page()
+func _is_unlocked(id:String)->bool:
+ # 第二章的失传料理（魔法烤肉串 / 魔法咖喱饭）由初代魔法师手稿解锁；其余仍看灶台试做记录。
+ if current_chapter=="second" and id in ["kebab","curry_rice"]:
+  return Ch02State.recipe_unlocked(id)
+ return RunState.cooking_journal.has(id)
+func _locked_hint(id:String)->String:
+ if current_chapter=="second" and id in ["kebab","curry_rice"]:
+  return "尚未解锁 · 调查紫帐篷旧木桌上的初代魔法师料理手稿"
+ return "尚未解锁 · 在灶台试做成功后记录"
+func _detail(id:String)->Dictionary:
+ return Recipes.book_recipe_detail(id)
+func _recipe_name(id:String)->String:
+ return Recipes.book_recipe_name(id)
+func _ingredient_name(id:String)->String:
+ if Recipes.UPGRADE_DEFS.has(id):return String(Recipes.UPGRADE_DEFS[id].name)
+ return FoodData.ingredient_name(id)
+func _note(id:String)->String:
+ if NOTES.has(id):return String(NOTES[id])
+ var data:Dictionary=FoodData.INGREDIENTS.get(id,{})
+ return String(data.get("desc",""))
+func _gray_material()->ShaderMaterial:
+ if _gray_mat==null:
+  var sh:=Shader.new();sh.code=GRAY_SHADER
+  _gray_mat=ShaderMaterial.new();_gray_mat.shader=sh
+ return _gray_mat
 func _bookmarks():
  for child in tabs_root.get_children():tabs_root.remove_child(child);child.queue_free()
  bookmark_buttons=[]
@@ -245,15 +285,20 @@ func _bookmarks():
  for i in n:
   var id=visible_ids[i]
   var selected=id==selected_id
-  var tab=button(tabs_root,Recipes.RECIPE_NAMES[id],Vector2(startx+i*(bw+gap),558),Vector2(bw,34))
+  var unlocked=_is_unlocked(id)
+  var tab=button(tabs_root,_recipe_name(id),Vector2(startx+i*(bw+gap),558),Vector2(bw,34))
   tab.name="Bookmark_"+id;tab.add_theme_font_size_override("font_size",15)
-  var accent=Color(Recipes.RECIPE_DETAILS[id].color)
+  tab.tooltip_text="" if unlocked else _locked_hint(id)
+  var accent=Color(String(_detail(id).get("color","8c7a56")))
   for state in ["normal","hover","pressed","focus"]:
    var bg=Color("536752") if selected else Color("d7c59e")
+   if not unlocked:bg=Color("7c7972") if selected else Color("c8c1b2")
    if state=="hover":bg=bg.lightened(0.12)
-   var style=Book.style(bg,Color("8c7a56"),8);style.border_width_left=6;style.border_color=accent;style.shadow_size=2;style.corner_radius_top_left=5;style.corner_radius_bottom_left=5
+   var style=Book.style(bg,Color("8c7a56"),8);style.border_width_left=6;style.border_color=accent if unlocked else Color("a59e90");style.shadow_size=2;style.corner_radius_top_left=5;style.corner_radius_bottom_left=5
    tab.add_theme_stylebox_override(state,style)
-  for state in ["font_color","font_hover_color","font_pressed_color"]:tab.add_theme_color_override(state,Color("fff0ca") if selected else INK)
+  for state in ["font_color","font_hover_color","font_pressed_color"]:
+   var ink:=Color("fff0ca") if unlocked else Color("e8e3d8")
+   tab.add_theme_color_override(state,ink if selected else (INK if unlocked else Color("7c7568")))
   tab.pressed.connect(_select_recipe.bind(id));bookmark_buttons.append(tab)
 func _select_recipe(id):
  if selected_id==id:return
@@ -292,29 +337,67 @@ func _show_page():
   usage_label.text="切换右页上方“已记录”，查看已经收录的配方。"
   summary.text="尚未记录的配方留待你亲手发现。"
   page_number.text="— / —";previous_button.disabled=true;next_button.disabled=true;return
- var detail=Recipes.RECIPE_DETAILS[selected_id]
- title_label.text=Recipes.RECIPE_NAMES[selected_id];kind_label.text=detail.kind
- hero.set_kind(selected_id)
+ var detail=_detail(selected_id)
+ var unlocked=_is_unlocked(selected_id)
+ var is_cooked_recipe=Recipes.COOKED_RECIPE_DETAILS.has(selected_id)
+ # 未解锁：整页（插图、食材卡、文字）一起压成灰色
+ var gray:=_gray_material();gray.set_shader_parameter("gray",0.0 if unlocked else 1.0)
+ for art in [hero,ingredient_icons[0],ingredient_icons[1]]:
+  art.material=gray
+  art.modulate=Color(1,1,1,1) if unlocked else Color(0.86,0.86,0.86,1)
+ title_label.text=_recipe_name(selected_id)
+ title_label.add_theme_color_override("font_color",INK if unlocked else LOCKED_INK)
+ kind_label.text=String(detail.kind)
+ if not unlocked:
+  # 未解锁时前缀「尚未解锁」，只保留类型首段，避免过长换行压住标题
+  var k:=String(detail.kind)
+  if k.find(" · ")>=0:k=k.split(" · ")[0]
+  kind_label.text="尚未解锁 · "+k
+ kind_label.add_theme_color_override("font_color",MUTED if unlocked else LOCKED_MUTED)
+ hero.set_kind(String(detail.get("icon",selected_id)))
  effect_label.text="效果  ·  "+detail.effect
+ effect_label.add_theme_color_override("font_color",INK if unlocked else LOCKED_MUTED)
  usage_label.text="用法  ·  "+detail.usage
+ usage_label.add_theme_color_override("font_color",MUTED if unlocked else LOCKED_MUTED)
  var ingredients=detail.ingredients.duplicate()
  if selected_id=="dark_dish":ingredients.append("any")
  for i in 2:
   var id=ingredients[i]
-  ingredient_names[i].text="其他食材" if id=="any" else Recipes.UPGRADE_DEFS[id].name
+  ingredient_names[i].text="其他食材" if id=="any" else _ingredient_name(id)
+  ingredient_names[i].add_theme_color_override("font_color",INK if unlocked else LOCKED_INK)
   ingredient_icons[i].set_kind("fruit" if id=="any" else id)
-  ingredient_notes[i].text=NOTES[id]
+  ingredient_notes[i].text=_note(id)
+  ingredient_notes[i].add_theme_color_override("font_color",MUTED if unlocked else LOCKED_MUTED)
   ingredient_status[i].text=""
-  if is_instance_valid(source):
-   var level=source.get_level(id) if id!="any" else 0
+  ingredient_status[i].add_theme_color_override("font_color",Color("536b50"))
+  if not unlocked:
+   ingredient_status[i].text="尚未解锁"
+   ingredient_status[i].add_theme_color_override("font_color",LOCKED_MUTED)
+  elif is_instance_valid(source) and Recipes.UPGRADE_DEFS.has(id):
+   var level=source.get_level(id)
    if id=="any":
     for other in Recipes.UPGRADE_DEFS:
      if other!="black_salt" and source.get_level(other)>0:level=1
    ingredient_status[i].text="已有 Lv.%d"%level if level>0 else "尚未获得"
  var active=is_instance_valid(source) and source.get_active_recipes().has(selected_id)
- status_label.text=("本局已激活" if active else "本局尚未集齐") if is_instance_valid(source) else "已收录配方"
- summary.text="升级时选择食材。\n集齐搭配后自动生效，无需手动装配。"
- if is_instance_valid(source):summary.text="本局已激活 %d / 6 道料理。\n查看期间战斗暂停，合上后继续。"%source.get_active_recipes().size()
+ if not unlocked:
+  status_label.text=_locked_hint(selected_id)
+  status_label.add_theme_color_override("font_color",LOCKED_MUTED)
+ elif is_cooked_recipe:
+  status_label.text="已收录配方"
+  status_label.add_theme_color_override("font_color",Color("657a55"))
+ elif is_instance_valid(source):
+  status_label.text="本局已激活" if active else "本局尚未集齐"
+  status_label.add_theme_color_override("font_color",Color("657a55"))
+ else:
+  status_label.text="已收录配方"
+  status_label.add_theme_color_override("font_color",Color("657a55"))
+ if is_cooked_recipe:
+  summary.text=("尚未解锁 · 在灶台用这两种食材试做成功，即可记入食谱。" if not unlocked else "已收录 · 在灶台合成后可用于战斗或食用。")
+  if current_chapter=="second" and selected_id in ["kebab","curry_rice"]:
+   summary.text=("尚未解锁 · 调查紫帐篷旧木桌上的初代魔法师料理手稿。" if not unlocked else "已收录 · 在备用小灶备好食材制作，成品可带入战斗。")
+ elif is_instance_valid(source):summary.text="本局已激活 %d / 6 道料理。\n查看期间战斗暂停，合上后继续。"%source.get_active_recipes().size()
+ else:summary.text="升级时选择食材。\n集齐搭配后自动生效，无需手动装配。"
  var index=visible_ids.find(selected_id)
  page_number.text="%d / %d"%[index+1,visible_ids.size()]
  previous_button.disabled=index==0;next_button.disabled=index==visible_ids.size()-1
@@ -374,6 +457,37 @@ func _show_resident():
 
 func _page_root()->Control:
  return residents_root if current_mode=="residents" else recipes_root
+
+# ============ 第二章（火山洞窟）：初代魔法师手稿解锁的失传料理 ============
+func _book_known(id:String)->bool:
+ if current_chapter!="second":
+  return RunState.cooking_journal.has(id)
+ if id in ["kebab","curry_rice"]:
+  return Ch02State.recipe_unlocked(id)
+ return RunState.cooking_journal.has(id)
+
+func _second_chapter_recipes()->Array:
+ var out:Array=[]
+ for id in ["kebab","curry_rice","pizza","corn_tortilla"]:
+  if _book_known(id):out.append(id)
+ return out
+
+func _book_name(id:String)->String:
+ if current_chapter=="second" and Recipes.COOKED_RECIPE_NAMES.has(id):
+  return String(Recipes.COOKED_RECIPE_NAMES[id])
+ return String(Recipes.RECIPE_NAMES.get(id,id))
+
+func _book_detail(id:String)->Dictionary:
+ if current_chapter=="second" and Recipes.COOKED_RECIPE_DETAILS.has(id):
+  return Recipes.COOKED_RECIPE_DETAILS[id]
+ return Recipes.RECIPE_DETAILS.get(id,{})
+
+func _ingredient_label(id:String)->String:
+ if Recipes.UPGRADE_DEFS.has(id):
+  return String(Recipes.UPGRADE_DEFS[id].name)
+ if FoodData.INGREDIENTS.has(id):
+  return FoodData.ingredient_name(id)
+ return id
 
 func _reset_page_fade()->void:
  residents_root.modulate.a=1

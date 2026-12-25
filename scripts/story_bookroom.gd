@@ -17,12 +17,74 @@ var ritual_step := 0
 var ritual_busy := false
 var ritual_text_time := 0.0
 var ritual_generation := 0
+var entry_zoom := 1.0
+var entry_arrival := false
 
 func _ready() -> void:
 	super._ready()
 	needs_origin = bool(room_config.get_value("intro","origin_pending",false))
+	var handoff := get_tree().root.get_node_or_null("MuralHandoff")
+	if handoff != null:
+		_entry_arrive(handoff)
+	elif not RunState.has_profile() or needs_origin:
+		_say("考级没过，汤可不能再煮糊了。",6.0)
+
+func _entry_arrive(handoff) -> void:
+	entry_arrival = true
+	transitioning = true
+	handoff.bind_menu_music(get_node_or_null("ThemeMusic"))
+	var captions: Array[Label] = []
+	for child in room_stage.get_children():
+		if child is Label and child != hover_label and child != story_caption:
+			captions.append(child)
+			child.modulate.a = 0.0
+	story_caption.hide()
+	_set_entry_zoom(1.0 if reduced_motion else 2.45)
+	# The real recipe note is already in the scene; the leaf only reveals it.
+	await get_tree().process_frame
+	await handoff.reveal(reduced_motion)
+	if not is_inside_tree(): return
+	var camera := create_tween()
+	camera.tween_method(_set_entry_zoom, entry_zoom, 1.0, 1.95 if not reduced_motion else 0.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	await camera.finished
+	entry_arrival = false
+	_set_entry_zoom(1.0)
+	var title_fade := create_tween().set_parallel(true)
+	for label in captions:
+		if is_instance_valid(label): title_fade.tween_property(label,"modulate:a",1.0,0.65)
+	await title_fade.finished
+	await handoff.finish_welcome()
+	if not is_inside_tree(): return
+	transitioning = false
+	story_caption.show()
 	if not RunState.has_profile() or needs_origin:
 		_say("考级没过，汤可不能再煮糊了。",6.0)
+
+func _set_entry_zoom(zoom: float) -> void:
+	entry_zoom = zoom
+	if not is_instance_valid(room_stage) or not is_instance_valid(room_backdrop): return
+	var extent := size
+	var factor := minf(extent.x/FRAME.x,extent.y/FRAME.y)
+	var base_size := FRAME*factor
+	var base_pos := (extent-base_size)*0.5
+	var focus := base_pos + Vector2(660.0,760.0)*factor
+	var shift := (extent*0.5-focus*2.45)*((zoom-1.0)/1.45)
+	# Clamp the shot to the existing room artwork; prevent exposing black borders.
+	var low := extent - (base_pos+base_size)*zoom
+	var high := -base_pos*zoom
+	shift.x = clampf(shift.x,minf(low.x,high.x),maxf(low.x,high.x))
+	shift.y = clampf(shift.y,minf(low.y,high.y),maxf(low.y,high.y))
+	if is_equal_approx(zoom,1.0): shift = Vector2.ZERO
+	room_backdrop.scale = Vector2.ONE*zoom
+	room_backdrop.position = shift
+	room_stage.scale = Vector2.ONE*factor*zoom
+	room_stage.position = base_pos*zoom+shift
+
+func _fit_room() -> void:
+	if entry_arrival:
+		_set_entry_zoom(entry_zoom)
+	else:
+		super._fit_room()
 
 func _render_screen(target: String) -> void:
 	if target == "reveal":
@@ -67,7 +129,6 @@ func _open_archive() -> void:
 	var col := columns[0] as VBoxContainer
 	var recap := _paragraph("前情 · 考核放榜日\n我找了三遍，名单上还是没有我的名字。\n回到家，炉上的汤还在等我。",18,Color("cbbf9f"),90)
 	col.add_child(recap)
-	_modal_button(col,"重看考核公告",_replay_exam)
 	_modal_button(col,"料理魔法小记",_world_note)
 
 func _world_note() -> void:
@@ -75,11 +136,12 @@ func _world_note() -> void:
 	col.add_child(_paragraph("厨师能把愿望放进食物。\n热汤寄托健康，面包承载饱腹的心意。\n一位魔法师将这些料理记成了食谱。",20,Color("ded0ad"),145))
 	_modal_button(col,"合上小记",_close_modal).grab_focus()
 
-func _replay_exam() -> void:
-	CinematicFlow.set_meta("replay_exam",true)
-	get_tree().change_scene_to_file("res://scenes/entry_prologue.tscn")
+func _should_show_pot_guide() -> bool:
+	# 刚开局（还没有档案），或第一道料理（origin）还没做完时，锅旁旋转金色光粒引导点击。
+	return not RunState.has_profile() or needs_origin
 
 func _start_from_pot() -> void:
+	_dismiss_pot_guide()
 	if not RunState.has_profile() or needs_origin:
 		_begin_origin()
 	else:
@@ -168,13 +230,14 @@ func _ritual_action() -> void:
 		ritual_busy = false
 	else:
 		ritual_step = 2
+		ritual_button.hide()
 		ritual_back.hide()
 		ritual_title.text = "锅里的风雪"
 		_ritual_words("……锅里，怎么在下雪？")
 		CinematicFlow.start_wind()
 		var tween := create_tween().set_parallel(true)
-		tween.tween_property(magic,"rift",1.0,2.2)
-		tween.tween_property(magic,"charge",.2,2.2)
+		tween.tween_property(magic,"rift",1.0,2.65).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tween.tween_property(magic,"charge",.2,2.65)
 		await tween.finished
 		if not is_instance_valid(ritual) or generation != ritual_generation: return
 		await _enter_rift()
@@ -196,6 +259,11 @@ func _enter_rift() -> void:
 		_ritual_words("转场暂时未能读取，请重试。")
 		ritual_step = 1
 		ritual_busy = false
+		magic.rift = 0.0
+		magic.charge = 1.0
+		CinematicFlow.stop_wind(.5)
+		ritual_back.show()
+		ritual_button.show()
 		ritual_button.disabled = false
 		ritual_button.text = "重试转场"
 		return
@@ -206,8 +274,23 @@ func _enter_rift() -> void:
 	needs_origin = false
 	_story_flag("origin_pending",false)
 	_story_flag("origin_completed",true)
-	await CinematicFlow.cover(.45)
-	get_tree().change_scene_to_packed(packed)
+	# Carry the rising icy light and wind directly into the movie, not a black cut.
+	var fade_ui := create_tween().set_parallel(true)
+	for child in [ritual_title, ritual_body, ritual_button]:
+		fade_ui.tween_property(child, "modulate:a", 0.0, .55)
+	await CinematicFlow.snow_cover(.75)
+	var result := get_tree().change_scene_to_packed(packed)
+	if result != OK:
+		CinematicFlow.clear_snow()
+		CinematicFlow.stop_wind(.5)
+		for child in [ritual_title, ritual_body, ritual_button]:
+			child.modulate.a = 1.0
+		ritual_step = 1
+		ritual_busy = false
+		ritual_button.show()
+		ritual_button.disabled = false
+		ritual_back.show()
+		_ritual_words("转场暂时未能读取，请重试。")
 
 func _story_flag(key: String, value: bool) -> void:
 	room_config.set_value("intro",key,value)

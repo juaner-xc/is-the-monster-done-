@@ -90,6 +90,7 @@ func _process(delta: float) -> void:
 	_update_greetings(delta)
 	var i := _nearest()
 	if i >= 0:
+		_prompt.text = "F  领取探索礼物 · %d/3" % RunState.snow_penguin_count() if RunState.snow_exploration_open and SITES[i][0] in RunState.SNOW_PENGUIN_IDS else "F  领取企鹅的礼物"
 		_prompt.global_position = _birds[i].global_position + Vector3.UP * 2.03
 		_prompt.show()
 

@@ -1,0 +1,3 @@
+PageFlip by Newold — MIT license as stated in the readme of the user-provided pageflip.rar.
+Source: https://github.com/newold3/PageFlip
+Only the original double-sided page shader, shadow gradient, and blank paper texture are used by the introductory transition. The existing recipe book and its controls are not replaced.

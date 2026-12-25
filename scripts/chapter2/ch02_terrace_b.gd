@@ -16,6 +16,8 @@ const LINES := preload("res://scripts/chapter2/ch02_lines.gd")
 const DIALOGUE_SCRIPT := preload("res://scripts/chapter2/ch02_dialogue.gd")
 const GEAR := preload("res://scripts/chapter2/ch02_return_line.gd")
 const COMPARE_UI := preload("res://scripts/chapter2/ch02_choice_ui.gd")
+const SUPPLY_CACHE := preload("res://scripts/chapter2/ch02_supply_cache.gd")
+const GUARD_GROUP := "ch02_warehouse_guards"
 
 var _energy_pickup: Node3D
 var _record_pickups: Array[Node3D] = []
@@ -80,7 +82,7 @@ func _build() -> void:
 	_build_ceiling_and_wall_decor()
 	_build_shelves()
 	_build_console()
-	_build_freight_ledger()
+	_build_story_documents()
 	_build_ingredient_spots()
 	if not RunState.has_gear("ember_lantern"):
 		var cache := LanternPickup.new()
@@ -90,20 +92,52 @@ func _build() -> void:
 		add_child(cache)
 	_build_robots()
 	_build_lighting()
-	_spawn_guards()
 	_restore_state()
 	call_deferred("_clear_room_scatter")
 
 
-## 仓库里能翻出一块黄油：原料仓库本来就该有能吃的东西。
-## 带旗标，拿过就不会再刷。
+## 火山篇的家常食材按路线铺开：仓库这一间只放「运输线运来的外来货」，
+## 主食与现摘的放在小厨房灶台前，岩羊与玉米丢在运输站货斗旁，面包和奶酪在陶陶餐车上。
+## 拿一次就写旗标，不会无限刷。
+## （这里原本还藏着一块黄油——第一章食材，已按设计文档 §9.5 移出火山层。）
 func _build_ingredient_spots() -> void:
-	var butter := CaveIngredient.new()
-	butter.name = "Ingredient_butter"
-	butter.ingredient_id = "butter"
-	butter.flag_key = "ch02.ing_warehouse_butter"
-	butter.position = center + Vector3(-9.4, 0.7, -7.2)
-	add_child(butter)
+	# 配给柜把两样「外来货」锁在守卫身后：清掉守卫才开柜，柜里还有两份现成咖喱饭。
+	# 咖喱与奶酪仍是原来的节点、原来的落点，只是先由柜子保管，开柜后才回到台面上；
+	# 面包与大米摆在外面，仓库四样料的总数不变。
+	var cabinet := SUPPLY_CACHE.new()
+	cabinet.name = "WarehouseRationCache"
+	cabinet.cache_id = "ch02.cache_warehouse_ration"
+	cabinet.title = "配给柜"
+	cabinet.visual_kind = "cabinet"
+	cabinet.interact_range = 2.45
+	cabinet.guard_group = GUARD_GROUP
+	cabinet.opened_flag = "ch02.cache_warehouse_ration"
+	cabinet.prompt_locked = "先清掉仓库守卫"
+	cabinet.locked_lines = [
+		{"who": "", "text": "柜门锁着。铜牌：「守卫换岗时开」。"},
+	]
+	cabinet.open_lines = [
+		{"who": "", "text": "柜门弹开，滚出咖喱和奶酪。内侧粉笔字：「换岗的人先吃。」"},
+		{"who": "", "text": "两份咖喱饭压在下面。配给单：「第07线 · 未签收」。"},
+	]
+	cabinet.reward_dishes = {"dish_curry_rice": 2}
+	cabinet.notice_text = "已取出：咖喱、奶酪、咖喱饭×2"
+	cabinet.position = center + Vector3(-4.8, 0.0, -6.35)
+	add_child(cabinet)
+	cabinet.add_ingredient("curry", "ch02.ing_warehouse_curry",
+			center + Vector3(-6.0, 0.7, -7.2))
+	cabinet.add_ingredient("cheese", "ch02.ing_warehouse_cheese",
+			center + Vector3(-3.6, 0.7, -7.2))
+
+	var pantry := ["bread", "rice"]
+	for i in pantry.size():
+		var raw: String = pantry[i]
+		var item := CaveIngredient.new()
+		item.name = "Ingredient_" + raw
+		item.ingredient_id = raw
+		item.flag_key = "ch02.ing_warehouse_" + raw
+		item.position = center + Vector3(-1.2 + float(i) * 2.4, 0.7, -7.2)
+		add_child(item)
 
 
 func _clear_room_scatter() -> void:
@@ -499,28 +533,32 @@ func _build_console() -> void:
 		_slab(Vector3(0.22, 0.65, 0.22), center + Vector3(sx, 0.35, -0.7),
 			MAT.iron(Color(0.1, 0.09, 0.08)))
 
-	# 稀缺能源：一块发着冷光的方块，放在台面上
-	_energy_pickup = EnergyPickup.new()
-	_energy_pickup.name = "RareEnergy"
-	_energy_pickup.position = center + Vector3(0, 1.15, 0)
-	_energy_pickup.terrace = self
-	add_child(_energy_pickup)
 
-	# 运输记录：显眼货架上一份 + 副本一份
-	var record_spots := [
-		Vector3(5.0, 2.22, -5.05),
-		Vector3(5.0, 2.22, 5.05),
-	]
-	var index := 0
-	for spot in record_spots:
-		var pickup := RecordPickup.new()
-		pickup.name = "TransportRecord_%d" % index
-		pickup.position = center + spot
-		pickup.terrace = self
-		add_child(pickup)
-		_record_pickups.append(pickup)
-		index += 1
 
+func _build_story_documents() -> void:
+	var rack := GEAR.point(self, "StoryFreightRack", center + Vector3(-3.0, 0.95, -2.2),
+		func() -> String: return "按 [F] 调查 W-C073 货物架",
+		func(): _read_story_document(false))
+	GEAR.box(rack, Vector3(1.1, 0.12, 0.65), Vector3(0,-0.12,0), MAT.wood())
+	GEAR.paper(rack, Vector3.ZERO, true)
+	var file := GEAR.point(self, "StorySignatureFile", center + Vector3(3.7, 0.95, -4.25),
+		func() -> String: return "按 [F] 调查旧签收文件",
+		func(): _read_story_document(true))
+	GEAR.box(file, Vector3(1.1, 0.12, 0.65), Vector3(0,-0.12,0), MAT.wood())
+	GEAR.paper(file, Vector3.ZERO, false)
+
+func _read_story_document(signature: bool) -> void:
+	if not Ch02State.has("ch02.station_cart_checked"):
+		announce("先检查运输站的异常货物。")
+		return
+	if signature and not Ch02State.has("ch02.warehouse_manifest_read"):
+		announce("先查看旁边货架上的 W-C073 货单。")
+		return
+	var hub := get_tree().get_first_node_in_group("ch02_story_hub")
+	if hub == null or hub.call("is_story_ui_open"):
+		return
+	hub.call("_start_dialogue", LINES.seeker_pages() if signature else LINES.record_pages(),
+		"ch02.warehouse_signature_read" if signature else "ch02.warehouse_manifest_read", "remote")
 
 func _build_freight_ledger() -> void:
 	var desk := GEAR.point(self, "FreightLedger", center + Vector3(3.7, 0.80, -4.25),
@@ -708,6 +746,7 @@ func _spawn_guards() -> void:
 		enemy.food_kind = kinds[i]
 		enemy.position = center + spots[i]
 		add_child(enemy)
+		enemy.add_to_group(GUARD_GROUP)
 		enemy.configure_bounds(rect)
 		_enemies.append(enemy)
 

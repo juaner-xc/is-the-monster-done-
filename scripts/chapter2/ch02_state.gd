@@ -1,8 +1,7 @@
 extends Node
 ## 第二章进度旗标（autoload：Ch02State）。
 ##
-## 单独一份存档 user://chapter2.cfg，不碰第一章的 adventure.cfg：
-## 第一章那套字段是给雪原剧情用的，混在一起以后很难拆。
+## 旗标与背包、章节及检查点统一保存在 RunState 的 adventure_v2.cfg 中。
 ##
 ## 这里只记「事实」，不记「善恶」；第三章的白纸反转读事实，不读道德分。
 ## 键名多数带 ch02. 前缀，但有几条历史遗留是裸名（下表标「裸名」）。
@@ -16,13 +15,20 @@ extends Node
 ##   ch02.energy_branch（"stove" 或分流对象 id）· ch02.energy_branch_set
 ##   ch02.tent_seen · ch02.diary_read · ch02.recipe_found · ch02.soup_done
 ##   ch02.soup_bowl · ch02.soup_saved · ch02.tent_boots
+##   ch02.manuscript_found（已发现初代魔法师的料理手稿）
+##   ch02.recipe_magic_kebab（魔法烤肉串已解锁）· ch02.recipe_magic_curry（魔法咖喱饭已解锁）
 ##   ch02.boss_briefed · ch02.valve_seen · ch02.map_seen · ch02.console
 ##   ch02.boss_down · ch02.after_choice · ch02.helped_after · ch02.valve_shift
+##
+## 新主线事实：ch02.warehouse_manifest_read · ch02.warehouse_signature_read
+## ch02.story_cooked · ch02.cooking_dialogue_done · ch02.soup_ingredients
+## ch02.recovery_checked · ch02.elevator_used
+## magic_communicator_unlocked · MAGIC_CALL_IDS（unseen/pending/completed）
 ##
 ## ── 旧退货仓支线 ─────────────────────────────────────
 ##   ch02.heard_old_return_warehouse · ch02.side_warehouse_gold_page
 ##   ch02.side_warehouse_record · ch02.side_warehouse_box_number（"W-C073"）
-##   ch02.side_warehouse_syrup_supply · ch02.side_warehouse_ingredient_<食材>
+##   ch02.side_warehouse_syrup_supply
 ##
 ## ── 返程线（章末出口）────────────────────────────────
 ##   player_has_golden_fragment（裸名，返程空车底下那页）
@@ -32,7 +38,8 @@ extends Node
 ##   ch02.area_kitchen · ch02.bell_used
 ##   ch02.lunch_taken / lunch_warmed / lunch_delivered
 ##   ch02.frost_upgrade · ch02.furnace_door_taken / furnace_door_fitted
-##   ch02.upgrade · ch02.hidden_lift_butter
+##   ch02.upgrade（主炉控制区的配料箱：咖喱粉 + 大米）
+##   ch02.cache_warehouse_ration / cache_kitchen_jar / cache_transport_freight（探索补给容器）
 ##   ch02.ing_* · ch02.seen_* · ch02.heard_*
 ##   ch02.feat_*（料理见闻四件，见 cooking_feats.gd）
 ##   has_bell · taotao_valve_solved · volc_workshop_supply_ready（均为裸名）
@@ -44,12 +51,19 @@ extends Node
 ## 第三章实际会「认」哪些事实：见本文件末尾 REVERSAL_FACTS。
 ## 新加的事实若希望第三章读到，必须先挂进那张表；否则写了也没人读。
 
-const SAVE_PATH := "user://chapter2.cfg"
-const SECTION := "chapter2"
 
 signal flag_changed(key: String, value: Variant)
 
+## 初代魔法师的料理手稿（紫色帐篷旧木桌上的新交互物）。三道旗标互相独立，读写都走本文件。
+const MANUSCRIPT_FLAG := "ch02.manuscript_found"
+const MAGIC_RECIPE_FLAGS := {
+	"kebab": "ch02.recipe_magic_kebab",
+	"curry_rice": "ch02.recipe_magic_curry",
+}
+
 var flags: Dictionary = {}
+# 实验当前演出阶段，仅运行时使用，不写入存档。
+var soup_phase := 0
 
 
 func _ready() -> void:
@@ -83,33 +97,53 @@ func set_flag(key: String, value: Variant) -> void:
 
 
 func reset() -> void:
+	soup_phase = 0
 	flags.clear()
 	save_progress()
 
 
+## 是否已经调查过初代魔法师的料理手稿（旧的 ch02.diary_read 不算：那是书桌上的魔法研究手稿）。
+func manuscript_found() -> bool:
+	return has(MANUSCRIPT_FLAG)
+
+
+## 某道料理配方是否已解锁。
+## 只有初代料理手稿解锁失传料理。旧档已经亲手制作过的配方仍然保留。
+## 研究手稿、黄金残页只负责主线，不再解锁料理。
+func recipe_unlocked(recipe_id: String) -> bool:
+	if not MAGIC_RECIPE_FLAGS.has(recipe_id):
+		return true
+	if has(MANUSCRIPT_FLAG) and has(String(MAGIC_RECIPE_FLAGS[recipe_id])):
+		return true
+	return RunState.cooking_journal.has(recipe_id)
+
+
+## 三个旗标一次提交；遇到存档失败时回滚，可重新调查。
+func unlock_manuscript() -> bool:
+	var previous := flags.duplicate(true)
+	flags[MANUSCRIPT_FLAG] = true
+	for key in MAGIC_RECIPE_FLAGS.values():
+		flags[key] = true
+	if RunState.save_progress() != OK:
+		flags = previous
+		return false
+	flag_changed.emit(MANUSCRIPT_FLAG, true)
+	for key in MAGIC_RECIPE_FLAGS.values():
+		flag_changed.emit(String(key), true)
+	return true
+
+
+## 该配方在魔法手稿线里对应的旗标键；不是手稿料理时返回空串。
+func magic_recipe_flag(recipe_id: String) -> String:
+	return String(MAGIC_RECIPE_FLAGS.get(recipe_id, ""))
+
+
 func save_progress() -> void:
-	if not RunState.PERSIST_PROGRESS:
-		return
-	var config := ConfigFile.new()
-	for key in flags.keys():
-		config.set_value(SECTION, String(key), flags[key])
-	var error := config.save(SAVE_PATH)
-	if error != OK:
-		push_warning("Unable to save chapter2 progress: %s" % error_string(error))
+	RunState.save_progress()
 
 
 func load_progress() -> void:
-	if not RunState.PERSIST_PROGRESS:
-		return
-	flags.clear()
-	var config := ConfigFile.new()
-	if config.load(SAVE_PATH) != OK:
-		return
-	# 空档（或刚被 reset 清空）时没有这个 section，直接问会打一条红字错误
-	if not config.has_section(SECTION):
-		return
-	for key in config.get_section_keys(SECTION):
-		flags[key] = config.get_value(SECTION, key)
+	flags = RunState.saved_ch02_flags.duplicate(true)
 
 
 ## 第三章的「白纸反转」真正读的那几条事实。键 = 旗标，值 = 给人看的名字与读取点。
@@ -119,7 +153,7 @@ func load_progress() -> void:
 ## 改这张表请顺手跑 tools/check_ch02_facts.gd：它会验每个 key 在 scripts/ 里真有写入点。
 const REVERSAL_FACTS := {
 	"player_has_golden_fragment": {
-		"label": "返程空车底下那页金边配方",
+		"label": "黄金食谱残页（魔法汤实验或旧返程线）",
 		"read": "第三章：investigation.press() / story.gold() / hall 白纸",
 	},
 	"ch02.side_warehouse_gold_page": {
@@ -164,3 +198,24 @@ func reversal() -> Dictionary:
 		if has(key):
 			found[key] = REVERSAL_FACTS[key]
 	return found
+
+
+# Communicator flags live in the existing adventure save; absent fields are unseen.
+const MAGIC_CALL_IDS := ["ch02_call_transport", "ch02_call_evidence"]
+
+func unlock_magic_communicator() -> void:
+	if not RunState.has_item("ch02_magic_communicator"):
+		RunState.give_item("ch02_magic_communicator")
+	set_flag("magic_communicator_unlocked", true)
+	RunState.save_progress()
+
+func magic_call_status(id: String) -> String:
+	return String(get_flag(id, "unseen"))
+
+func queue_magic_call(id: String) -> void:
+	if has("magic_communicator_unlocked") and id in MAGIC_CALL_IDS and magic_call_status(id) == "unseen":
+		set_flag(id, "pending")
+
+func complete_magic_call(id: String) -> void:
+	if id in MAGIC_CALL_IDS and magic_call_status(id) == "pending":
+		set_flag(id, "completed")

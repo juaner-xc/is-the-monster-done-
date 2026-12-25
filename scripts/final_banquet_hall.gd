@@ -9,7 +9,6 @@ const BANQUET_HANDWRITING = preload("res://assets/ui/fonts/LXGWWenKaiScreen.ttf"
 const MapView = preload("res://scripts/final_hall_map.gd")
 const Wardrobe = preload("res://scripts/hero_wardrobe.gd")
 const FrontEnd := "res://scenes/front_end.tscn"
-const PanHeat = preload("res://scripts/pan_heat.gd")
 const ANCESTOR_PHOTO = preload("res://assets/portraits/snow_hall_ancestor_photo.png")
 const DEFENSE_VALVE := "anchor_west"
 const NewStory = preload("res://scripts/final_banquet_story.gd")
@@ -20,7 +19,23 @@ var hall_environment: Environment
 var resumed_after_battle := false
 var detail_models = DetailModels.new()
 var final_from_shutdown := false
+var host_waiting_at_core := false
+var life_supply_on := true
+var core_stable := false
+var extraction_on := true
+var life_line: Node3D
+var extraction_line: Node3D
+var repair_left := 0.0
+var repair_steps := 0
+var evidence_step := 0
 var cinematic_active := false
+var birth_cg_layer: CanvasLayer
+var birth_cg_root: ColorRect
+var birth_cg_video: VideoStreamPlayer
+var birth_cg_done: Callable
+var birth_cg_finishing := false
+var birth_cg_playing := false
+var birth_cg_saved_music := -18.0
 var cinematic_camera: Camera3D
 var cinematic_tween: Tween
 var cinematic_label: Label
@@ -48,6 +63,10 @@ var flash_left := 0.0
 var story_final_line := false
 var final_resolved := false
 var menu_delivered := false
+var ending_presentation: CanvasLayer
+const RESELECT_CHECKPOINT := "ch03.reselect_checkpoint"
+var ending_player_mode := Node.PROCESS_MODE_INHERIT
+var pending_ending := "upright"
 var battle_served := 0
 const CouncilArena = preload("res://scripts/final_hall_arena.gd")
 const FOYER_VALVE := Vector3(-8.2, 0, -20.0)
@@ -63,10 +82,11 @@ const REVERSAL_NOTES := [
 	["ch02.valve_shift", "千席宴炉的热，是你亲手切的。"],
 	["ch02.side_warehouse_record", "旧仓那份退货底单，也是你翻出来的。"],
 	["ch02.return_line_verified", "你还让那辆车，沿着旧线又走了一趟。"],
-	["player_has_golden_fragment", "返程空车底下那一页，是你亲手抽出来的。"],
+	["player_has_golden_fragment", "那张黄金食谱残页，是你一路寻来的。"],
 	["ch02.side_warehouse_gold_page", "旧仓货架上那页金边配方，也是。"],
 ]
 const REVERSAL_MAX := 3
+## 背包空着时，从后厨常备里随手拿的两样东西。
 const PANTRY := {"bread": "焦面包边", "water": "雪水"}
 const SEAT_X := 2.65
 const GUEST_SEAT := Vector3(SEAT_X, 0, -9)
@@ -432,7 +452,7 @@ const COURSES := [
 
 「末席，等我回来。」"""],
 ]
-enum Phase { ARRIVAL, INVESTIGATE, OFFER, DEFENSE, SHUTDOWN, REBUILD, AFTERMATH, REVEAL, COOKING, FINALE, FAREWELL, ENDED }
+enum Phase { ARRIVAL, INVESTIGATE, OFFER, DEFENSE, SHUTDOWN, REBUILD, AFTERMATH, REVEAL, FINALE, FAREWELL, ENDED }
 
 var council_arena: Node3D
 var player: CharacterBody3D
@@ -456,20 +476,23 @@ var panel_photo: TextureRect
 var panel_reading := false
 var banquet_title_font: FontVariation
 var actions: VBoxContainer
+var heat_slider: HSlider
 var status: Label
 var objective_hud: Control
+var player_status_frame: PanelContainer
+var player_status_stack: VBoxContainer
+var player_health_bar: ProgressBar
+var player_health_label: Label
 var journal: PanelContainer
 var combat_hud: PanelContainer
 var boss_health_bar: ProgressBar
 var core_pressure_bar: ProgressBar
 var defense_cue: Label
-var fighter_health: Label
-var guide_light: OmniLight3D
+var magic_guide: Node3D
 var guide_target: Node3D
 var guide_time := 0.0
 var chair_invited := false
 var host_revealed := false
-var investigation := preload("res://scripts/final_banquet_investigation.gd").new()
 var archive_cart: Node3D
 var rail_pointer: MeshInstance3D
 var book_glow: OmniLight3D
@@ -506,12 +529,14 @@ var guest_chair: Node3D
 var occupied_chair := -1
 var chair_scrape: AudioStreamPlayer3D
 var plate_clink: AudioStreamPlayer3D
-const COURSE_MUSIC_FILES := ["res://assets/Audio/chapter3_haru_no_haruka.mp3", "res://assets/Audio/chapter3_haru_no_haruka.ogg", "res://assets/Audio/chapter3_haru_no_haruka.wav"]
-var course_music: AudioStreamPlayer
-var course_music_tween: Tween
-var course_music_active := false
 @onready var hall_music: AudioStreamPlayer = $HallMusic
 var hall_music_tween: Tween
+# 末席战斗专属 BGM（Evan Call - Dragon Smasher）：进入战斗时接管大厅音乐，结束/倒下后让位回去
+const BOSS_MUSIC_FILES := ["res://assets/Audio/chapter3_boss_dragon_smasher.mp3", "res://assets/Audio/chapter3_boss_dragon_smasher.ogg"]
+const BOSS_MUSIC_DB := -6.0
+var boss_music: AudioStreamPlayer
+var boss_music_tween: Tween
+var boss_music_active := false
 var archive_lamp: OmniLight3D
 var challenge_dish: MeshInstance3D
 var chair_motion: Tween
@@ -520,6 +545,8 @@ var seat_visual_height := 0.85
 var standing_camera_distance := 7.5
 var seat_anim_mode := Node.PROCESS_MODE_INHERIT
 var course_index := 0
+var course_reveal_active := false
+var course_lighting_count := 0
 var tasted_courses: Dictionary = {}
 var favorite_course := -1
 var rejected_courses := 0
@@ -534,19 +561,16 @@ var act1: Node3D
 var act1_impact := 0.0
 var copied_buff := ""
 var copied_dishes: Array[String] = []
+## 终宴战斗期间消耗的料理只从「战场备菜」里扣：每次开战/重新挑战都从永久背包重新铺满，
+## 战斗中的开火、铺糖浆等不再写回 RunState.cooking_inventory，避免重试后料理被吃空。
+var battle_dishes: Dictionary = {}
 var overwhelmed_by_moxi := false
 var battle_magic := 0
 var moxi_shield: Node3D
-var meal_method := "煮"
 var temptation_left := 0.0
 var proof_matched := false
-var served_meal: MeshInstance3D
+var gift_item: Node3D
 var stove_glow: OmniLight3D
-var selected_ingredients: Array[String] = []
-var meal_heat := 0.0
-var meal_heat_bar: ProgressBar
-var meal_name := "无名"
-var meal_served := false
 var hall_lights: Array[Light3D] = []
 var light_levels: Array[float] = []
 var seat_lights: Array[Label3D] = []
@@ -583,7 +607,6 @@ func _ready() -> void:
 	_add_point("guest_seat", "坐下", GUEST_SEAT + Vector3(0.5, 0, 0))
 	_add_point("challenge_plate", "给末席上菜", CouncilArena.SERVING)
 	_add_point("truth_lamp", "在保温灯下照白纸", Vector3(-4.5, 0, -13.0))
-	_add_point("kitchen", "使用后厨灶台", Vector3(-23.5, 0, 14.8))
 	points.records.position = Vector3(-8.2, 0, 13)
 	points.anchor_west.position = FOYER_VALVE
 	points.anchor_east.position = Vector3(15,0,-42)
@@ -609,6 +632,7 @@ func _ready() -> void:
 	player.name = "HallPlayer"
 	player.set_script(preload("res://scripts/final_hall_player.gd"))
 	add_child(player)
+	player.set_meta("final_hall", self)
 	player.position = Vector3(0, 0.1, 39)
 	camera = preload("res://scripts/third_person_camera.gd").new()
 	add_child(camera)
@@ -625,36 +649,50 @@ func _ready() -> void:
 	overview.position = Vector3(0, 95, 0)
 	overview.rotation_degrees = Vector3(-90, 0, 0)
 	_build_ui()
-	investigation.setup(self)
 	var magic_hud = preload("res://scripts/magic_journey_hud.gd").new()
 	magic_hud.setup(self, Vector2(26, 24), Color("cba77b"), _can_show_magic_choice,
-			func() -> bool: return not panel.visible and not map_open and not design_view, 3)
+			func() -> bool: return _show_player_status(), 3)
+	_build_player_status(magic_hud.meter)
+	magic_hud._refresh()
 	add_child(travel_menu)
 	travel_menu.setup(self, 3)
 	objective_hud = preload("res://scripts/ch03_objective_hud.gd").new()
 	objective_hud.hall = self
 	ui.add_child(objective_hud)
+	player_status_frame.resized.connect(_layout_player_objective)
+	_layout_player_objective.call_deferred()
 	var sample := preload("res://scripts/syrup_sample.gd").new()
 	sample.name = "BanquetSyrupJar"
 	sample.position = Vector3(3.5, 0.08, 37.0)
 	add_child(sample)
-	sample.setup(player, "_banquet_syrup_sample", "门边的备用糖罐里还留着三份焦香糖油。", show_notice,
+	sample.setup(player, "_banquet_syrup_sample", "门边的备用糖罐里还留着三份机关糖浆。", show_notice,
 		func() -> bool: return not seated and not panel.visible and not map_open and not design_view and travel_menu.page.is_empty())
 	_set_phase(Phase.ARRIVAL)
-	if AudioServer.get_bus_index("Music") >= 0:
+	if AudioServer.get_bus_index("BGM") >= 0:
+		hall_music.bus = "BGM"
+	elif AudioServer.get_bus_index("Music") >= 0:
 		hall_music.bus = "Music"
-	var hall_track := hall_music.stream as AudioStreamMP3
-	hall_track.loop = true
+	var hall_track := hall_music.stream as AudioStreamOggVorbis
+	if hall_track != null:
+		hall_track.loop = false
 	hall_music.play()
 	_fade_hall_music(-18.0, 1.8)
 	if Ch02State.has("ch03.resume_after_battle"):
 		Ch02State.set_flag("ch03.resume_after_battle", false)
 		resumed_after_battle = true
+		final_from_shutdown = Ch02State.has("ch03.accepted_transaction")
+		life_supply_on = bool(Ch02State.get_flag("ch03.life_supply_on",true))
+		core_stable = bool(Ch02State.get_flag("ch03.core_stable",true))
+		extraction_on = false
 		_restore_aftermath()
 		player.position = Vector3(-6.4, 0.15, 13)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not resumed_after_battle:
-		_opening_cinematic.call_deferred()
+		var checkpoint: Variant = Ch02State.get_flag(RESELECT_CHECKPOINT, {})
+		if checkpoint is Dictionary and not checkpoint.is_empty():
+			_resume_final_choice.call_deferred(checkpoint)
+		else:
+			_opening_cinematic.call_deferred()
 
 func _extend_council_hall() -> void:
 	var architecture := $Architecture
@@ -713,23 +751,27 @@ func _set_phase(next: Phase) -> void:
 	_sync_hall_stage()
 	if combat_changed:
 		_dim_lights(rejected_courses)
-	if phase != Phase.INVESTIGATE:
-		_stop_course_music()
 	if phase == Phase.ENDED:
 		_fade_hall_music(-60.0, 2.0)
 	var defending := phase == Phase.DEFENSE
+	if combat_changed and not defending:
+		stop_boss_music(1.6 if next == Phase.REVEAL else 0.6)
 	if is_instance_valid(moxi_shield):
 		moxi_shield.visible = defending and overwhelmed_by_moxi
 	council_arena.set_battle_locked(defending)
 	points.anchor_west.position = CouncilArena.VALVE if defending else FOYER_VALVE
-	archive_lamp.visible = phase == Phase.AFTERMATH and investigation.stage == 2
+	archive_lamp.visible = phase == Phase.AFTERMATH and evidence_step == 2
 	for id in points:
 		points[id].visible = false
 	var available: Array = []
 	match phase:
 		Phase.ARRIVAL: available = ["final_boss"]
 		Phase.INVESTIGATE: available = new_story.available()
-		Phase.OFFER: available = ["final_boss"]
+		Phase.OFFER:
+			available = ["core"]
+			points.core.set_meta("title", "主核心 · 最后的交易")
+			if not host_waiting_at_core:
+				_move_host_to_core()
 		Phase.DEFENSE:
 			if not overwhelmed_by_moxi:
 				if boss_challenge and not is_instance_valid(later_acts):
@@ -742,21 +784,14 @@ func _set_phase(next: Phase) -> void:
 					available = ["anchor_north"]
 		Phase.SHUTDOWN, Phase.REBUILD: available = ["core"]
 		Phase.AFTERMATH:
-			available = ["memory_box"]
+			available = ["door", ["memory_box", "rail", "truth_lamp"][mini(evidence_step, 2)]]
 		Phase.REVEAL: available = ["final_boss"]
-		Phase.COOKING: available = ["kitchen"]
 		Phase.FINALE: available = ["last_seat"]
-		Phase.FAREWELL: available = ["door"]
+		Phase.FAREWELL: available = []
 	for id in available:
-		if hall_state.allows(id):
+		if points.has(id):
 			points[id].show()
-	if phase == Phase.INVESTIGATE:
-		points.guest_seat.visible = phase == Phase.INVESTIGATE or phase == Phase.AFTERMATH
-		_show_chair_markers(phase in [Phase.INVESTIGATE, Phase.FINALE] and not seated)
-		for index in COURSES.size():
-			if index > 0:
-				points["banquet_seat_%d" % index].show()
-			points["banquet_plate_%d" % index].show()
+	_show_chair_markers(phase == Phase.FINALE)
 	_set_point_material("final_boss", Color("e0ad68"))
 	if phase == Phase.OFFER:
 		points.anchor_west.set_meta("title", "保住供热 · 扳动分流阀")
@@ -769,23 +804,25 @@ func _set_phase(next: Phase) -> void:
 func _sync_hall_stage() -> void:
 	if story_stage >= 3:
 		hall_state.set_stage(HallState.HallStage.FINAL_BANQUET, false)
-		return
-	if story_stage >= 1:
+	elif story_stage >= 1 or phase in [Phase.OFFER, Phase.SHUTDOWN, Phase.REBUILD]:
 		hall_state.set_stage(HallState.HallStage.MAGIC_RESTORED, false)
-		return
-	if investigation.stage >= 3:
-		hall_state.set_stage(HallState.HallStage.FINAL_BANQUET)
-	elif investigation.stage >= 2 and (new_story.stage >= 5 or resumed_after_battle):
-		hall_state.set_stage(HallState.HallStage.MAGIC_RESTORED)
-	elif new_story.stage >= 2 or resumed_after_battle:
-		hall_state.set_stage(HallState.HallStage.HISTORY_REVEALED, not resumed_after_battle)
+	elif new_story.stage >= 2:
+		hall_state.set_stage(HallState.HallStage.HISTORY_REVEALED, false)
 	elif new_story.stage >= 1:
-		hall_state.set_stage(HallState.HallStage.MEMORY_AWAKENED)
+		hall_state.set_stage(HallState.HallStage.MEMORY_AWAKENED, false)
 
 func _process(delta: float) -> void:
+	if is_instance_valid(player_status_frame):
+		player_status_frame.visible = _show_player_status()
+		_refresh_player_health(player.health, player.max_health)
 	if get_tree().paused:
 		return
 	clock += delta
+	if phase == Phase.INVESTIGATE: new_story.tick()
+	if phase == Phase.REBUILD and repair_left > 0.0:
+		repair_left = maxf(0.0, repair_left - delta)
+		if repair_left <= 0.0: _ending("opening")
+		else: _update_status()
 	if phase == Phase.ARRIVAL and (opening_seen or cinematic_active):
 		boss.face_speaker(player, minf(1.0,delta*6.0))
 	if subtitle_time > 0.0:
@@ -802,9 +839,12 @@ func _process(delta: float) -> void:
 	var crystal = $Architecture/MainCore/Crystal
 	crystal.rotation.y += delta * (0.25 + pressure * 0.012)
 	crystal.position.y = 5.5 + sin(clock * 1.2) * 0.18
-	core_light.light_energy = 0.05 if lamp_blackout else 1.7 + pressure * 0.018
-	if hall_state.current_stage == HallState.HallStage.ARRIVAL:
-		core_light.light_energy *= 0.20
+	if phase in [Phase.INVESTIGATE, Phase.OFFER]:
+		core_light.light_energy = move_toward(core_light.light_energy, lerpf(0.34, 0.07, float(course_lighting_count) / 4.0), delta * 0.8)
+	else:
+		core_light.light_energy = 0.05 if lamp_blackout else 1.7 + pressure * 0.018
+		if hall_state.current_stage == HallState.HallStage.ARRIVAL:
+			core_light.light_energy *= 0.20
 	if not map_open and not design_view:
 		_follow_dialogue_speaker(delta)
 		act1_impact = maxf(0.0, act1_impact - delta)
@@ -816,10 +856,10 @@ func _process(delta: float) -> void:
 		notice_time -= delta
 		notice.visible = notice_time > 0 and not panel.visible and not map_open and not design_view
 	_sync_guidance(delta)
+	if course_reveal_active:
+		hint.hide()
+		return
 	if panel.visible or map_open or design_view:
-		investigation.tick(delta)
-		if is_instance_valid(meal_heat_bar):
-			_tick_meal_heat(delta)
 		hint.hide()
 		return
 	if phase == Phase.DEFENSE:
@@ -863,7 +903,16 @@ func _physics_process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if DeathRespawn.active: return
+	if is_instance_valid(birth_cg_layer):
+		if event is InputEventKey:
+			if event.pressed and not event.echo and event.physical_keycode == KEY_F and birth_cg_playing:
+				_finish_last_seat_birth()
+			get_viewport().set_input_as_handled()
+		return
+	if course_reveal_active:
+		get_viewport().set_input_as_handled()
+		return
+	if DeathRespawn.active or is_instance_valid(ending_presentation): return
 	if cinematic_active:
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_F, KEY_ESCAPE]:
 			_finish_cinematic()
@@ -881,12 +930,13 @@ func _input(event: InputEvent) -> void:
 	elif key == KEY_ESCAPE and design_view:
 		_toggle_design_view()
 	elif panel.visible:
+		if _adjust_heat_key(key):
+			get_viewport().set_input_as_handled()
+			return
 		var buttons := actions.get_children().filter(func(child): return child is Button and not child is OptionButton)
 		var shortcuts := buttons.filter(func(entry): return entry.text.begins_with("F  ") and not entry.disabled)
 		var accept := shortcuts if not shortcuts.is_empty() else buttons
-		if key == KEY_G and phase == Phase.AFTERMATH:
-			investigation.hint()
-		elif key == KEY_J and panel_title.text == "旅途手记":
+		if key == KEY_J and panel_title.text == "旅途手记":
 			close_panel()
 		elif key == KEY_F and accept.size() == 1 and not accept[0].disabled and not (get_viewport().gui_get_focus_owner() is LineEdit):
 			accept[0].pressed.emit()
@@ -920,60 +970,33 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func interact(id: String) -> void:
-	if not points.has(id) or not points[id].visible:
-		return
+	if not points.has(id) or not points[id].visible: return
 	var point: Node3D = points[id]
-	if id == "memory_box":
-		if phase == Phase.INVESTIGATE: investigation.compact_manuscript()
-		else: _memory_montage()
+	if phase == Phase.INVESTIGATE:
+		if point.has_meta("plate_index"):
+			course_index = int(point.get_meta("plate_index"))
+			_view_course()
+		else: new_story.inspect(id)
 		return
-	if phase == Phase.AFTERMATH and id in investigation.available_points():
-		investigation.inspect(id)
-		return
-	if phase == Phase.INVESTIGATE and id in ["history","laboratory","origin","revolution","pages"]:
-		new_story.inspect(id)
-		return
-	if point.has_meta("seat_index"):
-		_sit_at_course(int(point.get_meta("seat_index")))
-		return
-	if point.has_meta("plate_index"):
-		course_index = int(point.get_meta("plate_index"))
-		_open_course()
+	if phase == Phase.AFTERMATH:
+		if id == "door": _return_home()
+		else: _inspect_final_evidence(id)
 		return
 	match id:
 		"final_boss":
-			if phase == Phase.REVEAL:
-				_show_truth()
-			elif phase in [Phase.INVESTIGATE, Phase.OFFER]:
-				_offer()
-			else:
-				_introduction()
-		"guest_seat": _sit_at_course(0)
-		"pages": _inspect_press()
-		"cart":
-			show_panel("卸货台", "空车边垒着没拆封的退货箱。每只箱子都夹了一张写着「退回」的纸。")
-			button("继续往前", close_panel, true)
-		"records": investigation.records()
-		"book": _offer()
+			if phase == Phase.REVEAL: _show_truth()
+			else: _introduction()
 		"core":
-			if phase == Phase.REBUILD:
-				_rebuild_core()
-			else:
-				_offer_shutdown()
-		"truth_lamp": investigation.heat_panel()
+			match phase:
+				Phase.OFFER: _offer()
+				Phase.SHUTDOWN: _offer_shutdown()
+				Phase.REBUILD: _rebuild_core()
 		"challenge_plate": _serve_in_battle()
-		"anchor_west":
-			if phase == Phase.OFFER:
-				_refuse_book(0)
-			else:
-				_use_defense_valve(id)
-		"anchor_east", "anchor_north": _use_defense_valve(id)
-		"kitchen": _open_kitchen()
+		"anchor_west", "anchor_east", "anchor_north": _use_defense_valve(id)
 		"last_seat": _sit_down(_serve_or_taste)
 		"door": _return_home()
 
-
-func _dialogue(lines: Array, done: Callable, index := 0) -> void:
+func _dialogue(lines: Array, done: Callable, index := 0, fixed_view := false) -> void:
 	var speaker: Node3D = boss
 	var title_: String = lines[index][0]
 	match title_:
@@ -984,41 +1007,34 @@ func _dialogue(lines: Array, done: Callable, index := 0) -> void:
 		"末席":
 			if phase == Phase.FINALE and bowl.visible:
 				speaker = bowl
-	_show_speech(title_, lines[index][1], speaker)
+	if fixed_view:
+		# Preserve the player's camera while reading remote dialogue.
+		show_panel(title_, lines[index][1])
+	else:
+		_show_speech(title_, lines[index][1], speaker)
 	if index + 1 == lines.size():
 		button("F  继续", done, true)
 	else:
-		button("F  继续", func(): _dialogue(lines, done, index + 1), true)
+		button("F  继续", func(): _dialogue(lines, done, index + 1, fixed_view), true)
 
 func _introduction() -> void:
 	if not opening_seen or cinematic_active: return
 	boss.face_speaker(player)
 	host_revealed = true
-	boss.reach_for_place_card()
 	_dialogue([
-		["末席", "来了啊。"], ["奶蛙", "请问这里有回去的路吗？"],
-		["末席", "有。不过，既然来了，不如先吃顿饭。"],
-		["奶蛙", "这些都是您做的吗？"], ["末席", "不是。这是一个人留下的。"],
-		["末席", "那个位置有人了。"], ["奶蛙", "啊？抱歉。"],
-		["末席", "没关系。他只是还没回来。"]
+		["末席","找了这么久，现在就要走了吗？"],
+		["奶蛙","您知道黄金食谱在哪里吗？"],
+		["末席","知道。不过，在谈论那个之前……让我看看你的脸。"],
+		["末席","原来如此。这张脸，我不会认错的。"],
+		["奶蛙","您认识我？"],
+		["末席","初代魔法师。他也是你的祖先。"],
+		["奶蛙","……我的祖先？"],
+		["末席","看来，你还不知道。坐吧。既然他的后人来到了这里，有些事情，也该让你知道了。"]
 	], func():
-		story_memory_box.show()
+		_pull_guest_chair()
+		close_panel()
 		_set_phase(Phase.INVESTIGATE)
-		close_panel())
-
-
-func _reveal_host() -> void:
-	host_revealed = true
-	boss.reach_for_place_card()
-	_dialogue([
-		["末席", "衣服是他的。你认错人了。"],
-		["奶蛙", "那您是……"],
-		["末席", "末席。他说等他来开箱。后来，来的是搬运机。"],
-		["末席", "帐篷里那本书，你还攥着呢。"],
-		["奶蛙", "在王都，他们还没尝过我做的菜。我想带一道回去。"],
-		["末席", "那就先尝尝这一桌。"]
-	], _view_course)
-
+		_dim_lights(0))
 
 func _pull_guest_chair() -> void:
 	if chair_motion != null:
@@ -1027,11 +1043,6 @@ func _pull_guest_chair() -> void:
 		chair_scrape.play()
 	chair_motion = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	chair_motion.tween_property(guest_chair, "position:x", GUEST_SEAT.x + 0.36, 0.48)
-
-
-func _sit_at_course(index: int) -> void:
-	course_index = index
-	_sit_down(_view_course, index)
 
 
 func _sit_down(next: Callable, index := 0) -> void:
@@ -1122,8 +1133,37 @@ func _lift_cover(index: int) -> void:
 
 
 func _open_course() -> void:
+	if course_reveal_active or dish_covers[course_index].has_meta("opened"):
+		return
+	if phase == Phase.INVESTIGATE and course_index != new_story.next_unread_course():
+		return
+	course_reveal_active = true
+	# A brief close-up also shows the actual lid when paging from a distant chair.
+	var cover := dish_covers[course_index]
+	var focus := cover.global_position
+	var reveal_camera := Camera3D.new()
+	reveal_camera.fov = 56.0
+	add_child(reveal_camera)
+	reveal_camera.global_position = focus + Vector3(signf(focus.x) * 2.75, 1.5, 1.55)
+	reveal_camera.look_at(focus + Vector3(0, 0.12, 0), Vector3.UP)
+	reveal_camera.make_current()
 	_lift_cover(course_index)
-	_view_course()
+	for item in actions.get_children():
+		if item is Button:
+			item.disabled = true
+	panel.hide()
+	if phase == Phase.INVESTIGATE:
+		_dim_lights(0)
+	# Keep the player locked while the lid rises and the lights fade, then show the memory.
+	var reveal := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	reveal.tween_interval(1.2 if course_index == COURSES.size() - 1 else 0.85)
+	reveal.tween_callback(func():
+		camera.make_current()
+		reveal_camera.queue_free()
+		course_reveal_active = false
+		# The panel was only hidden for the reveal; preserve its original player mode.
+		panel.show()
+		_view_course())
 
 
 func _fade_hall_music(volume: float, duration: float) -> void:
@@ -1133,170 +1173,97 @@ func _fade_hall_music(volume: float, duration: float) -> void:
 	hall_music_tween.tween_property(hall_music, "volume_db", volume, duration)
 
 
-func _start_course_music() -> void:
-	if course_music_active:
-		return
-	if not is_instance_valid(course_music):
-		for path in COURSE_MUSIC_FILES:
+func _start_boss_music() -> void:
+	if not is_instance_valid(boss_music):
+		for path in BOSS_MUSIC_FILES:
 			if not ResourceLoader.exists(path, "AudioStream"):
 				continue
 			var track := ResourceLoader.load(path) as AudioStream
 			if track == null:
 				continue
-			course_music = AudioStreamPlayer.new()
-			course_music.name = "FourteenCoursesMusic"
-			course_music.stream = track
-			course_music.process_mode = Node.PROCESS_MODE_ALWAYS
-			if AudioServer.get_bus_index("Music") >= 0:
-				course_music.bus = "Music"
-			add_child(course_music)
-			course_music.finished.connect(func():
-				if course_music_active:
-					course_music.play())
+			if track is AudioStreamMP3:
+				(track as AudioStreamMP3).loop = true
+			elif track is AudioStreamOggVorbis:
+				(track as AudioStreamOggVorbis).loop = true
+			boss_music = AudioStreamPlayer.new()
+			boss_music.name = "LastSeatBattleMusic"
+			boss_music.stream = track
+			boss_music.process_mode = Node.PROCESS_MODE_ALWAYS
+			if AudioServer.get_bus_index("BGM") >= 0:
+				boss_music.bus = "BGM"
+			add_child(boss_music)
 			break
-	if not is_instance_valid(course_music):
+	if not is_instance_valid(boss_music):
 		return
-	if course_music_tween != null:
-		course_music_tween.kill()
-	course_music_active = true
-	_fade_hall_music(-60.0, 1.8)
-	course_music.volume_db = -60.0
-	if not course_music.playing:
-		course_music.play()
-	course_music_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	course_music_tween.tween_property(course_music, "volume_db", -13.0, 1.8)
+	boss_music_active = true
+	# 大厅音乐压低让位；战斗 BGM 每次从头循环播放
+	_fade_hall_music(-60.0, 0.8)
+	if boss_music_tween != null:
+		boss_music_tween.kill()
+	boss_music.stop()
+	boss_music.volume_db = -40.0
+	boss_music.play()
+	boss_music_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	boss_music_tween.tween_property(boss_music, "volume_db", BOSS_MUSIC_DB, 0.9)
 
 
-func _stop_course_music() -> void:
-	if not course_music_active or not is_instance_valid(course_music):
+func stop_boss_music(fade := 1.2, restore_hall := false) -> void:
+	if boss_music_active:
+		boss_music_active = false
+		if is_instance_valid(boss_music):
+			if boss_music_tween != null:
+				boss_music_tween.kill()
+			boss_music_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+			boss_music_tween.tween_property(boss_music, "volume_db", -60.0, maxf(0.05, fade))
+			boss_music_tween.tween_callback(boss_music.stop)
+	if restore_hall:
+		_resume_hall_music()
+
+
+func _resume_hall_music() -> void:
+	if not is_instance_valid(hall_music):
 		return
-	course_music_active = false
-	if phase != Phase.ENDED:
-		_fade_hall_music(-18.0, 2.0)
-	if course_music_tween != null:
-		course_music_tween.kill()
-	course_music_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	course_music_tween.tween_property(course_music, "volume_db", -60.0, 2.0)
-	course_music_tween.tween_callback(course_music.stop)
+	# The 22-second hall cue is intentionally one-shot; never restart it after completion.
+	if not hall_music.playing:
+		return
+	_fade_hall_music(-18.0, 1.6)
 
 
 func _view_course() -> void:
+	if phase != Phase.INVESTIGATE or course_index not in new_story.MEMORY_SEATS: return
 	var dish: Array = COURSES[course_index]
-	var cover := dish_covers[course_index]
-	var opened := cover.has_meta("opened")
-	var description: String = "银盖下面透不出一丝热气。"
-	if opened:
-		description = "%s · 退货签：%s
-
-%s" % [dish[2], dish[1], dish[4]]
-		if phase == Phase.INVESTIGATE:
-			if new_story.stage == 0:
-				_start_course_music()
-			new_story.read_course(course_index)
+	var opened := dish_covers[course_index].has_meta("opened")
 	var photo: Texture2D
-	if opened and phase == Phase.INVESTIGATE and new_story.KEY_NOTES.has(course_index):
-		description = "%s · 退货签：%s\n\n%s" % [dish[2], dish[1], new_story.KEY_NOTES[course_index]]
+	var body := "银盖下透出一丝微光。"
 	if opened:
-		photo = load("res://assets/chapter3/course_photos/%02d.webp" % (course_index + 1)) as Texture2D
-	_show_speech(dish[0] if opened else "第 %d 道" % (course_index + 1),
-		description, course_settings[course_index].get_node("MenuTag"), opened, photo)
-	if not opened:
-		button("F  揭开盖子", _open_course, true)
-	elif phase == Phase.INVESTIGATE and new_story.KEY_NOTES.has(course_index):
-		button("阅读完整初代手记", func():
-			show_panel(dish[0], dish[4])
-			button("F  返回餐盘", _view_course, true))
-	if seated:
-		button("上一道", _move_course.bind(-1))
-		button("下一道", _move_course.bind(1))
-	button("起身看看" if seated else "F  合上菜单", _get_up_or_close, not seated)
-
-
-func _move_course(step: int) -> void:
-	course_index = posmod(course_index + step, COURSES.size())
-	_view_course()
-
-
-func _choose_course(favorite: bool) -> void:
-	tasted_courses[course_index] = favorite
-	var setting := course_settings[course_index]
-	var serve_motion := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	var direction := 1.0 if course_index % 2 == 0 else -1.0
-	serve_motion.tween_property(setting, "position:x", direction * (0.22 if favorite else -0.26), 0.34)
-	if favorite:
-		favorite_course = course_index
-	else:
-		rejected_courses += 1
-		_dim_lights(rejected_courses)
-	if tasted_courses.size() >= 3:
-		_finish_dinner()
-		return
-	_update_status()
-	var rejection := ["不合口味？放这儿吧，我给你换。", "又一盘。放回去吧，我看得见。", "你们看过一眼，就觉得够了。"]
-	var line: String = "……这一道？桌上还有。你再看两眼。" if favorite else rejection[rejected_courses - 1]
-	_show_speech("末席", line, boss)
-	button("继续看菜", _move_course.bind(1), true)
-	button("先起身" if seated else "回到大厅", _get_up_or_close)
-
-
-func _finish_dinner() -> void:
-	_dialogue([
-		["末席", "你留下的那盘我记住了。剩下的呢？他们以前，也只问这一句：哪盘能撤下去？" if favorite_course >= 0 else "三盘都推回来了。好。王都的人当年连这个动作都懒得做，直接叫人来收。"],
-		["奶蛙", "王都的人判它们退回以前，尝过哪一道？"],
-		["末席", "第一碗豆汤在那里快一百年了。连盖子都没动过。" if not dish_covers[0].has_meta("opened") else "你看见第一碗豆汤了吧？端回来的时候，还是满的。"]
-	], _offer)
-
-
-func _inspect_press() -> void:
-	show_panel("拓印台", "压板往下一落，一张新的金边拓片从印版下滑出来。左下角那道裂纹，与王都流传的残页一模一样。")
-	button("把拓片放回去", func():
-		var motion := create_tween()
-		motion.tween_property(press_handle, "position:y", 1.07, 0.18)
-		motion.tween_property(press_handle, "position:y", 1.24, 0.28)
-		close_panel(), true)
-
+		new_story.read_course(course_index)
+		photo = load("res://assets/chapter3/course_photos/%02d.webp" % (course_index+1)) as Texture2D
+		# 展开时直接呈现完整初代手记（年龄 · 退货签 + 全文），不再只给一句提要。
+		body = "%s · 退货签：%s\n\n%s" % [dish[2], dish[1], dish[4]]
+	_show_speech(dish[0] if opened else "第 %d 席" % (course_index+1),
+		body, course_settings[course_index].get_node("MenuTag"), opened, photo)
+	if opened: button("F  继续", new_story.finish_course, true)
+	else: button("F  揭开银盖", _open_course, true)
 
 func _offer() -> void:
-	if not new_story.ready_for_host():
-		show_notice(new_story.objective())
-		return
-	_get_up_or_close()
-	story_stage = 1
-	_set_phase(Phase.OFFER)
+	story_energy.show()
 	boss.face_speaker(player)
+	_refresh_core_lines()
+	_set_reality_rift(Vector3(0,4.7,-62),0.8)
 	_dialogue([
-		["奶蛙", "这些东西，都是一个人留下的吗？"], ["末席", "是啊。"],
-		["奶蛙", "他去哪儿了？"], ["末席", "他说要回来。可是我等了很久。"],
-		["奶蛙", "您一直在等他？"], ["末席", "一开始是。后来，我听见了外面的声音。"]
-	], _compact_memories.bind(0))
-
-func _compact_memories(index: int) -> void:
-	var memories := [
-		["雪原 · 被丢弃的料理", preload("res://assets/cinematics/chapter1_entry_last.png")],
-		["火山工坊 · 空车返程", preload("res://ch02_shots/r_transport.png")],
-		["王都 · 被退回的料理", preload("res://assets/cinematics/opening_town_last.png")]
-	]
-	if index >= memories.size():
-		_dialogue([
-			["末席", "他们一直在丢掉那些东西。说不够完美，说不符合标准，说不值得留下。"],
-			["奶蛙", "可是那些料理明明还可以吃。"], ["末席", "是啊。我也曾经这么想。"],
-			["末席", "我把雪原和工坊的魔力都引来了。如今，积攒的愿望将重新回到现实。"]
-		], _show_reality_rift)
-		return
-	show_panel("记忆", memories[index][0])
-	panel_photo.texture = memories[index][1]
-	panel_photo.show()
-	_layout_course_photo()
-	button("F  继续", _compact_memories.bind(index+1), true)
-
+		["末席","这个世界已经维持不了多久了。"],
+		["奶蛙","是你让主核心变成这样的？"],
+		["末席","只要有足够的魔力，我就能再次打开通往现实的裂隙。"],
+		["末席","把主核心的能源交给我。我就把黄金食谱最后一页交给你。"]
+	], _offer_choices)
 
 func _show_journey_notes() -> void:
 	var entries := PackedStringArray()
 	var experiments: int = new_story.resolved_experiments()
-	entries.append("魔力容量 %d · 旅途互助 %d · 愿望规律 %d/3" % [
+	entries.append("魔力容量 %d · 旅途互助 %d · 紫薯实验 %d/1" % [
 		RunState.final_banquet_magic(experiments), RunState.final_banquet_magic(), experiments
 	])
-	entries.append("十四席料理 %d/14 · 关键料理 %d/4" % [
+	entries.append("十四席 · 关键料理 %d/4 · 记忆 %d/4" % [
 		new_story.read_seats.size(), new_story.restored_memories.size()
 	])
 	entries.append("货运记录：%s · 初代手稿：%s" % ["已读" if new_story.freight_read else "未读", "已读" if new_story.manuscript_read else "未读"])
@@ -1320,10 +1287,9 @@ func _show_memory(title_: String, body_: String) -> void:
 
 
 func _offer_choices() -> void:
-	show_panel("黄金食谱的交易", "")
-	button("我要后半页", _choose_shutdown)
-	button("我不要后半页", _refuse_transaction, true)
-
+	show_panel("最后的交易", "生活供能线路：维持异界居民生活。\n魔力循环线路：为末席供能，抽取追寻者的魔力。\n\n主核心已经超负荷。")
+	button("接受交易 · 我要", _choose_shutdown)
+	button("拒绝交易 · 我不要", _refuse_transaction, true)
 
 func _get_up_or_close() -> void:
 	if seated:
@@ -1332,52 +1298,38 @@ func _get_up_or_close() -> void:
 		close_panel()
 
 
-func _refuse_book(step: int) -> void:
-	var warning := "确定不要吗？后半页就在灯下。" if step == 0 else "想清楚。错过这张纸，你回去还是那个得等别人用完台子的废柴。"
-	_show_speech("末席", warning, boss)
-	if step == 0:
-		button("确定不要", _refuse_book.bind(1), true)
-	else:
-		button("守住主核心", func():
-			_get_up_or_close()
-			_start_defense(), true)
-	button("去拿后半页", _choose_shutdown)
-
-
 func _choose_shutdown() -> void:
-	_get_up_or_close()
 	final_from_shutdown = true
-	shutdown_turns = 0
-	_set_phase(Phase.SHUTDOWN)
-	points.core.set_meta("title", "汇聚能源")
-	show_notice("前往主核心，按 F 汇聚能源。")
-
-
-func _reversal_lines() -> Array:
-	var facts := Ch02State.reversal()
-	var notes := PackedStringArray()
-	for entry in REVERSAL_NOTES:
-		if notes.size() >= REVERSAL_MAX:
-			break
-		if facts.has(String(entry[0])):
-			notes.append(String(entry[1]))
-	if notes.is_empty():
-		return []
-	return [["旁白", " ".join(notes)]]
-
+	life_supply_on = true
+	core_stable = false
+	_dialogue([["奶蛙","……我要。"],["末席","很好。"]], func():
+		close_panel()
+		_set_phase(Phase.SHUTDOWN)
+		points.core.set_meta("title","关闭生活供能线路"))
 
 func _offer_shutdown() -> void:
 	if phase != Phase.SHUTDOWN: return
+	life_supply_on = false
+	_refresh_core_lines()
 	shutdown_turns = 3
-	_dim_lights(3, true)
 	lamp_blackout = true
-	if not _has_power_to_rebuild():
-		_dialogue([["末席", "没有足够的愿望魔力维系这扇门。"], ["奶蛙", "等一下……"]], _ending.bind("feast"))
-		return
-	_dialogue([["奶蛙", "雪原的炉火熄灭了……不能这样。"], ["末席", "那就让我看看，你还能留下些什么。"]], _begin_story_battle)
+	_dim_lights(3,true)
+	story_page.position = points.core.position + Vector3(0,1.35,0.4)
+	story_page.material_override = StandardMaterial3D.new()
+	story_page.material_override.albedo_color = Color("fff9e8")
+	story_page.show()
+	_dialogue([["奶蛙","这是……空白的？"],["末席","你看看。你为了这么一张东西，都做了些什么？"],["末席","果然。连他的后人，也不过如此。"],["末席","残页的配方是真的。所谓万能食谱从来不存在。追寻者的魔力都被汇入主核心，维持我的存在，扩张裂隙。"]], _begin_greed_ending)
 
+## 接受交易后不再进入限时抢修：白纸对话结束直接进入“贪婪的奴隶”结局。
+func _begin_greed_ending() -> void:
+	repair_steps = 0
+	repair_left = 0.0
+	story_page.hide()
+	_ending("opening")
 
 func _start_defense() -> void:
+	# 每次开战（包括「重新挑战末席」「重试守卫主核心」）都恢复一份完整备菜，原背包分文不动。
+	battle_dishes = RunState.cooking_inventory.dishes.duplicate(true)
 	story_stage = 1
 	_stop_later_acts()
 	_stop_act1()
@@ -1395,8 +1347,7 @@ func _start_defense() -> void:
 	story_supports.clear()
 	story_page.hide()
 	_set_reality_rift(Vector3(0,4.7,-62), 0.9)
-	hall_music.play()
-	_fade_hall_music(-12.0, 1.0)
+	_start_boss_music()
 	pressure_stage = 0
 	attack_timer = 3.2
 	interruption = 0
@@ -1419,7 +1370,8 @@ func _start_defense() -> void:
 		act1 = Act1Cuisine.new()
 		add_child(act1)
 		act1.setup(self, copied_dishes)
-	show_notice("末席的魔力正在涌向核心。" if overwhelmed_by_moxi else "无餍之主 · 末席  |  第一幕：不合格")
+	show_notice("末席的魔力正在涌向核心。" if overwhelmed_by_moxi else "无餍之主 · 末席  |  第一阶段：审判")
+	battle_subtitle("末席","不合格。火候不足。毫无天赋。")
 
 
 func _build_moxi_shield() -> void:
@@ -1434,13 +1386,33 @@ func _build_moxi_shield() -> void:
 	moxi_shield.call("update_material", "_color_brightness_shield", 5.0)
 
 
+func is_defense_active() -> bool:
+	return phase == Phase.DEFENSE
+
+
+func battle_dish_count(id: String) -> int:
+	return int(battle_dishes.get(id, 0))
+
+
+func spend_battle_dish(id: String) -> bool:
+	if phase != Phase.DEFENSE:
+		return false
+	var left := battle_dish_count(id)
+	if left <= 0:
+		return false
+	if left > 1:
+		battle_dishes[id] = left - 1
+	else:
+		battle_dishes.erase(id)
+	return true
+
+
 func _copy_dish_buffs() -> void:
-	var inv = RunState.cooking_inventory
 	copied_dishes.clear()
 	var names := PackedStringArray()
 	for i in Act1Cuisine.DISHES.size():
 		var id: String = Act1Cuisine.DISHES[i]
-		if inv.dish_count(id) > 0:
+		if not FoodData.RETIRED_DESSERT_DISHES.has(id) and battle_dish_count(id) > 0:
 			copied_dishes.append(id)
 			names.append(Act1Cuisine.NAMES[i])
 	copied_buff = "、".join(names)
@@ -1512,15 +1484,6 @@ func _battle_temptation() -> void:
 			], func():
 				boss.resume_valve_defense()
 				close_panel()))
-
-
-func _continue_later_offer() -> void:
-	midfight_refusals += 1
-	if pressure_stage == 1:
-		_start_later_act(1)
-	else:
-		show_panel("黄金食谱", "奶蛙翻开食谱。\n\n纸页上什么都没有。\n\n末席：「你还在等那本食谱救你吗？」")
-		button("依靠自己积累的魔力", _start_later_act.bind(2), true)
 
 
 func _start_later_act(stage: int) -> void:
@@ -1714,11 +1677,17 @@ func _defense_failed() -> void:
 
 func _can_show_magic_choice() -> bool:
 	return not (cinematic_active or panel.visible or map_open or design_view or player.cooking
-			or phase in [Phase.COOKING, Phase.FINALE, Phase.FAREWELL, Phase.ENDED]) and player.health > 0.0
+			or phase in [Phase.FINALE, Phase.FAREWELL, Phase.ENDED]) and player.health > 0.0
 
 
 func _finish_defense_story() -> void:
 	AchievementBook.unlock("hall_defense")
+	Ch02State.flags.erase(RESELECT_CHECKPOINT)
+	Ch02State.set_flag("ch03.accepted_transaction",final_from_shutdown)
+	Ch02State.set_flag("ch03.life_supply_on",life_supply_on)
+	Ch02State.set_flag("ch03.core_stable",core_stable)
+	Ch02State.set_flag("ch03.extraction_on",extraction_on)
+	Ch02State.set_flag("ch03.after_battle_unlocked",true)
 	boss.end_valve_defense()
 	_clear_steam()
 	hall_music.stop()
@@ -1727,24 +1696,20 @@ func _finish_defense_story() -> void:
 	story_page.hide()
 	plate_clink.global_position = boss.global_position
 	plate_clink.play()
+	# Both choices lead to the same battle and post-battle conversation.
+	_restore_aftermath()
 	if final_from_shutdown:
-		_start_rebuild()
-	else:
-		_restore_aftermath()
+		show_notice("供热恢复 · 调查 W-C073 手稿匣")
 
 
+## 旧限时抢修流程：接受交易分支已改为直接进入结局（见 _begin_greed_ending），此处仅保留给既有阶段测试。
 func _start_rebuild() -> void:
-	boss.end_valve_defense()
-	boss_challenge = false
-	_clear_steam()
-	rebuild_step = 0
-	lamp_blackout = true
-	_dim_lights(3)
+	repair_steps = 0
+	repair_left = 25.0
 	_set_phase(Phase.REBUILD)
-	points.core.set_meta("title", "重新启动主核心")
+	points.core.set_meta("title","抢修生活供能")
 	close_panel()
-	show_notice("前往北端，按 F 重新启动主核心。")
-
+	show_notice("主核心失控！在 25 秒内完成三步抢修。")
 
 func _has_power_to_rebuild() -> bool:
 	return not overwhelmed_by_moxi and _has_repair_supply() and (
@@ -1758,18 +1723,27 @@ func _has_repair_supply() -> bool:
 
 
 func _rebuild_core() -> void:
-	rebuild_step = 3
+	if phase != Phase.REBUILD or repair_left <= 0: return
+	repair_steps += 1
+	if repair_steps < 3:
+		show_notice(["","关闭抽取阀","切换备用生活线路"][repair_steps])
+		_update_status()
+		return
+	repair_left = 0
+	life_supply_on = true
+	extraction_on = false
+	_refresh_core_lines()
+	core_stable = true
 	lamp_blackout = false
-	_restore_aftermath()
-	close_panel()
-	show_notice("供热恢复了。雪原的炉火重新亮了起来。")
-
+	story_page.hide()
+	show_notice("生活供能已恢复")
+	_begin_story_battle()
 
 func _restore_aftermath() -> void:
 	story_stage = 3
-	boss.reveal_magic_body()
-	boss.magic_material.emission = Color("ffc25c")
-	boss.spectral_material.set_shader_parameter("tint", Color("f5ae62"))
+	# 战后调查与终宴剧情里末席恢复完整外观（头部与餐罩帽都在）；
+	# 无头部的“魔力本体”只属于第二、三幕战斗演出，不能留到这一幕。
+	boss.restore_human_body()
 	boss.end_valve_defense()
 	boss.global_position = Vector3(0,0.1,-12.3)
 	boss.reset_physics_interpolation()
@@ -1777,148 +1751,236 @@ func _restore_aftermath() -> void:
 	pressure = 0.0
 	story_energy.hide()
 	$Architecture/MainRift.hide()
-	story_memory_box.hide()
+	story_memory_box.show()
+	if is_instance_valid(life_line): life_line.hide()
+	if is_instance_valid(extraction_line): extraction_line.hide()
 	lamp_blackout = false
-	proof_matched = true
-	_set_phase(Phase.REVEAL)
+	evidence_step = 0
+	_set_phase(Phase.AFTERMATH)
 	player.global_position = Vector3(4.5,0.15,-10.2)
 	player.reset_physics_interpolation()
 	camera.initialized = false
-	boss.face_speaker(player)
-	show_notice("回到末席身边。")
+	show_notice("调查 W-C073 手稿匣，或直接从归途之门离开。")
 
+func _inspect_final_evidence(id: String) -> void:
+	if evidence_step == 0 and id == "memory_box":
+		show_panel("W-C073 · 销毁令", "初代亲笔撤销末席的销毁命令。")
+		button("F  继续", func():
+			_dialogue([["奶蛙","他没有同意销毁你。"]], func():
+				evidence_step = 1; close_panel(); _set_phase(Phase.AFTERMATH)), true)
+	elif evidence_step == 1 and id == "rail":
+		show_panel("返程记录", "旧运输线路仍能修复。")
+		button("F  修复运输线路", func():
+			rail_pointer.rotation.y = 0.0
+			create_tween().tween_property(archive_cart, "position", points.rail.position, 1.0)
+			show_panel("初代的地图", "雪原与火山工坊都留下了初代寻找末席的记录。")
+			button("F  继续", func():
+				_dialogue([["奶蛙","他一直在找你。"]], func():
+					evidence_step = 2; close_panel(); _set_phase(Phase.AFTERMATH)), true), true)
+	elif evidence_step == 2 and id == "truth_lamp":
+		show_panel("最后手稿", "拖动滑条（或按 A / D）把锅气温度调到 45–60，再按 F 显现文字。\n锅气温度：20 / 85")
+		var heat := HSlider.new()
+		heat.min_value = 0
+		heat.max_value = 85
+		heat.step = 1
+		heat.value = 20
+		heat.custom_minimum_size = Vector2(0, 30)
+		heat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heat.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_style_heat_slider(heat)
+		actions.add_child(heat)
+		heat_slider = heat
+		heat.value_changed.connect(func(value): panel_body.text = "拖动滑条（或按 A / D）把锅气温度调到 45–60，再按 F 显现文字。\n锅气温度：%d / 85" % roundi(value))
+		button("F  显现手稿", func():
+			if heat.value < 45 or heat.value > 60:
+				panel_body.text = "温度不合适，请调整至 45–60。当前：%d" % roundi(heat.value)
+				return
+			proof_matched = true
+			evidence_step = 3
+			show_panel("最后手稿", "今日又走错了路。\n山下的人留我吃饭。他们说天气转凉，不如就在这里住下。\n我答应他们，明日再出发。\n只是这一趟，实在已经耽搁得太久。\n我怕它以为，我不回来了。")
+			button("F  交给末席", func():
+				close_panel()
+				_set_phase(Phase.REVEAL), true), true)
+		button("稍后修复", close_panel)
+
+
+func _adjust_heat_key(key: Key) -> bool:
+	# Keyboard fallback so the lamp puzzle is not mouse-only.
+	if not is_instance_valid(heat_slider) or not heat_slider.is_visible_in_tree():
+		return false
+	var direction := 0.0
+	if key in [KEY_A, KEY_LEFT]:
+		direction = -5.0
+	elif key in [KEY_D, KEY_RIGHT]:
+		direction = 5.0
+	if direction == 0.0:
+		return false
+	heat_slider.value = clampf(heat_slider.value + direction, heat_slider.min_value, heat_slider.max_value)
+	return true
+
+
+func _style_heat_slider(heat: HSlider) -> void:
+	heat.add_theme_stylebox_override("slider", _heat_bar_style(Color("2a1c13"), Color(Book.GOLD, 0.45)))
+	heat.add_theme_stylebox_override("grabber_area", _heat_bar_style(Color("a9753a"), Color("e6bb74")))
+	heat.add_theme_stylebox_override("grabber_area_highlight", _heat_bar_style(Color("d29b4e"), Color("ffe2a8")))
+	heat.add_theme_icon_override("grabber", _heat_grabber_icon(22, Color("f6e3bb"), Color("8a5a2b")))
+	heat.add_theme_icon_override("grabber_highlight", _heat_grabber_icon(24, Color("fff3d2"), Color("c2903f")))
+	heat.add_theme_icon_override("grabber_disabled", _heat_grabber_icon(22, Color("8a8375"), Color("4a443a")))
+
+
+func _heat_bar_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.border_color = border
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(5)
+	box.content_margin_top = 5
+	box.content_margin_bottom = 5
+	return box
+
+
+func _heat_grabber_icon(diameter: int, fill: Color, rim: Color) -> ImageTexture:
+	var image := Image.create(diameter, diameter, false, Image.FORMAT_RGBA8)
+	var radius := diameter * 0.5
+	for y in diameter:
+		for x in diameter:
+			var distance := Vector2(x + 0.5 - radius, y + 0.5 - radius).length()
+			var color := fill.lerp(rim, clampf((distance - radius + 3.5) / 3.0, 0.0, 1.0))
+			color.a = clampf(radius - 0.5 - distance, 0.0, 1.0)
+			image.set_pixel(x, y, color)
+	return ImageTexture.create_from_image(image)
 
 func _show_truth() -> void:
-	if new_story.menu_found and new_story.freight_read and not final_from_shutdown and not menu_delivered:
-		show_panel("初代的上菜单", "致末席：最后一道，等你上桌。")
-		button("将上菜单交给末席", func():
-			menu_delivered = true
-			_dialogue([["奶蛙", "他不是故意留下你的。你看，他给你留了这张上菜单。"], ["末席", "……原来他还记得。"]], _compact_last_dialogue), true)
-		button("直接与末席交谈", _compact_last_dialogue)
-	else: _compact_last_dialogue()
+	_dialogue([["末席","他……一直在找我？"],["奶蛙","嗯。"],["末席","可是，我已经等不到他了。"]], func(): close_panel(); _set_phase(Phase.FINALE))
 
-func _compact_last_dialogue() -> void:
-	_dialogue([["末席","那我现在算什么？"],["末席","他已经死了。我要等的人，再也不会来了。"]],func():
-		story_stage = 3
-		_set_phase(Phase.COOKING)
-		close_panel())
-
-
-func _open_kitchen() -> void:
-	_show_ingredients()
-
-
-func _show_ingredients() -> void:
-	show_panel("后厨 · 选两样食材", "没有指定食材，没有固定答案，也没有评分。")
-	var ingredients := PANTRY.duplicate()
-	for id in RunState.cooking_inventory.ingredient_ids():
-		if RunState.cooking_inventory.has_ingredient(id):
-			ingredients[id] = FoodData.ingredient_name(id)
-	for id in ingredients:
-		var mark := "✓  " if selected_ingredients.has(id) else ""
-		button(mark + ingredients[id], _choose_ingredient.bind(id))
-	var begin: Button = button("选择烹饪方式", _choose_meal_method, true)
-	begin.disabled = selected_ingredients.size() != 2
-	button("离开灶台", close_panel)
-
-
-func _choose_ingredient(id: String) -> void:
-	if selected_ingredients.has(id):
-		selected_ingredients.erase(id)
-	elif selected_ingredients.size() < 2:
-		selected_ingredients.append(id)
-	else:
-		show_notice("先取消一样，再换食材。")
-		return
-	_show_ingredients()
-
-
-func _choose_meal_method() -> void:
-	show_panel("后厨 · 烹饪方式", "挑一种你想用的做法，什么时候关火也由你决定。")
-	for method in ["煮", "煎", "焖"]:
-		button(method, _begin_meal.bind(method))
-	button("重选食材", _show_ingredients)
-
-
-func _begin_meal(method: String) -> void:
-	if selected_ingredients.size() != 2:
-		return
-	meal_method = method
-	meal_heat_bar = null
-	stove_glow.light_energy = 0.55
-	show_panel("最后一道料理", "奶蛙把两样食材放进锅里，慢慢" + method + "好。")
-	var name_edit := LineEdit.new()
-	name_edit.placeholder_text = "无名"
-	name_edit.hide()
-	actions.add_child(name_edit)
-	button("端上桌", _finish_meal.bind(true, name_edit), true)
-
-
-func _tick_meal_heat(delta: float) -> void:
-	var heat_rate := 24.0 if meal_method == "煎" else (11.0 if meal_method == "焖" else 16.0)
-	meal_heat = minf(100.0, meal_heat + delta * heat_rate)
-	meal_heat_bar.value = meal_heat
-	stove_glow.light_energy = lerpf(0.2, 1.55, meal_heat / 100.0)
-	panel_body.text = _meal_appearance()
-
-
-func _meal_appearance() -> String:
-	if meal_heat < PanHeat.COLD_LIMIT:
-		return "锅底刚开始发暖，水面还是平的。"
-	if meal_heat < PanHeat.WOK_HEAT:
-		return "边缘冒出小泡，白汽贴着锅沿。"
-	if meal_heat <= PanHeat.OVERHEAT_LIMIT:
-		return "锅里响起细密的气泡。勺子划过，留下一道浅痕。"
-	return "锅底的颜色深下去。灶边能闻到一点焦香。"
-
-
-func _stop_meal() -> void:
-	meal_heat_bar = null
-	stove_glow.light_energy = 0.13
-	show_panel("盛出来的菜", "做法 · " + meal_method + "\n\n" + _meal_appearance())
-	var name_edit := LineEdit.new()
-	name_edit.text = ""
-	name_edit.placeholder_text = "无名"
-	name_edit.max_length = 8
-	name_edit.custom_minimum_size.y = 40
-	name_edit.hide()
-	actions.add_child(name_edit)
-	button("端上桌", _finish_meal.bind(true, name_edit), true)
-
-
-
-func _finish_meal(serve: bool, name_edit: LineEdit) -> void:
-	stove_glow.light_energy = 0.13
-	meal_name = name_edit.text.strip_edges()
-	if meal_name.is_empty():
-		meal_name = "无名"
-	for id in selected_ingredients:
-		if not PANTRY.has(id):
-			RunState.cooking_inventory.take_ingredient(id)
-	RunState.save_progress()
-	meal_served = serve
-	if serve:
-		served_meal.reparent(player, false)
-		served_meal.position = Vector3(0.25, 1.0, -0.54)
-		served_meal.show()
-	points.last_seat.set_meta("title", "端上桌" if serve else "回到末席身边")
-	points.last_seat.get_node("Caption").text = points.last_seat.get_meta("title")
-	_set_phase(Phase.FINALE)
+func _begin_farewell(id: String) -> void:
+	pending_ending = id
+	final_resolved = true
+	story_stage = 3
 	close_panel()
+	_set_phase(Phase.FAREWELL)
+	# Show the restored hall before the shared epilogue; no cooking or extra errands.
+	_cinematic([
+		[Vector3(5.0, 2.8, -8.0), Vector3(0, 2.0, -12.3), 3.0],
+		[Vector3(6.8, 4.5, 10.0), Vector3(0, 1.0, -10.0), 4.0]
+	], "", _return_home)
 
 
 func _serve_or_taste() -> void:
-	if meal_served:
-		served_meal.reparent(self, false)
-		served_meal.position = Vector3(1.24, TABLE_TOP + 0.11, GUEST_SEAT.z - 0.68)
+	var gift := _take_random_gift()
+	_show_gift(gift)
+	RunState.save_progress()
 	_dialogue([
-		["奶蛙","吃饭吧。"],
-		["末席","你不准备给它一个名字吗？"],
-		["奶蛙","还没想好。"],
+		["奶蛙","给。包里翻出来的「%s」。" % String(gift.name)],
+		["末席","……给我的？"],
+		["奶蛙","嗯。先吃点东西吧。"],
 		["末席","我还能等他吗？"],
 		["奶蛙","当然可以。"],
 		["奶蛙","只是，你不用一直等了。"]
 	], _offer_taste)
+
+
+## 从奶蛙的背包里随机拿一样吃的（食材或料理），并从背包里扣掉这一份。
+## 背包空着时，退回后厨常备的焦面包边 / 雪水。
+func _take_random_gift() -> Dictionary:
+	var inv := RunState.cooking_inventory
+	var pool: Array[Dictionary] = []
+	for id in inv.ingredient_ids():
+		pool.append({"kind":"ingredient", "id":id, "name":FoodData.ingredient_name(id)})
+	for id in inv.dish_ids():
+		pool.append({"kind":"dish", "id":id, "name":FoodData.dish_name(id)})
+	if not pool.is_empty():
+		var picked: Dictionary = pool[randi() % pool.size()]
+		if picked.kind == "dish":
+			inv.take_dish(picked.id)
+		else:
+			inv.take_ingredient(picked.id)
+		return picked
+	var fallback: Array = PANTRY.keys()
+	var fallback_id := String(fallback[randi() % fallback.size()])
+	return {"kind":"ingredient", "id":fallback_id, "name":String(PANTRY[fallback_id])}
+
+
+## 把随手拿出来的东西托到手里，再摆到末席面前。
+func _show_gift(gift: Dictionary) -> void:
+	if is_instance_valid(gift_item):
+		gift_item.queue_free()
+	gift_item = Node3D.new()
+	add_child(gift_item)
+	_build_gift_item(gift)
+	var hand_at := player.global_position + Vector3(-0.34, 1.02, 0.0)
+	var table_at := Vector3(1.24, TABLE_TOP + 0.01, GUEST_SEAT.z - 0.68)
+	gift_item.global_position = hand_at
+	create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT).tween_property(gift_item, "global_position", table_at, 0.8)
+
+
+func _build_gift_item(gift: Dictionary) -> void:
+	if gift.kind == "dish":
+		var dish_color := FoodData.dish_color(gift.id)
+		if dish_color == Color(1, 1, 1):
+			var recipe: Dictionary = FoodData.BattleRecipes.RECIPE_DETAILS.get(gift.id, {})
+			dish_color = Color(String(recipe.get("color", "e8b455")))
+		var food := MeshInstance3D.new()
+		var sphere := SphereMesh.new()
+		sphere.radius = 0.075
+		sphere.height = 0.12
+		food.mesh = sphere
+		food.position.y = 0.085
+		food.material_override = _gift_material(dish_color)
+		gift_item.add_child(food)
+		return
+	var id := String(gift.id)
+	var path := String(IngredientPickup.MODEL_PATHS.get(id, FoodData.ingredient_model(id)))
+	if not path.is_empty() and ResourceLoader.exists(path):
+		var scene := load(path) as PackedScene
+		if scene != null:
+			var holder := Node3D.new()
+			gift_item.add_child(holder)
+			var model := scene.instantiate() as Node3D
+			if model != null:
+				holder.add_child(model)
+				if _fit_gift_model(holder):
+					return
+			gift_item.remove_child(holder)
+			holder.queue_free()
+	var color := FoodData.ingredient_color(id)
+	if color == Color(1, 1, 1):
+		color = Color("bfe0ee") if id == "water" else Color("d8a45c")
+	var part := MeshInstance3D.new()
+	var lump := SphereMesh.new()
+	lump.radius = 0.07
+	lump.height = 0.12
+	part.mesh = lump
+	part.position.y = 0.06
+	part.material_override = _gift_material(color)
+	gift_item.add_child(part)
+
+
+func _gift_material(color: Color) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.52
+	return material
+
+
+## 食材模型按最长边缩到掌心大小，底面落在原点，好摆在桌上。
+func _fit_gift_model(holder: Node3D) -> bool:
+	var bounds := AABB()
+	var first := true
+	var to_root := gift_item.global_transform.affine_inverse()
+	for node in holder.find_children("*", "MeshInstance3D", true, false):
+		var mesh_node := node as MeshInstance3D
+		if mesh_node.mesh == null:
+			continue
+		var box: AABB = to_root * mesh_node.global_transform * mesh_node.get_aabb()
+		bounds = box if first else bounds.merge(box)
+		first = false
+	if first:
+		return false
+	var factor := 0.18 / maxf(0.001, bounds.size[bounds.size.max_axis_index()])
+	holder.scale = Vector3.ONE * factor
+	holder.position = Vector3(-bounds.get_center().x * factor, -bounds.position.y * factor, -bounds.get_center().z * factor)
+	return true
 
 
 func _offer_taste() -> void:
@@ -1928,32 +1990,16 @@ func _offer_taste() -> void:
 
 func _taste() -> void:
 	final_resolved = true
+	# 拒绝交易路线只有「正直善良」一个结局（调查与否都并入此结局）。
+	pending_ending = "upright"
 	_play_tasting()
 	close_panel()
 	_release_bowl()
-	_dialogue([["肯德齐 · 通话管", "你那边吃完了吗？食堂还给你留着饭。"]], func():
-		close_panel()
-		_set_phase(Phase.FAREWELL)
-		_leave_chair()
-		_cinematic([
-			[Vector3(3.6,2.0,-12.0), reserved_chair.global_position+Vector3.UP*0.8, 3.0],
-			[Vector3(7.0,4.5,-4.5), Vector3(0,1.0,-10), 5.0]
-		], "", _fade_to_story_ending))
-
+	_leave_chair()
+	_begin_farewell(pending_ending)
 
 func _fade_to_story_ending() -> void:
-	player.set_physics_process(false)
-	camera.cinematic_locked = true
-	story_fade = ColorRect.new()
-	story_fade.color = Color(0,0,0,0)
-	story_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(story_fade)
-	story_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var fade := create_tween()
-	fade.tween_property(story_fade,"color:a",1.0,2.4)
-	fade.tween_callback(func():
-		story_fade.queue_free()
-		_ending("atonement" if final_from_shutdown else ("true_feast" if menu_delivered else "upright")))
+	_return_home()
 
 
 func _play_tasting() -> void:
@@ -1972,48 +2018,149 @@ func _play_tasting() -> void:
 
 
 func _release_bowl() -> void:
-	# Keep the host at the table; the glow subsides instead of removing the host.
 	VisualFX.burst(self,boss.global_position+Vector3.UP*1.1,Color("ffe3a0"),1.3)
-	VisualFX.sound(self,boss.global_position,"gold")
 	boss.final_bowl_pose = true
-	if meal_served:
-		var bowl_target: Vector3 = boss.global_position + Vector3.UP * 1.30 + boss.model.global_basis.z.normalized() * 0.78
-		create_tween().tween_property(served_meal, "global_position", bowl_target, 0.9).set_trans(Tween.TRANS_SINE)
-	if is_instance_valid(boss.magic_material):
-		create_tween().tween_property(boss.magic_material,"emission_energy_multiplier",0.50,3.0)
-	var seat_mark := VisualFX.sigil(reserved_chair,1.18,Color("ffd989"),Vector3.UP*0.07,0.9)
-	seat_mark.name = "LastSeatMagic"
-	Ch02State.set_flag("ch03.magic_left_in_core",true)
-
+	boss.release_magic_body(reserved_chair.global_position + Vector3.UP * 0.7)
+	if proof_matched and core_stable:
+		VisualFX.burst(self,player.global_position + Vector3.UP,Color("ffe3a0"),1.1)
+	Ch02State.set_flag("ch03.magic_left_in_core",not final_from_shutdown)
+	Ch02State.set_flag("ch03.magic_lost",final_from_shutdown)
 
 func _return_home() -> void:
-	if not final_resolved:
-		_ending("confused")
-	else:
-		_ending("atonement" if final_from_shutdown else "upright")
+	_ending(pending_ending if final_resolved else "upright")
 
 
 func _ending(id: String) -> void:
 	if not selected_ending.is_empty():
 		return
-	selected_ending = id
+	selected_ending = id if id in ["opening","upright"] else "upright"
+	if panel.visible:
+		close_panel()
 	_set_phase(Phase.ENDED)
-	Ch02State.set_flag("journey.ending", id)
+	Ch02State.flags.erase(RESELECT_CHECKPOINT)
+	Ch02State.set_flag("journey.ending", selected_ending)
+	Ch02State.set_flag("ch03.life_supply_on",life_supply_on)
+	Ch02State.set_flag("ch03.core_stable",core_stable)
+	Ch02State.set_flag("ch03.extraction_on",extraction_on)
 	if not RunState.completed_chapters.has("third"):
 		RunState.completed_chapters.append("third")
 	RunState.save_progress()
-	if id == "feast":
-		_pull_guest_chair()
-		$Architecture/MainRift.hide()
-		_light_named_seats()
-		show_panel("开席","奶蛙成为新的终宴囚徒。")
-	elif id == "confused":
-		show_panel("糊涂的胜利","异界得救，末席仍未解脱。")
-	elif id == "true_feast":
-		show_panel("真正的终宴 · 补席", "最后一道料理，终于有人一起吃了。")
+	player.velocity = Vector3.ZERO
+	ending_player_mode = player.process_mode
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	camera.cinematic_locked = true
+	hint.hide()
+	status.hide()
+	minimap.hide()
+	combat_hud.hide()
+	if is_instance_valid(objective_hud): objective_hud.hide()
+	_play_final_credits()
+
+func _play_final_credits() -> void:
+	_resume_hall_music()
+	ending_presentation = preload("res://scripts/ch03_ending.gd").new()
+	add_child(ending_presentation)
+	if selected_ending == "opening":
+		ending_presentation.play(selected_ending, _return_to_menu, _restart_journey, _reselect_final_choice)
 	else:
-		show_panel("赎罪" if id == "atonement" else "正直善良", "")
-	button("返回冒险时序", _return_to_menu, true)
+		ending_presentation.play(selected_ending, _return_to_menu)
+
+
+## Retry the transaction, not the chapter. No earlier inventory or story progress is reset.
+func _reselect_final_choice() -> void:
+	if selected_ending != "opening" or not is_instance_valid(ending_presentation):
+		return
+	var previous_flags := Ch02State.flags.duplicate(true)
+	var previous_completed := RunState.completed_chapters.duplicate()
+	var previous_chapter := RunState.chapter_id
+	var checkpoint := {
+		"read_seats": new_story.read_seats.duplicate(true),
+		"restored_memories": new_story.restored_memories.duplicate(true),
+		"freight_read": new_story.freight_read,
+		"manuscript_read": new_story.manuscript_read,
+		"position": player.global_position,
+		"rotation": player.rotation,
+		"yaw": camera.yaw,
+	}
+	for key in ["journey.ending", "ch03.accepted_transaction", "ch03.life_supply_on",
+			"ch03.core_stable", "ch03.extraction_on", "ch03.after_battle_unlocked",
+			"ch03.resume_after_battle", "ch03.magic_left_in_core", "ch03.magic_lost"]:
+		Ch02State.flags.erase(key)
+	Ch02State.flags[RESELECT_CHECKPOINT] = checkpoint
+	RunState.completed_chapters.erase("third")
+	RunState.chapter_id = "third"
+	if RunState.save_progress() != OK:
+		Ch02State.flags = previous_flags
+		RunState.saved_ch02_flags = previous_flags.duplicate(true)
+		RunState.completed_chapters.assign(previous_completed)
+		RunState.chapter_id = previous_chapter
+		ending_presentation.show_choice_error("存档未能更新，请重试。")
+		return
+	var old_layer := ending_presentation
+	ending_presentation = null
+	old_layer.hide()
+	old_layer.queue_free()
+	player.process_mode = ending_player_mode
+	_resume_final_choice(checkpoint)
+
+
+func _resume_final_choice(checkpoint: Dictionary) -> void:
+	# Also supports re-opening Chapter 3 after saving a re-selection.
+	selected_ending = ""
+	pending_ending = "upright"
+	final_resolved = false
+	final_from_shutdown = false
+	life_supply_on = true
+	core_stable = false
+	extraction_on = true
+	lamp_blackout = false
+	repair_left = 0.0
+	repair_steps = 0
+	shutdown_turns = 0
+	story_stage = 0
+	proof_matched = false
+	evidence_step = 0
+	menu_delivered = false
+	opening_seen = true
+	host_revealed = true
+	new_story.stage = 4
+	new_story.read_seats = checkpoint.get("read_seats", {}).duplicate(true)
+	new_story.restored_memories = checkpoint.get("restored_memories", {}).duplicate(true)
+	new_story.freight_read = bool(checkpoint.get("freight_read", false))
+	new_story.manuscript_read = bool(checkpoint.get("manuscript_read", false))
+	for index in new_story.read_seats:
+		if int(index) >= 0 and int(index) < dish_covers.size() and not dish_covers[int(index)].has_meta("opened"):
+			_lift_cover(int(index))
+	player.global_position = checkpoint.get("position", player.global_position)
+	player.rotation = checkpoint.get("rotation", player.rotation)
+	player.velocity = Vector3.ZERO
+	player.reset_physics_interpolation()
+	camera.yaw = float(checkpoint.get("yaw", camera.yaw))
+	camera.current = true
+	camera.initialized = false
+	camera.cinematic_locked = false
+	story_page.hide()
+	story_energy.show()
+	_refresh_core_lines()
+	_set_reality_rift(Vector3(0,4.7,-62),0.8)
+	get_tree().paused = false
+	_set_phase(Phase.OFFER)
+	boss.face_speaker(player)
+	_dim_lights(rejected_courses)
+	_resume_hall_music()
+	status.show()
+	minimap.show()
+	_offer_choices()
+
+
+func _restart_journey() -> void:
+	if selected_ending != "opening":
+		return
+	# Existing new-adventure initializer preserves the chosen name and clears the run.
+	RunState.begin_new_adventure(RunState.player_name if RunState.has_profile() else "奶蛙")
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file("res://scenes/entry_prologue.tscn")
 
 
 func _return_to_menu() -> void:
@@ -2033,7 +2180,8 @@ func prepare_checkpoint_respawn() -> void:
 		_stop_act1()
 		_clear_steam()
 		_clear_copied_buffs()
-		_set_phase(Phase.OFFER)
+		_set_phase(Phase.DEFENSE)
+		_resume_hall_music()
 
 func after_checkpoint_respawn() -> void:
 	if _checkpoint_boss_retry:
@@ -2051,22 +2199,20 @@ func _update_status() -> void:
 		boss_health_bar.value = boss.health
 		core_pressure_bar.value = pressure
 		defense_cue.text = _defense_prompt()
-		fighter_health.text = "体力 %d / %d" % [ceili(player.health), int(player.max_health)]
 	match phase:
 		Phase.ARRIVAL: status.text = "靠近末席 · 按 F 对话"
 		Phase.INVESTIGATE: status.text = new_story.objective() + "\nJ · 旅途手记"
-		Phase.OFFER: status.text = "未完成的约定 · 与末席交谈"
+		Phase.OFFER: status.text = "最后的交易 · 前往主核心"
 		Phase.DEFENSE:
 			status.text = _defense_prompt()
 			if not copied_buff.is_empty():
 				status.text += "\n复刻 · " + copied_buff
-		Phase.SHUTDOWN: status.text = "汇聚能源  %d / 3" % shutdown_turns
-		Phase.REBUILD: status.text = "去主核心，把灯重新点起来。"
-		Phase.AFTERMATH: status.text = "调查 W-C073 手稿匣"
+		Phase.SHUTDOWN: status.text = "关闭生活供能线路"
+		Phase.REBUILD: status.text = "抢修 %d/3 · 剩余 %d 秒" % [repair_steps,ceili(repair_left)]
+		Phase.AFTERMATH: status.text = "战后证据 %d/3" % evidence_step
 		Phase.REVEAL: status.text = "回到末席身旁"
-		Phase.COOKING: status.text = "从前厅往西，去后厨灶台。"
-		Phase.FINALE: status.text = "回到末席身边。"
-		Phase.FAREWELL: status.text = "去长桌尽头的窄门回家。"
+		Phase.FINALE: status.text = "在末席身旁坐下，递上背包里的东西"
+		Phase.FAREWELL: status.text = "踏上归途"
 		Phase.ENDED: status.text = "终宴之后"
 	if is_instance_valid(objective_hud): objective_hud.refresh()
 
@@ -2086,53 +2232,48 @@ func _nearby_prompt() -> String:
 	return "F  " + String(nearest.get_meta("title"))
 
 
-func _request_guide() -> void:
-	if phase == Phase.DEFENSE and is_instance_valid(later_acts) and not later_acts.completed:
-		show_notice(later_acts.cue)
-		return
-	var target_id := ""
+func _guide_point_id() -> String:
 	match phase:
-		Phase.ARRIVAL: target_id = "final_boss"
-		Phase.INVESTIGATE: target_id = new_story.guide()
-		Phase.OFFER: target_id = "final_boss"
+		Phase.ARRIVAL, Phase.REVEAL: return "final_boss"
+		Phase.OFFER: return "core"
+		Phase.INVESTIGATE: return new_story.guide()
+		Phase.SHUTDOWN, Phase.REBUILD: return "core"
+		Phase.AFTERMATH: return ["memory_box","rail","truth_lamp"][mini(evidence_step,2)]
+		Phase.FINALE: return "last_seat"
 		Phase.DEFENSE:
-			if overwhelmed_by_moxi:
-				show_notice("末席的屏障还在，主核心的压力正往上升。")
-			elif boss_challenge:
-				target_id = "challenge_plate"
-			elif pressure_stage == 1 and battle_served == 2:
-				target_id = "anchor_east"
-			elif vent_ready:
-				target_id = DEFENSE_VALVE if pressure_stage == 0 else "anchor_north"
-			elif pressure_stage == 2:
-				show_notice("躲开末席的两次扑击，等它落地。")
-		Phase.SHUTDOWN, Phase.REBUILD: target_id = "core"
-		Phase.AFTERMATH: target_id = "memory_box"
-		Phase.REVEAL: target_id = "final_boss" if proof_matched else "truth_lamp"
-		Phase.COOKING: target_id = "kitchen"
-		Phase.FINALE: target_id = "last_seat"
-		Phase.FAREWELL: target_id = "door"
-	if target_id.is_empty():
+			if not overwhelmed_by_moxi and not is_instance_valid(later_acts):
+				if boss_challenge: return "challenge_plate"
+				if vent_ready: return DEFENSE_VALVE
+	return ""
+
+func _request_guide() -> void:
+	var target_id := _guide_point_id()
+	if target_id.is_empty() or not points.has(target_id) or not points[target_id].visible:
+		if phase == Phase.DEFENSE:
+			show_notice(_defense_prompt())
 		return
 	guide_target = points[target_id]
-	guide_time = 2.8
+	guide_time = 8.0
+	magic_guide.set_target(guide_target)
+	magic_guide.restart()
 	_sync_guidance(0.0)
-
 
 func _sync_guidance(delta: float) -> void:
 	guide_time = maxf(0.0, guide_time - delta)
-	var guiding := guide_time > 0.0 and is_instance_valid(guide_target) and not panel.visible and not seated
-	guide_light.visible = guiding
+	var guiding: bool = guide_time > 0.0 and not course_reveal_active and not panel.visible and not seated and not map_open and not design_view and not cinematic_active and travel_menu.page.is_empty()
 	if guiding:
-		guide_light.global_position = guide_target.global_position + Vector3.UP * 0.85
-		guide_light.light_energy = 1.3 * smoothstep(0.0, 0.65, guide_time)
+		var target_id := _guide_point_id()
+		guide_target = points.get(target_id)
+		guiding = is_instance_valid(guide_target) and guide_target.visible
+	if is_instance_valid(magic_guide):
+		magic_guide.set_target(guide_target if guiding else null)
 	journal.visible = not seated and map_open
 	for id in points:
 		var point: Node3D = points[id]
 		if not point.visible or point.has_meta("banquet_point"):
 			continue
 		var valve_ready: bool = phase == Phase.DEFENSE and not boss_challenge and ((vent_ready and id == DEFENSE_VALVE and pressure_stage == 0) or (pressure_stage == 1 and battle_served == 2 and id == "anchor_east") or (pressure_stage == 2 and vent_ready and id == "anchor_north"))
-		var guide_ring := guiding and point == guide_target and phase != Phase.DEFENSE
+		var guide_ring: bool = guiding and point == guide_target and phase != Phase.DEFENSE
 		var host_ready: bool = id == "final_boss" and phase in [Phase.ARRIVAL, Phase.INVESTIGATE, Phase.REVEAL] and opening_seen and not panel.visible
 		point.get_node("InteractionRing").visible = valve_ready or guide_ring or host_ready
 		var label := point.get_node_or_null("Caption") as Label3D
@@ -2160,7 +2301,15 @@ func _refresh_valve_markers() -> void:
 func _dim_lights(rows: int, shutdown := false) -> void:
 	if lighting_tween != null:
 		lighting_tween.kill()
-	lighting_tween = hall_state.apply_lighting(rows, shutdown)
+	if not shutdown and phase in [Phase.INVESTIGATE, Phase.OFFER]:
+		var count := 0
+		for cover in dish_covers:
+			if cover.has_meta("opened"):
+				count += 1
+		course_lighting_count = count
+		lighting_tween = hall_state.apply_reveal_lighting(count, 4)
+	else:
+		lighting_tween = hall_state.apply_lighting(rows, shutdown)
 
 func _build_props() -> void:
 	var cart := Node3D.new()
@@ -2198,9 +2347,6 @@ func _build_props() -> void:
 	_box(bowl, Vector3(0.34, 0.045, 0.34), Vector3(0, -0.025, 0), Color("89523a"))
 	bowl.position = Vector3(1.24, TABLE_TOP + 0.1, GUEST_SEAT.z + 0.74)
 	bowl.hide()
-	served_meal = bowl.duplicate() as MeshInstance3D
-	add_child(served_meal)
-	served_meal.hide()
 	challenge_dish = bowl.duplicate() as MeshInstance3D
 	challenge_dish.position = CouncilArena.SERVING + Vector3(0, 0.88, 1.35)
 	add_child(challenge_dish)
@@ -2508,7 +2654,7 @@ func _box(parent: Node3D, size_: Vector3, where: Vector3, color: Color) -> MeshI
 	return item
 
 func _light_named_seats() -> void:
-	for i in (seat_lights.size() if selected_ending == "feast" else seat_lights.size() - 1):
+	for i in seat_lights.size() - 1:
 		var plate := seat_lights[i]
 		create_tween().tween_callback(func():
 			if lamp_blackout:
@@ -2574,12 +2720,15 @@ func _open_panel(title_: String, body_: String, speech: bool, reading := false, 
 	camera.cinematic_locked=true
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	panel_title.text = title_
-	# Keep the story verbatim; collapse only layout whitespace for reading.
+	# Keep the story verbatim. Reading view keeps paragraph breaks so long
+	# manuscript pages stay readable; only trim excess blank lines.
 	var display_text := body_.replace("\r\n", "\n").replace("\r", "\n")
 	if reading:
-		while display_text.contains("\n\n"):
-			display_text = display_text.replace("\n\n", "\n")
+		while display_text.contains("\n\n\n"):
+			display_text = display_text.replace("\n\n\n", "\n\n")
+		display_text = display_text.strip_edges()
 	panel_body.text = display_text
+	heat_slider = null
 	for child in actions.get_children(): actions.remove_child(child); child.queue_free()
 	panel.show()
 	if reading:
@@ -2645,9 +2794,6 @@ func button(text_: String,callback: Callable,primary := false):
 	return b
 
 func close_panel():
-	if new_story.stage > 0 or phase != Phase.INVESTIGATE:
-		_stop_course_music()
-	investigation.warming = false
 	player.visual_root.visible=true
 	player.input_latch = true
 	panel.hide()
@@ -2741,6 +2887,69 @@ func _build_lighting():
 		add_child(lamp)
 		if data[0].z == -36 + CouncilArena.CORE_SHIFT.z: core_light = lamp
 
+func _show_player_status() -> bool:
+	return not cinematic_active and not course_reveal_active and not panel.visible and not map_open and not design_view \
+		and travel_menu.page.is_empty() and not get_tree().paused \
+		and phase != Phase.ENDED
+
+
+func _build_player_status(meter: Control) -> void:
+	const HudStyle := preload("res://scripts/hud.gd")
+	player_status_frame = PanelContainer.new()
+	player_status_frame.name = "BanquetPlayerStatus"
+	player_status_frame.position = Vector2(26, 23)
+	player_status_frame.custom_minimum_size.x = 246
+	player_status_frame.add_theme_stylebox_override("panel", HudStyle._snow_frame(Color("302019ea"), Color("c49464")))
+	ui.add_child(player_status_frame)
+	player_status_frame.minimum_size_changed.connect(player_status_frame.reset_size.call_deferred)
+	player_status_stack = VBoxContainer.new()
+	player_status_stack.add_theme_constant_override("separation", 8)
+	player_status_frame.add_child(player_status_stack)
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 8)
+	player_status_stack.add_child(heading)
+	heading.add_child(HudStyle.chapter_emblem_label("third", 21))
+	heading.add_child(Book.label(RunState.player_name if RunState.has_profile() else "奶蛙", 18, Color("f4e8cc")))
+	var rule := ColorRect.new()
+	rule.color = Color("c79a7066")
+	rule.custom_minimum_size.y = 1
+	player_status_stack.add_child(rule)
+	var life := VBoxContainer.new()
+	life.add_theme_constant_override("separation", 4)
+	player_status_stack.add_child(life)
+	var row := HBoxContainer.new()
+	life.add_child(row)
+	var caption := Book.label("♥  生命", 15, Color("ffd9ce"))
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(caption)
+	player_health_label = Book.label("", 13, Color("eec9c3"))
+	row.add_child(player_health_label)
+	player_health_bar = ProgressBar.new()
+	player_health_bar.show_percentage = false
+	player_health_bar.custom_minimum_size.y = 6
+	player_health_bar.add_theme_stylebox_override("background", Book.style(Color("49313f"), Color("49313f"), 0))
+	player_health_bar.add_theme_stylebox_override("fill", Book.style(Color("d88082"), Color("d88082"), 0))
+	life.add_child(player_health_bar)
+	meter.reparent(player_status_stack, false)
+	meter.use_snow_row()
+	player.pan_heat.attach_volcano_meter(player_status_stack)
+	HudStyle.make_status_mouse_transparent(player_status_frame)
+	player.health_changed.connect(_refresh_player_health)
+	_refresh_player_health(player.health, player.max_health)
+
+
+func _refresh_player_health(current: float, maximum: float) -> void:
+	player_health_bar.max_value = maximum
+	player_health_bar.value = clampf(current, 0.0, maximum)
+	player_health_label.text = "%d / %d" % [ceili(maxf(current, 0.0)), roundi(maximum)]
+
+
+func _layout_player_objective() -> void:
+	if is_instance_valid(objective_hud) and is_instance_valid(player_status_frame):
+		objective_hud.position = player_status_frame.position + Vector2(0, player_status_frame.size.y + 16.0)
+		objective_hud.set_tracker_width(player_status_frame.size.x)
+
+
 func _build_combat_hud() -> void:
 	combat_hud = PanelContainer.new()
 	combat_hud.add_theme_stylebox_override("panel", Book.style(Color(0.06, 0.083, 0.09, 0.89), Color(Book.GOLD, 0.38), 8))
@@ -2763,8 +2972,6 @@ func _build_combat_hud() -> void:
 	defense_cue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	defense_cue.custom_minimum_size.x = 220
 	footer.add_child(defense_cue)
-	fighter_health = Book.label("", 13, Book.CREAM)
-	footer.add_child(fighter_health)
 	combat_hud.hide()
 
 
@@ -2806,11 +3013,10 @@ func _build_ui():
 	journal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	journal.hide()
 	_build_combat_hud()
-	guide_light = OmniLight3D.new()
-	guide_light.light_color = Color("ffd391")
-	guide_light.omni_range = 3.3
-	guide_light.hide()
-	add_child(guide_light)
+	magic_guide = preload("res://scripts/ch03_magic_guide.gd").new()
+	magic_guide.name = "BanquetMagicGuide"
+	magic_guide.setup(self)
+	add_child(magic_guide)
 	book_glow = OmniLight3D.new()
 	book_glow.light_color = Color("efb54f")
 	book_glow.omni_range = 3.4
@@ -2820,7 +3026,7 @@ func _build_ui():
 	var col=VBoxContainer.new(); col.add_theme_constant_override("separation",12); journal.add_child(col)
 	col.add_child(Book.label("✧  料理手记",18,Book.GOLD))
 	status=Book.paragraph("",17,Book.CREAM); status.custom_minimum_size.x=200; col.add_child(status)
-	minimap=MapView.new(); minimap.hall=self; minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); minimap.offset_left=-286; minimap.offset_right=-26; minimap.offset_top=22; minimap.offset_bottom=308; ui.add_child(minimap)
+	minimap=MapView.new(); minimap.hall=self; minimap.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); minimap.offset_left=-286; minimap.offset_right=-26; minimap.offset_top=70; minimap.offset_bottom=356; ui.add_child(minimap)
 	hint=Book.label("",21); hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); hint.offset_left=-440; hint.offset_right=440; hint.offset_top=-95; hint.offset_bottom=-55; hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; hint.add_theme_constant_override("outline_size",7); hint.add_theme_color_override("font_outline_color",Color("08121d")); ui.add_child(hint)
 	var controls=Book.label("F 交互   G 引路   M 地图   Tab 背包",15,Book.MUTED); controls.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); controls.offset_left=-450; controls.offset_right=450; controls.offset_top=-40; controls.offset_bottom=-15; controls.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; ui.add_child(controls)
 	notice=Book.paragraph("",17,Book.CREAM); notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP); notice.offset_left=-330; notice.offset_right=330; notice.offset_top=145; notice.offset_bottom=195; notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER; notice.add_theme_constant_override("outline_size",5); notice.add_theme_color_override("font_outline_color",Color("07151c")); ui.add_child(notice)
@@ -2898,6 +3104,20 @@ func _build_cinematic_props() -> void:
 		mat.emission = Color("9269ff")
 		mat.emission_energy_multiplier = 2.0
 	story_energy.hide()
+	life_line = Node3D.new()
+	extraction_line = Node3D.new()
+	for line in [life_line, extraction_line]:
+		add_child(line)
+		line.global_position = points.core.global_position
+		var color := Color("71dfc3") if line == life_line else Color("b66bff")
+		var side := -1.0 if line == life_line else 1.0
+		for j in 4:
+			var path_mesh := _box(line, Vector3(2.0,0.035,0.13),Vector3(side*(1.1+j*2.1),0.12,0.6),color)
+			var material := path_mesh.material_override as StandardMaterial3D
+			material.emission_enabled = true
+			material.emission = color
+			material.emission_energy_multiplier = 1.75
+		line.hide()
 	var rift_anchor := $Architecture/MainRift as Node3D
 	for child in rift_anchor.get_children():
 		if child is Node3D:
@@ -3000,6 +3220,115 @@ func _finish_cinematic() -> void:
 	if is_instance_valid(objective_hud): objective_hud.refresh()
 
 
+
+# In-place flashback: no scene switch, no progress reset and no change to the
+# golden-recipe transaction. Original CG audio replaces the hall track briefly.
+func play_last_seat_birth(done: Callable) -> void:
+	if is_instance_valid(birth_cg_layer):
+		return
+	var stream := load("res://assets/cinematics/last_seat_birth.ogv") as VideoStream
+	if stream == null:
+		push_warning("Last Seat birth CG unavailable; continuing story.")
+		done.call()
+		return
+	birth_cg_done = done
+	birth_cg_finishing = false
+	birth_cg_playing = false
+	cinematic_active = true
+	cinematic_saved_mode = player.process_mode
+	player.velocity = Vector3.ZERO
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	camera.cinematic_locked = true
+	hint.hide()
+	minimap.hide()
+	status.hide()
+	if is_instance_valid(objective_hud): objective_hud.hide()
+	birth_cg_saved_music = hall_music.volume_db
+	_fade_hall_music(-60.0, 0.45)
+	birth_cg_layer = CanvasLayer.new()
+	birth_cg_layer.name = "LastSeatBirthCG"
+	birth_cg_layer.layer = 100
+	add_child(birth_cg_layer)
+	birth_cg_root = ColorRect.new()
+	birth_cg_root.color = Color.BLACK
+	birth_cg_root.modulate.a = 0.0
+	birth_cg_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	birth_cg_layer.add_child(birth_cg_root)
+	birth_cg_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var aspect := AspectRatioContainer.new()
+	aspect.ratio = 16.0 / 9.0
+	aspect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	birth_cg_root.add_child(aspect)
+	aspect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	birth_cg_video = VideoStreamPlayer.new()
+	birth_cg_video.expand = true
+	birth_cg_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	birth_cg_video.stream = stream
+	birth_cg_video.volume_db = -3.0
+	aspect.add_child(birth_cg_video)
+	birth_cg_video.hide()
+	birth_cg_video.finished.connect(_finish_last_seat_birth)
+	var skip := Button.new()
+	skip.text = "F  跳过回忆"
+	skip.focus_mode = Control.FOCUS_NONE
+	skip.custom_minimum_size = Vector2(154, 42)
+	birth_cg_root.add_child(skip)
+	skip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	skip.position = Vector2(birth_cg_root.size.x - 178, 24)
+	skip.offset_left = -178
+	skip.offset_right = -24
+	skip.offset_top = 24
+	skip.offset_bottom = 66
+	skip.hide()
+	skip.pressed.connect(_finish_last_seat_birth)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var intro := create_tween()
+	intro.tween_property(birth_cg_root, "modulate:a", 1.0, 0.45)
+	await intro.finished
+	if birth_cg_finishing or not is_instance_valid(birth_cg_video): return
+	birth_cg_video.show()
+	birth_cg_video.play()
+	birth_cg_playing = true
+	skip.show()
+	# Missing/broken playback must not leave the investigation blocked.
+	await get_tree().create_timer(3.0).timeout
+	if is_instance_valid(birth_cg_video) and not birth_cg_finishing and birth_cg_video.stream_position < 0.05:
+		_finish_last_seat_birth()
+		return
+	await get_tree().create_timer(18.0).timeout
+	if is_instance_valid(birth_cg_video) and not birth_cg_finishing:
+		_finish_last_seat_birth()
+
+
+func _finish_last_seat_birth() -> void:
+	if not is_instance_valid(birth_cg_layer) or birth_cg_finishing:
+		return
+	birth_cg_finishing = true
+	birth_cg_playing = false
+	var tail := create_tween().set_parallel(true)
+	tail.tween_property(birth_cg_video, "modulate:a", 0.0, 0.25)
+	tail.tween_property(birth_cg_video, "volume_db", -60.0, 0.25)
+	await tail.finished
+	birth_cg_video.stop()
+	_fade_hall_music(birth_cg_saved_music, 0.7)
+	var outro := create_tween()
+	outro.tween_property(birth_cg_root, "modulate:a", 0.0, 0.45)
+	await outro.finished
+	birth_cg_layer.queue_free()
+	birth_cg_layer = null
+	birth_cg_root = null
+	birth_cg_video = null
+	cinematic_active = false
+	player.process_mode = cinematic_saved_mode
+	player.input_latch = true
+	camera.cinematic_locked = false
+	minimap.visible = not seated
+	status.show()
+	if is_instance_valid(objective_hud): objective_hud.refresh()
+	var done := birth_cg_done
+	birth_cg_done = Callable()
+	if done.is_valid(): done.call()
+
 func _opening_cinematic() -> void:
 	if phase != Phase.ARRIVAL or opening_seen:
 		return
@@ -3030,15 +3359,12 @@ func _opening_cinematic() -> void:
 	player.rotation.y = 0.0
 	player.reset_physics_interpolation()
 	boss.face_speaker(player)
-	# Open the existing settings before the long-table shots.
-	for i in range(1,dish_covers.size()):
-		dish_covers[i].position.y += 0.35
-		dish_covers[i].rotation_degrees.x = -55.0
+	# All lids stay closed until the player reveals each memory.
 	_fade_hall_music(-24.0,4.0)
 	_cinematic([
 		[Vector3(0,3.8,24.0), Vector3(0,1.9,13), 4.0],
 		[Vector3(4.8,3.6,11.5), Vector3(0,1.0,-8), 3.0],
-		[Vector3(3.1,2.2,-9.0), Vector3(0,0.75,-11.05), 2.0],
+		[Vector3(4.0,3.0,-15.0), Vector3(0,4.1,-24.0), 2.0],
 		[Vector3(6.5,3.6,-7.2), Vector3(0,2.8,-12.3), 4.0]
 	], "", func():
 		opening_seen = true
@@ -3055,6 +3381,7 @@ func _opening_cinematic() -> void:
 		_sync_guidance(0.0)
 		hint.text = _nearby_prompt()
 		hint.show()
+		battle_subtitle("奶蛙","那扇门……外面好像就是现实世界。")
 		_fade_hall_music(-18.0,2.0))
 	# Camera takes over while the hero follows the unobstructed aisle around the table.
 	intro_walking = true
@@ -3106,39 +3433,28 @@ func _set_reality_rift(at: Vector3, strength: float) -> void:
 	reality_rift.set_strength(strength)
 
 
-func _show_reality_rift() -> void:
-	_set_reality_rift(Vector3(0,4.1,-24), 1.0)
-	_close_story_panel_if_open()
-	_cinematic([
-		[Vector3(5,3.2,-14.5),Vector3(0,4.1,-24),4.0]
-	], "", _rift_dialogue)
-
-
 func _close_story_panel_if_open() -> void:
 	if panel.visible:
 		close_panel()
 
 
-func _rift_dialogue() -> void:
-	_dialogue([
-		["末席", "你看见了吗？这就是你们一直想要的世界。"],
-		["奶蛙", "停下来！"], ["末席", "为什么？"],
-		["末席", "你们曾经把那么多东西扔进这里。现在，我只是把它们还回去。"],
-		["奶蛙", "那些人没有做错什么！"],
-		["末席", "没有做错？那他呢？他又做错了什么？"],
-		["末席", "帮我把剩下的能源引过来，这本食谱就是你的。"]
-	], _offer_choices)
-
-
 func _refuse_transaction() -> void:
 	final_from_shutdown = false
-	_dialogue([["奶蛙", "我只想回家。但我不能用他们的愿望换一条回去的路。"], ["末席", "让我看看，你能坚持多久。"]], _begin_story_battle)
-
+	life_supply_on = true
+	core_stable = false
+	_dialogue([["奶蛙","我不要。我不能为了自己想要的东西，让这里的人失去家园。"],["末席","一个年轻人，又能证明什么？他当年也是这么相信你们的。"],["末席","那我就亲自夺取核心。"]], func():
+		show_panel("主核心记录", "残页配方有效，但没有完整的万能食谱。追寻黄金食谱的人被抽取魔力，用来维持末席与现实裂隙。保留生活线路，切断魔力抽取。")
+		button("F  隔离魔力循环线路", func():
+			core_stable = true
+			extraction_on = false
+			_refresh_core_lines()
+			close_panel()
+			_begin_story_battle(), true))
 
 func _begin_story_battle() -> void:
 	_get_up_or_close()
 	for cover in dish_covers:
-		cover.hide()
+		if cover.has_meta("opened"): cover.hide()
 	_dim_lights(3,true)
 	_cinematic([
 		[Vector3(5,3,-7),Vector3(0,1.4,-10),2.0]
@@ -3177,31 +3493,22 @@ func _tick_story_supports(delta: float) -> void:
 		4: pass
 
 
-func _memory_montage() -> void:
-	points.memory_box.hide()
-	var memories := [
-		["初代为末席披上外套。", ANCESTOR_PHOTO],
-		["封存令。", preload("res://assets/ui/inventory_icons/ch02_warehouse_w_c073.png")],
-		["革命之后，各家的炉火亮了起来。", preload("res://assets/cinematics/opening_town_last.png")],
-		["雪原。", preload("res://assets/cinematics/chapter1_entry_last.png")],
-		["火山工坊。", preload("res://ch02_shots/r_transport.png")],
-		["地图的边角已经磨损。", preload("res://assets/portraits/snowfield_route_map_handpainted.png")],
-		["我怕它以为，我不回来了。", null]
-	]
-	_memory_frame(memories,0)
+func _refresh_core_lines() -> void:
+	if is_instance_valid(life_line): life_line.visible = life_supply_on
+	if is_instance_valid(extraction_line): extraction_line.visible = extraction_on
 
-
-func _memory_frame(memories: Array, index: int) -> void:
-	if index >= memories.size():
-		_dialogue([
-			["末席","他……后来还来找过我？"],
-			["末席","这么多年？"]
-		], _show_truth)
+func _move_host_to_core() -> void:
+	# Set up the next encounter while the player is still at the distant press.
+	# Stand in the open arena, outside the full core interaction radius.
+	if host_waiting_at_core:
 		return
-	var entry: Array = memories[index]
-	show_panel("W-C073",entry[0])
-	if entry[1] != null:
-		panel_photo.texture = entry[1]
-		panel_photo.show()
-		_layout_course_photo()
-	button("F  继续", _memory_frame.bind(memories,index+1),true)
+	var core_at: Vector3 = points.core.global_position
+	var left := core_at + Vector3(-7.5,0.1,8.5)
+	var right := core_at + Vector3(7.5,0.1,8.5)
+	var listener_at: Vector3 = player.global_position
+	var destination := right if right.distance_squared_to(listener_at) > left.distance_squared_to(listener_at) else left
+	boss.velocity = Vector3.ZERO
+	boss.global_position = destination
+	boss.reset_physics_interpolation()
+	boss.face_speaker(player)
+	host_waiting_at_core = true

@@ -123,17 +123,6 @@ func _build_station() -> void:
 	for x in [-1.45, 1.45]:
 		_box(self, UNLOAD + Vector3(x, 0.26, 0), Vector3(0.12, 0.19, 2.9), IRON)
 	_box(self, SWITCH + Vector3(0, 0.24, 0), Vector3(0.72, 0.48, 0.67), IRON)
-	var sign_at := SWITCH + Vector3(1.6, 0, -0.5)
-	_box(self, sign_at + Vector3.UP * 0.75, Vector3(0.12, 1.5, 0.12), WOOD)
-	_box(self, sign_at + Vector3.UP * 1.5, Vector3(1.45, 0.38, 0.12), WOOD)
-	var sign := Label3D.new()
-	sign.text = "旧货运站 · 清退车次 07"
-	sign.font_size = 36
-	sign.pixel_size = 0.0075
-	sign.position = sign_at + Vector3(0, 1.5, 0.068)
-	sign.modulate = Color("ffe4ae")
-	sign.double_sided = false
-	add_child(sign)
 	_lever = Node3D.new()
 	_lever.position = SWITCH + Vector3.UP * 0.46
 	add_child(_lever)

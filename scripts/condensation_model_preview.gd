@@ -11,7 +11,23 @@ func show_model(path: String, camera_height := 1.55, yaw := 0.35) -> void:
 	if scene == null:
 		texture = FALLBACK_ICON
 		return
-	var model := scene.instantiate()
+	_show_preview(scene.instantiate(), camera_height, yaw)
+
+
+func show_ingredient(id: String, path: String) -> void:
+	if not path.is_empty() or not FoodData.volcano_ingredient_ids().has(id):
+		show_model(path)
+		return
+	expand_mode = EXPAND_IGNORE_SIZE
+	stretch_mode = STRETCH_KEEP_ASPECT_CENTERED
+	mouse_filter = MOUSE_FILTER_IGNORE
+	var source := CaveIngredient.new()
+	source.ingredient_id = id
+	source._build_visual()
+	_show_preview(source, 1.55, 0.35)
+
+
+func _show_preview(model: Node, camera_height: float, yaw: float) -> void:
 	var view := SubViewport.new()
 	view.size = Vector2i(256, 256)
 	view.own_world_3d = true

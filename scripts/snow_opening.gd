@@ -4,6 +4,7 @@ const UiSfx := preload("res://scripts/ui_sfx.gd")
 ## One-time chapter-one opening. Normal survival waves begin after the route is handed over.
 const SnowGuide := preload("res://scripts/ground_arrows.gd")
 const Balance := preload("res://scripts/combat_balance.gd")
+const CINNAMON_TRAVELER := preload("res://assets/chapter2/models/food_residents/cinnamon_roll.glb")
 const WAKE := 1
 const WINDOW := 2
 const ROUTE := 3
@@ -161,7 +162,12 @@ func set_wok_lesson_preview(enabled: bool) -> void:
 	player.pan_heat.set_wok_preview(enabled)
 
 func next_after_dialogue() -> void:
-	ice_hint_pending = false
+	if ice_hint_pending:
+		if RunState.advance_spring_story(RunState.SpringStory.SPRING):
+			ice_hint_pending = false
+		else:
+			game.hud.show_notice("任务存档未完成，请重新与肯德齐交谈。")
+		return
 	match stage:
 		WAKE:
 			_get_up()
@@ -283,7 +289,7 @@ func _receive_soup() -> void:
 	stage = DELIVERY
 	player.set_physics_process(true)
 	game.hud.show_notice("已接过热汤 · 从木梯下楼")
-	_mark(house.to_global(Vector3(4.86,4.15,-3.75)), "木梯 · 下楼")
+	_mark(house.to_global(Vector3(4.86,4.15,-3.75)), "下楼")
 	_walk([Vector3(-1.35,4.17,3.40),Vector3(0.45,4.17,2.75),Vector3(0.45,4.17,-3.75),Vector3(4.86,4.17,-3.75),Vector3(4.86,4.17,-3.34),Vector3(4.86,0.02,3.34),Vector3(4.72,0.02,4.12),Vector3(0.66,0.02,4.53)])
 
 
@@ -351,7 +357,7 @@ func _claim_supplies() -> void:
 	marker.hide()
 	game.hud.show_notice("补给已入背包 · 爆炒火圈 ×%d / 冰沙弹 ×%d / 扭蛋币 ×1" % [STARTER_SUPPLIES["fire_ring"], STARTER_SUPPLIES["ice_shot"]])
 	game.spawn_timer.start()
-	ice_hint_pending = true
+	ice_hint_pending = RunState.spring_story_stage == RunState.SpringStory.KENDEQI
 
 func _near_supply_chest() -> bool:
 	var offset: Vector3 = player.global_position - house.supply_chest.global_position
@@ -388,7 +394,7 @@ func objective_hint() -> String:
 		FIGHT:
 			return "赶走路灯旁的面包怪"
 		HAND_OVER:
-			return "把热汤交给路灯下的旅人"
+			return "把热汤交给路灯下的小卷"
 		ARM_SOUP:
 			return "把剩下的热汤装进锅"
 		LOADER_ROUTE:
@@ -427,7 +433,7 @@ func action_hint() -> PackedStringArray:
 				return ["右键", "泼出热汤"]
 			return ["", "汤已热好，等目标靠近"]
 		HAND_OVER:
-			return ["F", "递上热汤"] if _near_traveler() else ["", "走近路灯下的旅人"]
+			return ["F", "递上热汤"] if _near_traveler() else ["", "走近路灯下的小卷"]
 		ARM_SOUP:
 			return ["Tab", "打开背包，把热汤装进锅"]
 		LOADER_ROUTE:
@@ -478,8 +484,10 @@ var ice_hint_pending := false
 func interact() -> bool:
 	if ice_hint_pending and house.can_talk():
 		_say([
-			["肯德齐", "想找回家的路，就去冰堡问豆奶吧。那一带的旧运输线，他比我熟。"],
+			["肯德齐", "想找回家的路，就去雪原礼堂找豆奶吧。她那儿或许有旧运输路线图。"],
 			["肯德齐", "顺着雪路走，看到摩天轮就离冰堡不远了。"],
+			["肯德齐", "对了，雪原深处有一处温泉。\n那里的水一直很暖和，据说还能治愈旅途中的疲惫。\n如果受伤了，不妨去泡一会儿。\n这片雪原可不只有寒冷，也有让人安心的地方。"],
+			["奶蛙", "温泉？听起来不错。\n等我有空，一定要去看看。"],
 		])
 		return true
 	if stage == TAKE_PAN and _near_pan():
@@ -533,9 +541,13 @@ func interact() -> bool:
 		stage = AFTER
 		marker.hide()
 		if is_instance_valid(carried_soup):
-			carried_soup.queue_free()
+			# 保留真正的汤碗模型，交给肉桂卷的手套，而不是生成占位球体。
+			carried_soup.reparent(traveler, false)
+			carried_soup.position = Vector3(0.51, 0.64, -0.24)
+			carried_soup.rotation = Vector3.ZERO
+			carried_soup.scale = Vector3.ONE * 0.75
+			carried_soup = null
 		house.elder.set_soup_visible(true)
-		_shape(traveler,Vector3(0,0.68,0.45),Vector3(0.38,0.15,0.29),Color("cc9152"))
 		house.elder.walk_route(PackedVector3Array())
 		house.elder.global_position = house.to_global(Vector3(0.66,0.02,4.53))
 		if not RunState.has_item("_snow_traveler_helped"):
@@ -564,8 +576,10 @@ func _route_dialogue() -> void:
 	_say([
 		["奶蛙","谢谢你了，老人家。"],
 		["肯德齐","叫我肯德齐就行。你是怎么来到这里的？这里已经很久没有人来过了。","arrival_choice"],
-		["旁白","雪停了一会儿。窗外最近的路灯下，有个人扶着灯杆招手。","weather_lull"],
-		["肯德齐","帮个忙呀，把这锅汤送过去。那人刚才还在招手，我看他是冻得走不动了。"],
+		["奶蛙","我想找到回家的路。您知道这里有什么办法吗？"],
+		["肯德齐","先别着急，等你熟悉这里，我再告诉你去哪里找旧运输路线图。"],
+		["旁白","雪停了一会儿。窗外最近的路灯下，有个戴围巾的肉桂卷，正缩着身子取暖。","weather_lull"],
+		["肯德齐","帮个忙呀，把这锅汤送过去。那是小卷，一个赶路的肉桂卷。我看他是冻得走不动了。"],
 		["肯德齐","来，接稳这碗汤。我还留了一勺在锅里。"],
 	])
 
@@ -715,13 +729,13 @@ func _play_magic_chime() -> void:
 
 func _coda() -> void:
 	_say([
-		["旅人","谢谢……手指总算能弯过来了。替我跟老肯说，今天稍咸，兑半勺水就行。"],
+		["小卷","谢谢……手指总算能弯过来了。替我跟老肯说，今天稍咸，兑半勺水就行。"],
 		["奶蛙","奇怪……这里也有散逸魔力？"],
 		["肯德齐","你能收集他们吗？"],
 		["奶蛙","是的，我可以。"],
 		["旁白","肯德齐扶着门框走下一级台阶"],
 		["肯德齐","这些光在雪停前就会散。你若用得上，就收好吧。"],
-		["旅人","这碗我能拿着吗？等手暖了，我再洗干净给你送回去。"],
+		["小卷","这碗我能拿着吗？等手暖了，我再洗干净给你送回去。"],
 		["奶蛙","那你知道怎么回我来的地方吗？"],
 		["旁白","肯德齐指向路灯后面。雪雾薄下去，露出几根顺着山坡往上的旧路桩。"],
 		["肯德齐","向后沿着路桩走，先到山口。你可以去找一个叫陶陶的女孩，她是老居民了。"],
@@ -798,24 +812,14 @@ func _build_traveler() -> void:
 	traveler = Node3D.new()
 	traveler.name = "TravelerAtLamp"
 	game.add_child(traveler)
-	traveler.global_position = lamp_position + Vector3(1.95,0,0.88)
-	traveler.rotation.y = -0.42
-	var coat := Color("526668")
-	var dark := Color("303d43")
-	var scarf := Color("9e5141")
-	_shape(traveler, Vector3(0,0.19,0), Vector3(0.84,0.38,0.65), Color("737a7d"))
-	_shape(traveler, Vector3(0,0.73,0.02), Vector3(0.67,0.79,0.50), coat)
-	_shape(traveler, Vector3(0,1.24,0.025), Vector3(0.49,0.53,0.44), dark)
-	_shape(traveler, Vector3(0,1.23,0.189), Vector3(0.32,0.35,0.20), Color("bc916f"))
-	_shape(traveler, Vector3(0,0.99,0.17), Vector3(0.54,0.16,0.35), scarf)
-	_shape(traveler, Vector3(0.17,0.83,0.235), Vector3(0.14,0.36,0.10), scarf).rotation.z = 0.14
-	for side in [-1.0,1.0]:
-		var sleeve := _shape(traveler, Vector3(side*0.30,0.70,0.19), Vector3(0.23,0.55,0.23), coat)
-		sleeve.rotation.x = -0.62
-		_shape(traveler, Vector3(side*0.25,0.50,0.36), Vector3(0.16,0.17,0.19), dark)
-		_shape(traveler, Vector3(side*0.17,0.40,0.31), Vector3(0.24,0.25,0.50), dark)
-		_shape(traveler, Vector3(side*0.17,0.17,0.46), Vector3(0.21,0.32,0.29), Color("4a372f"))
-	_shape(traveler, Vector3(0.57,0.24,-0.01), Vector3(0.39,0.48,0.35), Color("776044"))
+	var at := lamp_position + Vector3(1.95, 0, 0.88)
+	at.y = game._terrain_height(at.x, at.z) + 0.04
+	traveler.global_position = at
+	# 食物居民模型正面朝 -Z，面向食堂来的玩家。
+	_face(traveler, house.to_global(Vector3(0, 0, 5.0)), true)
+	var visual := CINNAMON_TRAVELER.instantiate() as Node3D
+	visual.name = "CinnamonRollVisual"
+	traveler.add_child(visual)
 
 func _shape(parent: Node3D, at: Vector3, dimensions: Vector3, tint: Color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()

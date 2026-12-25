@@ -193,16 +193,6 @@ func _finish_shake() -> void:
 
 
 func _item_reward(id: String) -> Dictionary:
-	if id == "reins":
-		return {
-			"reward_item": "reins",
-			"chapter": "道具",
-			"name": "驯鹿缰绳",
-			"kind": "载具解锁道具",
-			"icon": ICON_DIR + "reins_缰绳.png",
-			"desc": "一圈晒得发亮的旧皮缰绳，扣环上还留着雪橇铃铛磨出的痕迹。收进背包后，就能拉住驯鹿车出发了。",
-			"attack": "已放入背包，按 Tab 查看。",
-		}
 	if id == "fuel":
 		return {
 			"reward_item": "fuel",
@@ -211,16 +201,6 @@ func _item_reward(id: String) -> Dictionary:
 			"kind": "载具解锁道具",
 			"icon": ICON_DIR + "fuel_燃油.png",
 			"desc": "一桶给燃烧器用的备用燃油，罐身上还印着运输站的旧标记。有了它，湖边的热气球才能点火升空。",
-			"attack": "已放入背包，按 Tab 查看。",
-		}
-	if id == "ferris_ticket":
-		return {
-			"reward_item": "ferris_ticket",
-			"chapter": "道具",
-			"name": "摩天轮门票",
-			"kind": "乘坐解锁道具",
-			"icon": ICON_DIR + "ferris_ticket_摩天轮门票.png",
-			"desc": "一张盖着雪花印章的旧门票，边角磨得发亮。收进背包后，雪原摩天轮就会为你开放。",
 			"attack": "已放入背包，按 Tab 查看。",
 		}
 	return {
@@ -235,15 +215,11 @@ func _item_reward(id: String) -> Dictionary:
 
 
 func _pick_resident_note() -> Dictionary:
-	# 四种载具解锁道具各 10%，其余 60% 为居民手册纸条。
+	# 两种解锁道具各 15%，其余 70% 为居民手册纸条。
 	var roll := randf()
-	if roll < 0.10:
-		return _item_reward("reins")
-	if roll < 0.20:
+	if roll < 0.15:
 		return _item_reward("fuel")
 	if roll < 0.30:
-		return _item_reward("ferris_ticket")
-	if roll < 0.40:
 		return _item_reward("protective_gear")
 	var pool: Array[Dictionary] = []
 	for chapter in Codex.CHAPTERS:

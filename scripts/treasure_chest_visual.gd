@@ -35,10 +35,8 @@ func _ready() -> void:
 	_mat_glow = _builder_mat("ChestSparkle", 0.0, 0.4, Color(0.65, 0.85, 1.0), 1.4)
 	_mat_pearl = _solid_mat("ChestPearl", PEARL, 0.05, 0.35, Color(0.55, 0.68, 0.9), 0.2)
 	_build_body()
-	_build_lid()
 	_build_bands()
 	_build_latch_and_emblem()
-	_build_crown()
 	_build_staff()
 	_build_coins()
 	_build_sparkles()
@@ -46,6 +44,25 @@ func _ready() -> void:
 	_commit(_wood_dark, _mat_wood_dark, "WoodSeams")
 	_commit(_gold, _mat_gold, "GoldTrim")
 	_commit(_glow, _mat_glow, "Sparkles")
+	# Build the existing lid decorations independently so the original model can hinge.
+	_wood = _new_builder()
+	_wood_dark = _new_builder()
+	_gold = _new_builder()
+	var lid := Node3D.new()
+	lid.name = "Lid"
+	lid.position = Vector3(0, LID_Y, -1.12)
+	add_child(lid)
+	var first := get_child_count()
+	_build_lid()
+	_build_lid_bands()
+	_build_lid_emblem()
+	_build_crown()
+	_commit(_wood, _mat_wood, "LidWood")
+	_commit(_wood_dark, _mat_wood_dark, "LidSeams")
+	_commit(_gold, _mat_gold, "LidGold")
+	var moving := get_children().slice(first)
+	for child in moving:
+		child.reparent(lid, true)
 	_add_collider()
 
 
@@ -93,6 +110,13 @@ func _build_bands() -> void:
 	for x in [-1.18, 1.18]:
 		_add_box(_gold, Vector3(x, 0.92, 1.135), Vector3(0.34, 1.48, 0.09), GOLD)
 		_add_box(_gold, Vector3(x, 0.92, -1.135), Vector3(0.34, 1.48, 0.09), GOLD)
+	for x in [-1.62, 1.62]:
+		for y in [0.55, 1.18]:
+			_add_sphere(Vector3(x, y, 1.20), 0.13, _mat_pearl, "PearlStud")
+
+
+func _build_lid_bands() -> void:
+	for x in [-1.18, 1.18]:
 		for i in 12:
 			var a0: float = PI * float(i) / 12.0
 			var a1: float = PI * float(i + 1) / 12.0
@@ -102,15 +126,15 @@ func _build_bands() -> void:
 		for angle in [PI * 0.22, PI * 0.50, PI * 0.78]:
 			var stud := Vector3(x, LID_Y + sin(angle) * (LID_RADIUS + 0.15), cos(angle) * 1.27)
 			_add_sphere(stud, 0.15, _mat_pearl, "PearlStud")
-	for x in [-1.62, 1.62]:
-		for y in [0.55, 1.18]:
-			_add_sphere(Vector3(x, y, 1.20), 0.13, _mat_pearl, "PearlStud")
 
 
 func _build_latch_and_emblem() -> void:
 	_add_box(_gold, Vector3(0.0, 1.34, 1.20), Vector3(0.76, 0.66, 0.10), GOLD_LIGHT)
 	_add_box(_wood_dark, Vector3(0.0, 1.42, 1.27), Vector3(0.13, 0.27, 0.035), WOOD_DARK)
 	_add_sphere(Vector3(0.0, 1.63, 1.27), 0.075, _mat_gold_solid, "LatchKnob")
+
+
+func _build_lid_emblem() -> void:
 	_add_prism(_gold, Vector3(0.0, 2.02, 1.18), Vector3(0.0, 2.72, 1.18), 0.045, 6, GOLD_LIGHT)
 	_add_prism(_gold, Vector3(-0.31, 2.46, 1.18), Vector3(0.31, 2.46, 1.18), 0.04, 6, GOLD_LIGHT)
 	_add_prism(_gold, Vector3(-0.24, 2.28, 1.18), Vector3(0.0, 2.16, 1.18), 0.035, 6, GOLD_LIGHT)

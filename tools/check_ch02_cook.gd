@@ -4,6 +4,7 @@ extends Node
 ## 运行：Godot --headless --path . res://tools/check_ch02_cook.tscn
 
 const FEATS := preload("res://scripts/chapter2/cooking_feats.gd")
+const PROJECTILE := preload("res://scripts/projectile.gd")
 
 var scene: Node
 var failures: Array[String] = []
@@ -71,21 +72,22 @@ func _run() -> void:
 		kitchen.call("_apply_state")
 
 	# 3) 食材点幂等：拿过一次就写旗标，不会再刷
+	#    营地的教学灶边现在是番茄和蛋（第一章的巧克力/奶油/黄油/糖已按 §9.5 移出本章）
 	var hub_ingredient: CaveIngredient = null
 	for node in hub.find_children("*", "Area3D", true, false):
-		if node is CaveIngredient and (node as CaveIngredient).ingredient_id == "chocolate":
+		if node is CaveIngredient and (node as CaveIngredient).ingredient_id == "tomato":
 			hub_ingredient = node
 			break
-	_check(hub_ingredient != null, "营地里那份巧克力在场景里")
+	_check(hub_ingredient != null, "营地里那只番茄在场景里")
 	if hub_ingredient != null:
-		var before := inventory.ingredient_count("chocolate")
+		var before := inventory.ingredient_count("tomato")
 		var damage_before: float = player.basic_damage
 		hub_ingredient.call("interact", player)
-		_check(inventory.ingredient_count("chocolate") == before + 1, "拾取食材进料理背包")
+		_check(inventory.ingredient_count("tomato") == before + 1, "拾取食材进料理背包")
 		_check(is_equal_approx(player.basic_damage, damage_before), "拾取食材不再加攻击力")
-		_check(state.call("has", "ch02.ing_hub_chocolate"), "拾取食材会写持久化旗标")
+		_check(state.call("has", "ch02.ing_hub_tomato"), "拾取食材会写持久化旗标")
 
-	# 4) 合成：扣两份料、出一份硬糖、写进手记
+	# 4) 合成：扣两份料、出两份（近身/补给类一批 2 份）、写进手记
 	inventory.add_ingredient("chocolate", 4)
 	inventory.add_ingredient("sugar", 4)
 	var cooking := CookingSystem.new()
@@ -94,13 +96,13 @@ func _run() -> void:
 	var candy_before := inventory.dish_count("dish_lava_candy")
 	var result := cooking.craft("chocolate", "sugar", 0)
 	_check(bool(result.get("ok", false)), "巧克力 + 糖能做成熔岩硬糖")
-	_check(inventory.dish_count("dish_lava_candy") == candy_before + 1, "正常出锅给一份")
+	_check(inventory.dish_count("dish_lava_candy") == candy_before + 2, "正常出锅给两份")
 	_check(RunState.cooking_journal.has("lava_candy"), "做过的菜写进料理手记")
 
 	# 5) 表针：再等半格多一份，第二格糊掉
 	var extra_before := inventory.dish_count("dish_lava_candy")
 	cooking.craft("chocolate", "sugar", 1)
-	_check(inventory.dish_count("dish_lava_candy") == extra_before + 2, "再等半格多出一份")
+	_check(inventory.dish_count("dish_lava_candy") == extra_before + 3, "再等半格多出一份（2 → 3）")
 	var burnt_before := inventory.ingredient_count(FoodData.BURNT)
 	var burnt := cooking.craft("chocolate", "sugar", 2)
 	_check(not bool(burnt.get("ok", false)) and String(burnt.get("reason", "")) == CookingSystem.FAIL_BURNT,
@@ -112,6 +114,8 @@ func _run() -> void:
 	_check(bool(dark.get("ok", false)), "糊掉的东西能配出一份黑暗料理")
 
 	# 7) 背包食用：timed 真的写进去，数值真的变
+	#    这里不直接调 _tick_kitchen —— 上面那个假绿就是这么来的，
+	#    现在只推物理帧，让玩家自己的 _physics_process 去跑（真实入口）。
 	inventory.add_dish("dish_lava_candy", 1)
 	var backpack = scene.get("travel_backpack")
 	_check(backpack != null, "第二章背包已挂上")
@@ -119,10 +123,57 @@ func _run() -> void:
 		backpack.call("use_food", "dish_lava_candy")
 		var timed: Dictionary = player.timed
 		_check(timed.has("dish_lava_candy"), "吃下硬糖后记进 timed")
-		player.call("_tick_kitchen", 0.0)
+		await _pump(3)
 		_check(player.damage_multiplier > 1.01, "吃下硬糖后伤害倍率真的提高（%.2f）" % player.damage_multiplier)
 		player.timed.clear()
-		player.call("_tick_kitchen", 0.0)
+		await _pump(2)
+		_check(player.damage_multiplier <= 1.01, "硬糖到时后伤害倍率掉回原值（%.2f）" % player.damage_multiplier)
+
+	# 7b) 断链回归锁：章二一进场景就是战斗模式，空锅左键不白送一发三十点伤害的弹体
+	player.movement_locked = false
+	_check(player.travel_combat, "章二进场景即战斗模式，料理 tick 在实机里跑")
+	player.pan_dish = ""
+	player.pan_slots.assign(["", ""])
+	player.attack_cooldown = 0.0
+	var shots_before := _projectiles()
+	Input.action_press("basic_attack")
+	await _pump(4)
+	Input.action_release("basic_attack")
+	await _pump(1)
+	_check(_projectiles() == shots_before, "空锅左键不再白送弹体")
+
+	# 7c) 装了一道还没接进战斗的菜：明确提示，不静默吞掉这一下
+	var missing: Array[String] = []
+	var catch_missing := func(id: String) -> void: missing.append(id)
+	player.attack_dish_missing.connect(catch_missing)
+	player.pan_dish = "dish_not_in_battle_yet"
+	player.attack_cooldown = 0.0
+	var bad_before := _projectiles()
+	Input.action_press("basic_attack")
+	await _pump(4)
+	Input.action_release("basic_attack")
+	await _pump(1)
+	player.attack_dish_missing.disconnect(catch_missing)
+	_check(missing.has("dish_not_in_battle_yet"), "装了没接战斗的菜，左键会明确提示")
+	_check(_projectiles() == bad_before, "……也不会退化成免费弹体")
+	player.pan_dish = ""
+
+	# 7d) 双持之后滚轮不再切武器：章二滚轮只吞掉，不改 staff_mode
+	var wheel := InputEventMouseButton.new()
+	wheel.pressed = true
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	var riding_before = scene.get("riding")
+	scene.set("riding", false)
+	player.movement_locked = false
+	player.staff_mode = false
+	backpack.set("wheel_latch", 0.0)
+	backpack.call("handle", wheel)
+	_check(not player.staff_mode, "章二滚轮向上不再切到法杖")
+	backpack.set("wheel_latch", 0.0)
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	backpack.call("handle", wheel)
+	_check(not player.staff_mode, "滚轮向下也不会切走")
+	scene.set("riding", riding_before)
 
 	# 8) 界面：打开 / 关闭不残留，冷灶时不让再烧
 	var ui := CookingUI.new()
@@ -133,6 +184,10 @@ func _run() -> void:
 	ui.set_heat(false)
 	ui.open()
 	_check(ui.is_open(), "料理界面能打开")
+	# 上面三口锅已经把巧克力用光了（营地那颗番茄不再补巧克力），
+	# 冷灶这一节要验的是「没火也能出锅」，先把两样料补回去。
+	inventory.add_ingredient("chocolate", 2)
+	inventory.add_ingredient("sugar", 2)
 	ui.call("_select_ingredient", "chocolate")
 	ui.call("_select_ingredient", "sugar")
 	ui.call("refresh")
@@ -169,7 +224,7 @@ func _run() -> void:
 	for entry in FoodData.RECIPES:
 		RunState.record_cooked_recipe(String((entry as Dictionary).get("id", "")))
 	var all_feat := FEATS.check_all()
-	_check(all_feat.contains("四样食材"), "六道菜齐了会记一条总会话")
+	_check(all_feat.contains("四道火山攻击料理"), "四道攻击料理齐了会记一条见闻")
 	_check(FEATS.earned().size() == FEATS.ORDER.size(), "见闻都点亮了")
 	if journal_page != null:
 		ui.call("_toggle_page")
@@ -184,21 +239,24 @@ func _run() -> void:
 	_check(not ui.is_open(), "料理界面能关上")
 	ui.queue_free()
 
-	# 9) 任务卡支线：做出甜点后不再提示去备餐
+	# 9) 任务卡支线：做出一道火山菜后不再提示去备餐
+	#    （原先喂的是一道第一章甜点，那些料已按 §9.5 移出本章，支线判定改成火山菜）
 	state.call("set_flag", "ch02.area_kitchen", true)
+	inventory.add_dish("dish_corn_tortilla", 1)
 	var objective: Script = load("res://scripts/chapter2/ch02_objective.gd")
 	var side: Dictionary = objective.side()
-	_check(side.is_empty(), "做出甜点后料理支线自动收起")
+	_check(side.is_empty(), "做出一道火山菜后料理支线自动收起")
 
 	# 10) 洞内会长回来的采集点：拿走不写旗标，冷却期间不给提示，也不消失
+	#     （低区现在只留一处「余温玉米」，不再是两处第一章食材）
 	var low_zone = scene.get("low_zone")
 	_check(low_zone != null, "低区已生成")
 	if low_zone != null:
 		var respawns: Array[CaveIngredient] = []
-		for node in low_zone.find_children("Respawn_*", "Area3D", true, false):
-			if node is CaveIngredient:
+		for node in low_zone.find_children("Ingredient_*", "Area3D", true, false):
+			if node is CaveIngredient and (node as CaveIngredient).respawn_seconds > 0.0:
 				respawns.append(node)
-		_check(respawns.size() >= 2, "低区有两处会长回来的采集点")
+		_check(respawns.size() >= 1, "低区有会长回来的采集点（%d）" % respawns.size())
 		if not respawns.is_empty():
 			var spot := respawns[0]
 			_check(spot.respawn_seconds > 0.0, "采集点带冷却时间")
@@ -228,7 +286,7 @@ func _run() -> void:
 		var soup_heal_before: float = player.health
 		player.health = maxf(0.0, soup_heal_before - 20.0)
 		player.timed[FoodData.TENT_SOUP] = 8.0
-		player.call("_tick_kitchen", 1.0)
+		await _pump(6)
 		_check(player.health > soup_heal_before - 20.0, "汤喝下去真的在回血")
 		player.timed.erase(FoodData.TENT_SOUP)
 		# 另起一个界面实例看手记：前面那个已经释放了
@@ -297,7 +355,13 @@ func _run() -> void:
 	var amber_hp: float = foe.get("hp")
 	foe.call("take_damage", 10.0)
 	var amber_hit := amber_hp - float(foe.get("hp"))
-	_check(is_equal_approx(amber_hit, 15.0), "琥珀碎裂那一击是 ×1.5（实际 %.1f）" % amber_hit)
+	# 琥珀封住时同时挂减速，但 ch02_enemy.take_damage 在琥珀状态下把减速窗口按 1.0 算：
+	# 「封住再敲」就是 ×1.5，不叠 ×1.2（否则 1.8 倍，玩家读不出这条规则）。
+	# 所以这里断的是 1.5，减速窗口只在非琥珀的普通命中里生效。
+	_check(is_equal_approx(amber_hit, 15.0),
+			"琥珀碎裂那一击是 ×1.5，不与减速窗口叠加（实际 %.1f）" % amber_hit)
+	_check(is_equal_approx(float(foe.call("damage_window_mult")), 1.2),
+			"琥珀确实挂了减速，但破壳这一下不吃它（窗口 ×%.2f）" % float(foe.call("damage_window_mult")))
 	_check(not bool(foe.call("amber_active")), "敲过就碎了，不能连着吃")
 	# 章二这类杂兵走 ch02_enemy.gd；仓库搬运机和第三章杂兵走 scenes/enemy.tscn，
 	# 两条脚本都要有琥珀，这里把另一条也验一遍，免得只修了其中一半。
@@ -319,6 +383,20 @@ func _run() -> void:
 	#     代价是这段时间人站在炉边、不在侧阀旁边 —— 窗口一收口就不能再借。
 	var tap = scene.find_child("OverloadTap", true, false)
 	_check(tap != null, "千席宴炉侧面接了炉压取火口")
+
+	# 14b) 宴炉进场的西侧要有最后一台备餐灶：
+	#      厨房到这儿要爬两层、八十多米，Boss 战前得能就地补餐、改槽位。
+	var prep = scene.find_child("ArenaPrepStation", true, false)
+	_check(prep != null, "宴炉进场的西侧摆了备餐灶")
+	if prep != null:
+		_check(prep is CookingStation, "备餐灶是能打开料理台的那一种")
+		_check(bool(prep.get("build_prop")), "备餐灶自己带灶体，不是一块空地")
+		var prep_at: Vector3 = (prep as Node3D).global_position
+		var boss_node = scene.find_child("ThousandBanquet", true, false)
+		if boss_node != null:
+			var gap := Vector2(prep_at.x, prep_at.z).distance_to(
+					Vector2((boss_node as Node3D).global_position.x, (boss_node as Node3D).global_position.z))
+			_check(gap > 6.0, "备餐灶离炉体够远，不会站在火口上做菜（%.1f 米）" % gap)
 	if tap != null and boss != null:
 		player.pan_dish = "dish_lava_candy"
 		player.pan_heat.value = 10.0
@@ -352,6 +430,21 @@ func _run() -> void:
 		_check(not tap.call("get_prompt").contains("借炉压"), "关阀打断后窗口关闭，取火口熄灭")
 		boss.set("state", 0)  # 回到 IDLE
 		player.pan_dish = ""
+
+
+## 只推物理帧：让 _tick_kitchen 走玩家自己的 _physics_process，而不是测试手动调
+func _pump(frames: int) -> void:
+	for i in frames:
+		await get_tree().physics_frame
+
+
+## 场上还剩几发弹体（右键若是白送的，这里就会多出来）
+func _projectiles() -> int:
+	var count := 0
+	for node in get_tree().root.find_children("*", "Area3D", true, false):
+		if node.get_script() == PROJECTILE:
+			count += 1
+	return count
 
 
 func _check(ok: bool, label: String) -> void:

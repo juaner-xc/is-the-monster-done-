@@ -268,6 +268,7 @@ func _process(delta: float) -> void:
 	var camera_pos := camera.get_global_transform_interpolated().origin
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	var at := player.global_position if is_instance_valid(player) else camera_pos
+	var flying := camera.has_meta("dounai_flight")
 	_update_regions(at, camera_pos, delta)
 	_apply_quality()
 	_visual_tick_left -= delta
@@ -296,7 +297,7 @@ func _process(delta: float) -> void:
 		flakes.global_position = camera_pos + forward * _layer_offsets[i] + Vector3.UP * 3.5
 		if not update_flakes and not reset_particles:
 			continue
-		flakes.amount_ratio = intensity * _quality_scale * (_combat_weather_scale if i < 2 else 1.0)
+		flakes.amount_ratio = intensity * _quality_scale * (_combat_weather_scale if i < 2 else 1.0) * (0.45 if flying else 1.0)
 		flakes.emitting = intensity > 0.001 and _story_visibility > 0.01
 		var material := flakes.process_material as ParticleProcessMaterial
 		var fall_factor := 1.0
@@ -310,13 +311,17 @@ func _process(delta: float) -> void:
 		if reset_particles and flakes.emitting:
 			flakes.restart()
 	if is_instance_valid(_drift):
-		_update_drift(at, forward, airflow, reset_particles, update_flakes)
+		if flying:
+			_drift.emitting = false
+		else:
+			_update_drift(at, forward, airflow, reset_particles, update_flakes)
 	if update_flakes or reset_particles:
 		if storm_distance_culling:
 			_update_camera_range(camera, _visual_accumulated)
 		_update_atmosphere(_visual_accumulated)
 		_visual_accumulated = 0.0
-	_update_trees(at, airflow, delta)
+	if not flying:
+		_update_trees(at, airflow, delta)
 	_last_camera_position = camera_pos
 	_has_camera_anchor = true
 

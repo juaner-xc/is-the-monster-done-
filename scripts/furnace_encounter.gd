@@ -66,9 +66,17 @@ func _process(delta: float) -> void:
 		_idle_cycle(delta)
 		if not _route_accessible():
 			landmark.visible = distance < 32.0
-			landmark.text = "前往雪原礼堂查看路线图"
+			landmark.text = "先完成迎风高台的飞行锅试飞"
 			return
 		landmark.show()
+		# 飞行锅可以把玩家送到山口，但烤炉剧情必须在下锅落到地面后才允许触发。
+		# 否则报幕会禁用玩家物理，而骑乘状态、蒸汽 HUD 与飞行碰撞仍残留，战斗打不动。
+		if not _player_ready_for_encounter():
+			hint.visible = distance < 34
+			if hint.visible:
+				hint.text = "飞行锅骑乘中 · 先按 F 降落下锅，再靠近烤炉"
+				landmark.text = "山口 · 先降落下锅  %d m" % roundi(distance)
+			return
 		if distance < 28 and not observed:
 			observed = true
 			game.spawn_timer.stop()
@@ -88,6 +96,8 @@ func _process(delta: float) -> void:
 			if phase.active:
 				phase_label.text = "Ⅱ  双把手护芯 · 减伤 82% · 热场 12 m" if boss.furnace_brain.is_guarding_core() else "Ⅱ  张嘴发狂 · 减伤 55% · 小心面包雨"
 				if boss.furnace_brain.state == "cool": phase_label.text = "Ⅱ  把手松开 · 炉芯暴露 · 伤害 ×1.65"
+			if boss.furnace_brain.phase_three_started:
+				phase_label.text = "Ⅲ  炉芯暴露 · 高温与连招加快"
 			if phase.active and phase.cooling_left > 0.0:
 				phase_label.text += " · 冰沙降温（热场伤害减半）"
 		phase_label.add_theme_color_override("font_color", Color("ffad73"))
@@ -105,11 +115,31 @@ func _process(delta: float) -> void:
 		hint.hide()
 
 func _route_accessible() -> bool:
-	return not RunState.chapter_mode or RunState.snow_route_unlocked or game.debug_pass_access
+	return not RunState.chapter_mode or (RunState.snow_route_unlocked and RunState.windward_stage >= 4) or game.debug_pass_access
+
+## 只有落地、非骑乘的玩家能进入山口遭遇；水平距离判定忽略高度，必须补上高度条件。
+func _player_ready_for_encounter() -> bool:
+	if not is_instance_valid(game.player):
+		return false
+	var hero: Node3D = game.player as Node3D
+	if hero == null:
+		return false
+	if hero.has_meta("steam_pan_trial") or hero.has_meta("dounai_flight") or hero.has_meta("render_driven_motion"):
+		return false
+	return absf(hero.global_position.y - PASS.y) < 12.0
+
+## 兜底：远程攻击 Boss 也能触发开战，此时仍要把飞行锅收掉，避免报幕期间悬空 / HUD 叠加。
+func _force_pan_dismount() -> void:
+	if not is_instance_valid(game.player) or not game.player.has_meta("steam_pan_trial"):
+		return
+	var trial := get_tree().get_first_node_in_group("steam_pan_trial")
+	if trial != null and trial.has_method("force_dismount"):
+		trial.force_dismount(game.player)
 
 func _begin_combat() -> void:
 	if started:
 		return
+	_force_pan_dismount()
 	started = true
 	observed = true
 	game.spawn_timer.stop()

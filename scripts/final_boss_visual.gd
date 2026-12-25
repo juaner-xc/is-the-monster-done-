@@ -4,7 +4,11 @@ signal defense_hit(amount: float)
 signal defense_impact(at: Vector3)
 enum DefenseMove { CHASE, WINDUP, LUNGE, RECOVER, STAGGER, PLATE_WINDUP, PLATE_FLIGHT }
 
-const CHASE_SPEED := 4.9
+const CHASE_SPEED := 7.8
+const LUNGE_SPEED := 21.0
+const STORY_BODY_RADIUS := 1.25
+const COMBAT_BODY_RADIUS := 1.65
+const CHASE_STOP_DISTANCE := 2.35
 const STRIKE_RANGE := 5.7
 const STRIKE_RADIUS := 2.4
 const STEP_TIME := 0.34
@@ -54,6 +58,7 @@ var right_arm_rest: Vector3
 var left_shoulder_rest: Vector3
 var right_shoulder_rest: Vector3
 var stride := 0.0
+@onready var body_shape: CollisionShape3D = $CollisionShape3D
 @onready var model: Node3D = $FinalBossModel
 @onready var left_arm: Node3D = $FinalBossModel/LeftArm
 @onready var right_arm: Node3D = $FinalBossModel/RightArm
@@ -84,11 +89,14 @@ func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 	if defending_valves:
 		if amount > 0.0:
 			hit_flinch = 0.14
+			MagicFX.hit_spark(self, global_position + Vector3.UP * 1.9, Color("ffe4a3") if defense_act == 2 else Color("e4bcff"), 1.25)
 			defense_hit.emit(amount)
 		return
 	if defeated or not is_instance_valid(combat_target):
 		return
 	health -= amount
+	if amount > 0.0:
+		MagicFX.hit_spark(self, global_position + Vector3.UP * 1.9, PURPLE, 1.2)
 	if health <= 0.0:
 		defeated = true
 		remove_from_group("enemies")
@@ -123,6 +131,8 @@ func _combat_tick(delta: float) -> void:
 
 var head_rotation:Vector3
 func _ready():
+	# Each encounter owns its collision shape; narrative and combat radii differ.
+	body_shape.shape = body_shape.shape.duplicate()
 	home_position = global_position
 	model_rest_position = model.position
 	left_arm_rest = left_arm.rotation
@@ -220,15 +230,16 @@ func start_valve_defense(target: CharacterBody3D, spawn_position: Vector3) -> vo
 	for ring in floor_rings:
 		ring.hide()
 	collision_layer = 3
-	add_collision_exception_with(target)
+	# Keep both bodies solid throughout the fight (including dodge and charge).
+	collision_mask = 1
+	(body_shape.shape as CylinderShape3D).radius = COMBAT_BODY_RADIUS
 	add_to_group("enemies")
 	_set_defense_move(DefenseMove.CHASE, 0.65)
 
 
 func end_valve_defense() -> void:
-	if is_instance_valid(defense_target):
-		remove_collision_exception_with(defense_target)
 	defense_target = null
+	(body_shape.shape as CylinderShape3D).radius = STORY_BODY_RADIUS
 	gambit_armed = false
 	defending_valves = false
 	defense_challenge = false
@@ -251,6 +262,8 @@ func hold_defense() -> void:
 
 func start_final_duel() -> void:
 	defense_act = 2
+	# The exposed magic core is narrower than the original costume.
+	(body_shape.shape as CylinderShape3D).radius = STORY_BODY_RADIUS
 	strike_number = 0
 	_set_defense_move(DefenseMove.CHASE, 0.35)
 
@@ -295,18 +308,24 @@ func tick_valve_defense(delta: float) -> void:
 					strike_number = 1
 					_wind_up_lunge(goal, 0.82 if defense_act == 0 else 0.72)
 					return
-			if offset.length() > 2.1:
-				var direction := (goal - global_position).normalized()
-				_face(direction, minf(1.0, 9.0 * delta))
-				velocity = direction * CHASE_SPEED * defense_speed_scale * (1.18 if defense_act == 2 else 1.0)
+			var to_goal := goal - global_position
+			var remaining := minf(to_goal.length(), maxf(0.0, offset.length() - CHASE_STOP_DISTANCE))
+			velocity = Vector3.ZERO
+			if remaining > 0.01:
+				var direction := to_goal.normalized()
+				_face(direction, minf(1.0, 12.0 * delta))
+				var speed := CHASE_SPEED * defense_speed_scale * (1.18 if defense_act == 2 else 1.0)
+				velocity = direction * minf(speed, remaining / maxf(delta, 0.001))
 				move_and_slide()
 		DefenseMove.WINDUP:
 			if move_time <= 0.0:
 				_set_defense_move(DefenseMove.LUNGE, STEP_TIME)
 		DefenseMove.LUNGE:
 			var travel := strike_position - global_position
-			velocity = travel.normalized() * minf(17.0, maxf(0.0, travel.length() - 1.05) / delta)
-			move_and_slide()
+			velocity = travel.normalized() * minf(LUNGE_SPEED, maxf(0.0, travel.length() - 1.05) / maxf(delta, 0.001))
+			# Sweep the solid body rather than sliding around the player on impact.
+			if move_and_collide(velocity * delta):
+				velocity = Vector3.ZERO
 			if move_time <= 0.0:
 				_finish_lunge(target_position)
 		DefenseMove.PLATE_WINDUP:
@@ -331,6 +350,7 @@ func _wind_up_lunge(goal: Vector3, duration: float) -> void:
 
 func _finish_lunge(target_position: Vector3) -> void:
 	MagicFX.burst(self,strike_position+Vector3.UP*0.11,PURPLE,STRIKE_RADIUS)
+	MagicFX.arc_slash(self, strike_position + Vector3.UP * 0.65, global_rotation.y, STRIKE_RADIUS, PURPLE, true)
 	defense_impact.emit(strike_position)
 	var impact := strike_position - defense_target.global_position
 	if Vector2(impact.x, impact.z).length() <= STRIKE_RADIUS and absf(impact.y) < 1.65 and _can_reach(target_position - global_position, 1.25):
@@ -390,6 +410,8 @@ func _launch_plate() -> void:
 	MagicFX.glow(plate_visual,Vector3.ZERO,2.8,PURPLE)
 	MagicFX.motes(plate_visual,Vector3.ZERO,Color("d8aaff"),0.4,22)
 	MagicFX.bolt(self,global_position+Vector3.UP*3.0,plate_origin+Vector3.UP*0.15,PURPLE,0.14)
+	var throw_direction := plate_end - plate_origin
+	MagicFX.arc_slash(self, plate_origin, atan2(-throw_direction.x, -throw_direction.z), 1.55, PURPLE)
 
 
 func _tick_plate(delta: float) -> void:
@@ -423,7 +445,16 @@ func _show_counter_ring() -> void:
 
 func _can_reach(offset: Vector3, stop_short: float) -> bool:
 	var motion := offset.normalized() * maxf(0.0, offset.length() - stop_short)
-	return motion.is_zero_approx() or not test_move(global_transform, motion)
+	if motion.is_zero_approx():
+		return true
+	# Attack planning checks obstacles, not the opponent we intend to hit.
+	# Actual chase and lunge movement still collide with the opponent.
+	var query := PhysicsTestMotionParameters3D.new()
+	query.from = global_transform
+	query.motion = motion
+	if is_instance_valid(defense_target):
+		query.exclude_bodies = [defense_target.get_rid()]
+	return not PhysicsServer3D.body_test_motion(get_rid(), query)
 
 
 func face_speaker(listener: Node3D, weight := 1.0) -> void:
@@ -478,7 +509,7 @@ func _floor_marker(mesh: Mesh, tint: Color) -> MeshInstance3D:
 
 func _animate_defense(delta: float) -> void:
 	var moving := defending_valves and defense_move == DefenseMove.CHASE and velocity.length_squared() > 0.25
-	stride += delta * 11.0 if moving else 0.0
+	stride += delta * clampf(velocity.length() * 2.1, 0.0, 20.0) if moving else 0.0
 	var bob := sin(stride) * 0.14 if moving else sin(elapsed * 2.1) * 0.035
 	var tilt := 0.0
 	var arm := sin(stride) * 0.16 if moving else 0.0
@@ -667,13 +698,29 @@ func reveal_magic_body() -> void:
 	magic_body.show()
 
 func restore_human_body() -> void:
-	for part in compact_original_visibility:
-		if is_instance_valid(part): part.visible = compact_original_visibility[part]
-	compact_original_visibility.clear()
+	if compact_original_visibility.is_empty():
+		# No reveal was snapshotted (e.g. resumed save): make sure the original
+		# head, cloche and arm parts are shown while the magic core stays hidden.
+		for parent in ["Head","Sauce","LeftArm","RightArm"]:
+			for mesh in model.get_node(parent).find_children("*","MeshInstance3D",true,false):
+				if not magic_body.is_ancestor_of(mesh):
+					mesh.show()
+		model.get_node("Cloche").show()
+		if is_instance_valid(magic_body):
+			magic_body.hide()
+	else:
+		for part in compact_original_visibility:
+			if is_instance_valid(part): part.visible = compact_original_visibility[part]
+		compact_original_visibility.clear()
 	final_bowl_pose = false
 
 func release_magic_body(seat: Vector3) -> void:
 	var costume: Node3D = model.get_node("Costume")
+	# Only the robe travels to the reserved seat; hide the remaining body parts so
+	# the restored head/cloche/arms do not linger in mid-air during the tween.
+	for child in model.get_children():
+		if child is Node3D and child != costume:
+			child.hide()
 	costume.reparent(get_parent(),true)
 	var tween := create_tween()
 	tween.set_parallel(true)
@@ -682,9 +729,9 @@ func release_magic_body(seat: Vector3) -> void:
 	tween.tween_property(costume,"rotation_degrees",Vector3(12,18,-10),1.6)
 	tween.tween_property(magic_material,"emission_energy_multiplier",0.0,1.6)
 	tween.tween_property(magic_core_material,"albedo_color:a",0.0,1.6)
-	tween.tween_property(spectral_material,"shader_parameter/dissolve",1.0,1.6)
+	tween.tween_method(func(value: float): spectral_material.set_shader_parameter("dissolve",value),0.0,1.0,1.6)
 	tween.tween_property(spectral_material,"shader_parameter/opacity",0.0,1.6)
-	tween.tween_property(spectral_veil.material_override,"shader_parameter/dissolve",1.0,1.6)
+	tween.tween_method(func(value: float): spectral_veil.material_override.set_shader_parameter("dissolve",value),0.0,1.0,1.6)
 	tween.tween_property(magic_core_material,"emission_energy_multiplier",0.0,1.6)
 	tween.chain().tween_callback(func():
 		magic_body.hide()

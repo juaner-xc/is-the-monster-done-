@@ -33,6 +33,9 @@ var _lamp_omni: Array = []
 var _lamp_spot: Array = []
 var _glow_mats: Array = []
 var _rain: NimbluxRain3D
+var _flight_rain_budget := false
+var _flight_ripples_before := true
+var _flight_splashes_before := true
 var _bolt: ArcfluxBolt3D
 var _flash: DirectionalLight3D
 var _flash_rect: ColorRect
@@ -213,7 +216,19 @@ func _setup_storm() -> void:
 func _update_storm(darkness: float, delta: float) -> void:
 	if _rain == null:
 		return
-	_rain.amount = darkness
+	var camera := get_viewport().get_camera_3d()
+	var flying := camera != null and camera.has_meta("dounai_flight")
+	if flying != _flight_rain_budget:
+		_flight_rain_budget = flying
+		if flying:
+			_flight_ripples_before = _rain.ripples
+			_flight_splashes_before = _rain.splashes
+			_rain.ripples = false
+			_rain.splashes = false
+		else:
+			_rain.ripples = _flight_ripples_before
+			_rain.splashes = _flight_splashes_before
+	_rain.amount = darkness * (0.45 if flying else 1.0)
 	var sheltered := _is_sheltered()
 	_bolt.visible = not sheltered
 	_flash.visible = not sheltered

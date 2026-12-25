@@ -89,6 +89,7 @@ const EXTRA_ROUTES := [
 ]
 const HEIGHTS := [1.45, 1.49, 1.43, 1.65, 1.60, 1.30, 1.35, 1.46, 1.19, 1.37, 1.57, 1.53, 1.17, 1.63, 1.55, 1.33]
 const PICKUP_RADIUS := 0.76
+const COINS_PER_PICKUP := 5
 const WALK_SPEED := 4.2
 const DISTANT_ARRIVAL_SPEED := 13.0
 const CHEER_HOLD := 1.55
@@ -157,10 +158,12 @@ func _ready() -> void:
 
 	var remaining := RunState.town_tips_remaining()
 	for index in SPECTATORS.size():
-		var count := _portion(remaining, index)
+		var portion := _portion(remaining, index)
+		var count := ceili(float(portion) / COINS_PER_PICKUP)
 		for coin_index in count:
 			var at := _drop_position(index, coin_index, count)
-			_land_coin(_make_coin(at + Vector3.UP * 0.045))
+			var value := mini(COINS_PER_PICKUP, portion - coin_index * COINS_PER_PICKUP)
+			_land_coin(_make_coin(at + Vector3.UP * 0.045, value))
 
 
 func _spawn_spectators() -> void:
@@ -299,10 +302,12 @@ func _finish_walk(index: int, target: float, gathering: bool) -> void:
 func celebrate(amount: int) -> float:
 	if _last_toss != null and _last_toss.is_running():
 		for index in SPECTATORS.size():
-			var count := _portion(amount, index)
+			var portion := _portion(amount, index)
+			var count := ceili(float(portion) / COINS_PER_PICKUP)
 			for coin_index in count:
 				var at := _drop_position(index, coin_index, count)
-				_land_coin(_make_coin(at + Vector3.UP * 0.045))
+				var value := mini(COINS_PER_PICKUP, portion - coin_index * COINS_PER_PICKUP)
+				_land_coin(_make_coin(at + Vector3.UP * 0.045, value))
 		disperse()
 		return maxf(2.7, _departure_at - _last_toss.get_total_elapsed_time() + 0.75)
 	var count := _spectators.size()
@@ -343,12 +348,13 @@ func _cheer(index: int) -> void:
 	cheer.tween_property(resident, "rotation:x", 0.0, 0.27)
 
 
-func _throw_coins(index: int, count: int) -> void:
+func _throw_coins(index: int, amount: int) -> void:
 	var resident := _spectators[index]
+	var count := ceili(float(amount) / COINS_PER_PICKUP)
 	for i in count:
 		var start := resident.position + Vector3.UP * 0.96 + resident.basis.z * 0.31
 		var end := _ground_position(_drop_position(index, i, count))
-		var coin := _make_coin(start)
+		var coin := _make_coin(start, mini(COINS_PER_PICKUP, amount - i * COINS_PER_PICKUP))
 		var arc := create_tween()
 		arc.tween_method(_fly_coin.bind(coin, start, end, i), 0.0, 1.0, 0.47 + i * 0.055)
 		arc.tween_callback(_land_coin.bind(coin))
@@ -360,12 +366,15 @@ func _drop_position(spectator: int, index: int, count: int) -> Vector3:
 	return target
 
 
-func _make_coin(at: Vector3) -> MeshInstance3D:
+func _make_coin(at: Vector3, value: int) -> MeshInstance3D:
 	var coin := MeshInstance3D.new()
 	coin.mesh = _coin_mesh
 	coin.material_override = _coin_material
 	coin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	coin.position = at
+	coin.set_meta("tip_value", value)
+	if value > 1:
+		coin.scale = Vector3(1.35, 1.0 + 0.25 * (value - 1), 1.35)
 	add_child(coin)
 	return coin
 
@@ -407,10 +416,13 @@ func _process(_delta: float) -> void:
 			nearby.append(coin)
 	if nearby.is_empty():
 		return
-	if not RunState.collect_town_tips(nearby.size()):
+	var amount := 0
+	for coin in nearby:
+		amount += int(coin.get_meta("tip_value", 1))
+	if not RunState.collect_town_tips(amount):
 		_retry_after = Time.get_ticks_msec() + 800
 		return
-	_show_pickup(to_local(_player.global_position), nearby.size())
+	_show_pickup(to_local(_player.global_position), amount)
 	for coin in nearby:
 		_ground_coins.erase(coin)
 		coin.queue_free()

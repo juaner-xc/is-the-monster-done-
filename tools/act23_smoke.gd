@@ -8,7 +8,7 @@ func _ready() -> void:
 	RunState.snow_town_lights_stage=4
 	RunState.town_leave_light_gift=true
 	RunState.snow_core_use="hearth"
-	for id in ["fire_ring","ice_shot","dish_caramel_oil"]:
+	for id in ["fire_ring","ice_shot",FoodData.SYRUP_TOOL]:
 		RunState.cooking_inventory.dishes[id]=10
 	hall._start_defense()
 	assert(is_instance_valid(hall.act1))

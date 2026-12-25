@@ -67,8 +67,6 @@ func run():
 	hall._rebuild_core()
 	hall._rebuild_core()
 	task("manuscript")
-	hall._set_phase(hall.Phase.COOKING)
-	task("cook")
 	hall._set_phase(hall.Phase.FINALE)
 	task("serve")
 	hall._set_phase(hall.Phase.ENDED)

@@ -9,6 +9,8 @@ const PhaseTwo = preload("res://scripts/furnace_phase_two.gd")
 const RageProjectile = preload("res://scripts/furnace_rage_projectile.gd")
 var phase_two_enabled := true
 var phase_two_started := false
+var phase_three_started := false
+var _helpers_spawned := false
 var phase_two: Node3D
 const TITLES := {
 	"transform": "二阶段 · 砖石重铸，退到热场边界外",
@@ -79,15 +81,17 @@ func begin() -> void:
 
 func damage_multiplier() -> float:
 	if is_instance_valid(phase_two) and phase_two.transforming: return 0.0
+	if phase_three_started: return 1.65 if state == "cool" else 1.0
 	if is_instance_valid(phase_two) and phase_two.active:
 		if state == "cool": return 1.65
 		return 0.18 if is_guarding_core() else 0.45
 	return 1.65 if state == "cool" else 1.0
 
 func is_guarding_core() -> bool:
-	return is_instance_valid(phase_two) and phase_two.active and state in ["wake", "reset", "heat_warn", "heat", "dash_warn", "dash", "parts_warn", "parts_throw"]
+	return not phase_three_started and is_instance_valid(phase_two) and phase_two.active and state in ["wake", "reset", "heat_warn", "heat", "dash_warn", "dash", "parts_warn", "parts_throw"]
 
 func get_state_title() -> String:
+	if phase_three_started and state == "cool": return "第三阶段 · 炉芯完全暴露，集中反击"
 	if is_instance_valid(phase_two) and phase_two.active:
 		match state:
 			"spit_warn": return "张嘴蓄压 · 即将向上喷出焦面包"
@@ -112,6 +116,39 @@ func start_phase_two() -> void:
 	if game.has_method("_on_camera_shake_requested"):
 		game._on_camera_shake_requested(0.4, 0.6)
 		game.hud.show_notice("炉砖正在散开重铸！二阶段将持续释放热量，退到红色边界外。")
+
+func start_phase_three() -> void:
+	if phase_three_started:
+		return
+	phase_three_started = true
+	_clear_warning()
+	enemy.velocity = Vector3.ZERO
+	_set_state("cool", 4.0)
+	var game := get_tree().current_scene
+	if game != null and game.has_method("_on_camera_shake_requested"):
+		game._on_camera_shake_requested(0.36, 0.55)
+		game.hud.show_notice("三阶段 · 炉芯完全暴露！留意高温与冲刺，综合运用锅与法杖反击。")
+
+
+func _summon_phase_one_helpers() -> void:
+	if _helpers_spawned:
+		return
+	_helpers_spawned = true
+	var game := get_tree().current_scene
+	if game == null or not game.has_method("_terrain_height"):
+		return
+	for side in [-1, 1]:
+		var helper = game.ENEMY_SCENE.instantiate()
+		var at := home + Vector3(side * 5.5, 0, 5.0)
+		at.y = game._terrain_height(at.x, at.z) + 0.15
+		helper.position = at
+		game.add_child(helper)
+		helper.setup(actor, 32.0, 2.6, "toast")
+		helper.set_home()
+		helper.add_to_group("furnace_hazards")
+		helper.killed.connect(game._on_enemy_killed)
+	game.hud.show_notice("暴食烤炉召唤了两只面包怪！")
+
 
 func tick(delta: float) -> void:
 	if not is_instance_valid(actor) or enemy.dead or cinematic_hold:
@@ -186,6 +223,8 @@ func tick(delta: float) -> void:
 func _advance() -> void:
 	match state:
 		"wake", "reset":
+			if not phase_two_started:
+				_summon_phase_one_helpers()
 			aim = actor.global_position - enemy.global_position
 			aim.y = 0
 			aim = aim.normalized() if aim.length_squared() > 0.01 else Vector3.FORWARD
@@ -239,7 +278,7 @@ func _advance() -> void:
 
 func _set_state(next: String, duration: float) -> void:
 	state = next
-	remaining = duration
+	remaining = duration * (0.82 if phase_three_started and next in ["reset", "inhale_warn", "spit_warn", "parts_warn"] else 1.0)
 	history.append(next)
 	if next in ["inhale_warn", "spit_warn", "heat_warn", "dash_warn"]:
 		if is_instance_valid(enemy.furnace_visual):

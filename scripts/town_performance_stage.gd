@@ -11,6 +11,7 @@ var _structure := StaticBody3D.new()
 
 
 func _ready() -> void:
+	add_to_group("snow_exploration_stage")
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_structure.name = "WalkableStage"
 	_structure.collision_mask = 0
@@ -47,6 +48,7 @@ func _ready() -> void:
 	piano.performance_started.connect(audience.gather)
 	piano.audience_beat.connect(audience.mark_piano_beat)
 	piano.performance_ended.connect(audience.disperse)
+	piano.performance_completed.connect(band.play_performance_praise)
 	piano.performance_completed.connect(func(amount: int) -> void:
 		var view_duration := audience.celebrate(amount)
 		piano.show_audience_view(audience.overview, view_duration)

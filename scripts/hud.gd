@@ -20,6 +20,19 @@ const RED := Color("e05243")
 const GREEN := Color("76b852")
 const BLUE := Color("5bbde8")
 
+## 三章状态面板标题旁的角色徽记：三章各不相同，别都沿用第一章的雪花。
+const CHAPTER_EMBLEMS := {
+	"snow": {"glyph": "❄", "color": Color("b4dcea")},
+	"second": {"glyph": "♨", "color": Color("ffb066")},
+	"third": {"glyph": "✦", "color": Color("f0c58a")},
+}
+
+
+static func chapter_emblem_label(chapter_id: String, font_size: int = 21) -> Label:
+	var emblem: Dictionary = CHAPTER_EMBLEMS.get(chapter_id, CHAPTER_EMBLEMS["snow"])
+	return Book.label(String(emblem["glyph"]), font_size, emblem["color"])
+
+
 const INGREDIENT_COLORS := {
 	"chili": "e95445",
 	"oil": "f3b23a",
@@ -36,10 +49,12 @@ var health_bar: ProgressBar
 var magic_meter: Control
 var _snow_status: VBoxContainer
 var _snow_quest_tracker: Control
+var snow_exploration: Control
 var _snow_action_panel: PanelContainer
 var _snow_action_keycap: PanelContainer
 var _snow_action_key: Label
 var _snow_action_text: Label
+var _last_snow_action := PackedStringArray()
 var _notice_tween: Tween
 var _notice_heading: Label
 var upgrade_only := false
@@ -277,13 +292,22 @@ func _build_interface() -> void:
 	_build_upgrade_overlay()
 	_build_end_overlay(root)
 	_build_pause_overlay(root)
+	if is_instance_valid(_snow_quest_tracker):
+		snow_exploration = preload("res://scripts/snow_exploration_hud.gd").new()
+		snow_exploration.name = "SnowExploration"
+		snow_exploration.setup(get_parent(), _snow_quest_tracker)
+		root.add_child(snow_exploration)
 
 
 func _make_mouse_transparent(node: Node) -> void:
+	make_status_mouse_transparent(node)
+
+
+static func make_status_mouse_transparent(node: Node) -> void:
 	if node is Control:
 		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in node.get_children():
-		_make_mouse_transparent(child)
+		make_status_mouse_transparent(child)
 
 
 func show_snow_objective(title: String, objective: String) -> void:
@@ -292,8 +316,9 @@ func show_snow_objective(title: String, objective: String) -> void:
 
 
 func show_snow_action(hint: PackedStringArray) -> void:
-	if _snow_action_panel == null:
+	if _snow_action_panel == null or _last_snow_action == hint:
 		return
+	_last_snow_action = hint.duplicate()
 	_snow_action_panel.visible = not hint.is_empty()
 	if hint.is_empty():
 		return
@@ -355,8 +380,7 @@ func _build_snow_status(root: Control) -> void:
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 8)
 	_snow_status.add_child(heading)
-	var snowflake := Book.label("❄", 21, Color("b4dcea"))
-	heading.add_child(snowflake)
+	heading.add_child(chapter_emblem_label(RunState.chapter_id if RunState.chapter_mode else "snow", 21))
 	heading.add_child(Book.label(RunState.player_name if RunState.has_profile() else "奶蛙", 18, Color("f4e8cc")))
 	var border := ColorRect.new()
 	border.color = Color("91b1bf66")
@@ -400,7 +424,7 @@ func attach_snow_heat(heat: Node) -> void:
 	_snow_status.move_child(_snow_status.get_node("HeatMeter"), 3)
 
 
-func _snow_frame(background: Color, accent: Color) -> StyleBoxFlat:
+static func _snow_frame(background: Color, accent: Color) -> StyleBoxFlat:
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = background
 	frame.border_color = accent

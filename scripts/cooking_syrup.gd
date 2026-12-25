@@ -3,7 +3,7 @@ extends StaticBody3D
 const ICE_TARGET_LAYER := 32
 const SURFACE_GROUP := &"cooking_syrup_surfaces"
 const HEAT_TARGET_GROUP := &"cooking_heat_targets"
-const SYRUP_DISH := "dish_caramel_oil"
+const SYRUP_DISH := "mechanism_syrup"
 const SNOW_CACHE_FLAG := "_snow_lake_syrup_sample"
 const WIDTH := 2.7
 const LENGTH := 3.8

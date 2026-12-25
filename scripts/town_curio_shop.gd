@@ -2,6 +2,8 @@ extends Node3D
 ## Snow Night Curio Pawnshop: standalone display and trading counter.
 const ART := "res://assets/town_props/curio/"
 const Book := preload("res://scripts/book_ui.gd")
+const StaffAmmoVisual := preload("res://scripts/staff_ammo_visual.gd")
+const SHOP_CALL_PATH := "res://assets/Audio/Voice/Chestnut/shop_call.mp3"
 const PRODUCTS := [
 	{"id":"spring_boots","name":"弹簧蛙靴","price":25,"desc":"黄铜魔法弹簧。装备后高跳，并可在空中再跳一次。可在小镇与雪原探索。镇门上方有一个旧礼盒。","file":"spring_frog_boots.glb"},
 	{"id":"clockwork_deer","name":"焦糖机械鹿","price":60,"desc":"木雕与黄铜结合的圣诞驯鹿。骑乘时可快速穿越雪地；接近山口烤炉时自动收回。摩天轮附近的旧路上有邮差遗落的行李。","file":"caramel_clockwork_deer.glb"},
@@ -17,15 +19,21 @@ var _rows: Array[Dictionary] = []
 var _opened := false
 var _old_mouse := Input.MOUSE_MODE_CAPTURED
 var _body: StaticBody3D
+var _shop_call: AudioStreamPlayer3D
+var _call_suppressed := false
+const CALL_RADIUS := 13.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_model("snow_night_curio_shop.glb", Vector3.ZERO)
 	_model("chestnut_shopkeeper.glb", Vector3(2.1, 0.78, 2.08))
-	_model("spring_frog_boots.glb", Vector3(-0.65, 1.82, 3.12), 0.64)
-	_model("caramel_clockwork_deer.glb", Vector3(-9.35, 0.76, -1.45), 0.78)
+	_setup_shop_call()
+	_model("spring_frog_boots.glb", Vector3(4.45, 1.82, 3.12), 0.64)
+	_model("caramel_clockwork_deer.glb", Vector3(9.35, 0.76, -1.45), 0.78)
+	_display_heat_shots()
 	_label("雪夜奇物当铺", Vector3(2.1, 4.42, 4.15), 0.0085)
-	_label("焦糖机械鹿 · 60金币", Vector3(-9.35, 0.90, 0.45), 0.0044)
+	_label("弹簧蛙靴 · 25金币", Vector3(4.45, 1.61, 3.79), 0.0038)
+	_label("焦糖机械鹿 · 60金币", Vector3(9.35, 0.90, 0.45), 0.0044)
 	_prompt = _label("F · 和栗子店主交易", Vector3(2.1, 2.65, 4.25), 0.0067, true)
 	_prompt.hide()
 	_body = StaticBody3D.new()
@@ -49,6 +57,36 @@ func _ready() -> void:
 	_light(Vector3(-2, 3.4, 4.3), 0.72, 5.5)
 	_light(Vector3(4.8, 3.4, 4.3), 0.68, 5.5)
 	_light(Vector3(2.1, 3.2, 1.7), 0.92, 4.5)
+
+func _display_heat_shots() -> void:
+	# 展示与法杖装填相同的热弹外观，不生成可拾取的战斗弹药。
+	for i in range(5):
+		var shot := StaffAmmoVisual.new()
+		add_child(shot)
+		shot.show_ammo(FoodData.HEAT_SHOT, 0.2)
+		shot.position = Vector3(3.05 + float(i % 3) * 0.24, 1.93, 3.04 + floorf(float(i) / 3.0) * 0.24)
+		shot.scale = Vector3.ONE * 1.4
+	_label("热弹 ×5 · 5金币", Vector3(3.28, 1.61, 3.79), 0.0032)
+
+
+func _setup_shop_call() -> void:
+	var source := load(SHOP_CALL_PATH) as AudioStreamMP3
+	if source == null:
+		return
+	var stream := source.duplicate() as AudioStreamMP3
+	stream.loop = true
+	_shop_call = AudioStreamPlayer3D.new()
+	_shop_call.name = "ChestnutShopCall"
+	_shop_call.stream = stream
+	_shop_call.position = Vector3(2.1, 2.0, 2.08)
+	_shop_call.bus = &"SFX"
+	_shop_call.volume_db = 2.0
+	_shop_call.unit_size = 12.0
+	_shop_call.max_distance = 24.0
+	_shop_call.attenuation_filter_db = -4.0
+	_shop_call.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_shop_call.autoplay = false
+	add_child(_shop_call)
 
 func _model(file: String, at: Vector3, factor := 1.0, yaw_degrees := 0.0) -> void:
 	var resource := load(ART + file) as PackedScene
@@ -105,7 +143,17 @@ func _near() -> bool:
 	return p.x > -1.5 and p.x < 5.7 and p.z > 3.8 and p.z < 7.0 and absf(p.y) < 1.7
 
 func _process(_dt: float) -> void:
-	_prompt.visible = not _opened and not get_tree().paused and _near()
+	var near_counter := _near()
+	_prompt.visible = not _opened and not get_tree().paused and near_counter
+	if not is_instance_valid(_shop_call) or get_tree().paused:
+		return
+	var nearby := is_instance_valid(_player) and _player.global_position.distance_to(_shop_call.global_position) <= CALL_RADIUS
+	if not nearby:
+		_call_suppressed = false
+		if _shop_call.playing:
+			_shop_call.stop()
+	elif not _opened and not _call_suppressed and not _shop_call.playing:
+		_shop_call.play()
 
 func _input(event: InputEvent) -> void:
 	if _opened:
@@ -121,6 +169,9 @@ func _open() -> void:
 	if _overlay == null:
 		_build_ui()
 	_opened = true
+	_call_suppressed = true
+	if is_instance_valid(_shop_call):
+		_shop_call.stop()
 	_old_mouse = Input.mouse_mode
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -193,7 +244,7 @@ func _build_ui() -> void:
 		column.add_child(Book.rule())
 	_message = Book.label("", 18)
 	column.add_child(_message)
-	var controls := Book.label("装备快捷键：Z 蛙靴 / X 机械鹿 · 再按一次收回", 17, Book.MUTED)
+	var controls := Book.label("Tab → 装备 · Z 蛙靴 / X 机械鹿 · Space 跳跃", 17, Book.MUTED)
 	column.add_child(controls)
 	var close := Book.button("离开当铺", false)
 	close.pressed.connect(_close)
@@ -210,13 +261,17 @@ func _refresh() -> void:
 			row.stock.text = "背包 ×%d" % RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT)
 			continue
 		var owned: bool = RunState.curio_owned.has(str(data.id))
-		row.buy.text = "已拥有" if owned else "购买 · %d" % int(data.price)
-		row.buy.disabled = owned or RunState.coins < int(data.price)
+		var equipped: bool = is_instance_valid(_player) and _player.get("_curio_mode") == str(data.id)
+		row.buy.text = ("收回" if equipped else ("穿戴" if data.id == "spring_boots" else "骑乘")) if owned else "购买 · %d" % int(data.price)
+		row.buy.disabled = not owned and RunState.coins < int(data.price)
 		row.sell.text = "回收 · %d" % int(int(data.price) / 2.0)
 		row.sell.disabled = not owned
 
 func _buy(data: Dictionary) -> void:
 	if data.id == FoodData.HEAT_SHOT:
+		if RunState.has_item("_dounai_cook_pending") or RunState.needs_dounai_town_shuttle():
+			_message.text = "先完成豆奶的首次料理，乘她的雪橇来到小镇吧！"
+			return
 		var first_purchase := RunState.windward_stage == 1
 		if RunState.buy_heat_shot_pack():
 			_message.text = ("栗子：「旧试飞设备还在迎风试飞高台，去看看吧！」 热弹 +%d" if first_purchase else "热弹 +%d · Tab 打开背包，装填到法杖。") % RunState.HEAT_SHOT_PACK_SIZE
@@ -224,8 +279,13 @@ func _buy(data: Dictionary) -> void:
 			_message.text = "金币不足或交易未完成。"
 		_refresh()
 		return
+	if RunState.curio_owned.has(str(data.id)):
+		_close()
+		if is_instance_valid(_player) and _player.has_method("use_curio"):
+			_player.use_curio(str(data.id))
+		return
 	if RunState.trade_curio(str(data.id), int(data.price), true):
-		_message.text = "栗子：「成交！愿它带你去更远的地方。」"
+		_message.text = "成交！已放入背包的装备栏，可直接点击%s。" % ("穿戴" if data.id == "spring_boots" else "骑乘")
 	else:
 		_message.text = "这次没有完成交易。"
 	_refresh()

@@ -19,6 +19,8 @@ const SPORE_WINDUP := 0.85
 const COOKING_UI_RANGE_SQ := 14.0 * 14.0
 ## 琥珀碎裂的那一记：1.5 倍，和「脆皮碎裂」同一档，玩家不用记两套数。
 const AMBER_BREAK_MULT := 1.5
+## 减速窗口：被减速的杂兵吃 ×1.2（两套敌人同一档，见方案 §3.6）
+const SLOW_WINDOW_MULT := 1.2
 # 按当前四个 GLB 的本地网格包围盒实测高度校准，保留状态图标与血条的净空。
 const COOKING_HEAD_TOP := {"toast": 1.90, "mushroom": 1.83, "swelling_dough": 1.56, "cargo_loader": 1.04}
 
@@ -64,6 +66,11 @@ var experience_value := 12
 var is_boss := false
 var slow_multiplier := 1.0
 var slow_time := 0.0
+## 灼烧：章二烤肉串这类料理挂上来的持续伤害，0.5 秒一跳。
+## 章二杂兵走 ch02_enemy.gd，仓库搬运机和第三章走这一套，两条都要实现。
+var _burn_left := 0.0
+var _burn_tick := 0.0
+var _burn_dps := 0.0
 var knockback_velocity := Vector3.ZERO
 var windup_time := 0.0
 var _windup_duration := 1.0
@@ -161,6 +168,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_tick_burn(delta)
 	if target == null or not is_instance_valid(target):
 		velocity = Vector3.ZERO
 		return
@@ -235,6 +243,16 @@ func _physics_process(delta: float) -> void:
 	knockback_velocity = knockback_velocity.move_toward(Vector3.ZERO, delta * 12.0)
 	move_and_slide()
 
+
+func threatens_spring_rest(hero: Node3D) -> bool:
+	if dead or target != hero:
+		return false
+	var distance := Vector2(global_position.x - hero.global_position.x, global_position.z - hero.global_position.z).length()
+	if absf(global_position.y - hero.global_position.y) > 2.2:
+		return false
+	if home_position.is_finite():
+		return _hunt_state == HuntState.CHASING and distance <= DISENGAGE_RADIUS
+	return distance <= ALERT_RADIUS
 
 func set_home() -> void:
 	home_position = global_position
@@ -381,6 +399,8 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 		return
 	# 琥珀只吃不挨：被封住的这一记重击翻倍，然后壳就碎了。
 	# 放在这里而不是各个 take_xxx_hit 里，锅、火圈、冰沙、翻炒四条路都吃得到。
+	# 琥珀碎裂这一击不再叠减速窗口：琥珀本身就会挂减速，乘起来是 1.8 倍，读不出来。
+	var window := 1.0 if _amber_left > 0.0 else damage_window_mult()
 	if _amber_left > 0.0:
 		amount *= AMBER_BREAK_MULT
 		_amber_left = 0.0
@@ -388,12 +408,17 @@ func take_damage(amount: float, knockback: Vector3 = Vector3.ZERO) -> void:
 	if is_boss and is_instance_valid(furnace_brain):
 		furnace_brain.begin()
 		amount *= furnace_brain.damage_multiplier()
+	# 减速窗口：泼过咖喱的杂兵这一整套连段都吃 ×1.2（Boss 走上面 furnace_brain 那套）
+	amount *= window
 	health -= amount
 	if _cooking_feedback != null:
 		_cooking_feedback.update_health(health / max_health)
 	if is_boss and is_instance_valid(furnace_brain) and furnace_brain.phase_two_enabled and not furnace_brain.phase_two_started and health <= max_health * 0.5:
 		health = max_health * 0.5
 		furnace_brain.start_phase_two()
+	elif is_boss and is_instance_valid(furnace_brain) and furnace_brain.phase_two_started and not furnace_brain.phase_three_started and health <= max_health * 0.25:
+		health = max_health * 0.25
+		furnace_brain.start_phase_three()
 	if is_instance_valid(furnace_visual):
 		furnace_visual.hit()
 	knockback.y = 0.0
@@ -473,6 +498,45 @@ func _melt_freeze_shell() -> void:
 	if is_instance_valid(_freeze_fx):
 		_freeze_fx.call("melt_now")
 		_freeze_fx = null
+
+## 这一下能打进去多少倍（方案 §3.6）：被减速的杂兵 ×1.2。
+## 第一章的 Boss 用 furnace_brain.damage_multiplier() 那套窗口，不在这里叠。
+func damage_window_mult() -> float:
+	if is_boss:
+		return 1.0
+	return SLOW_WINDOW_MULT if slow_time > 0.0 else 1.0
+
+
+func is_burning() -> bool:
+	return _burn_left > 0.0
+
+
+func is_slowed() -> bool:
+	return slow_time > 0.0
+
+
+## 灼烧：每秒 dps 点，持续 seconds 秒；重复挂取更高的一档，不叠层。
+func apply_burn(dps: float, seconds: float) -> void:
+	if dead:
+		return
+	_burn_dps = maxf(_burn_dps, dps)
+	_burn_left = maxf(_burn_left, seconds)
+	# 第一跳要等半秒：挂上就立刻跳一次会让「这一次挨了多少」变成伤害 + 一跳灼烧
+	_burn_tick = maxf(_burn_tick, 0.5)
+
+
+func _tick_burn(delta: float) -> void:
+	if dead or _burn_left <= 0.0:
+		return
+	_burn_left = maxf(0.0, _burn_left - delta)
+	_burn_tick -= delta
+	if _burn_left <= 0.0:
+		_burn_dps = 0.0
+		return
+	if _burn_tick > 0.0:
+		return
+	_burn_tick = 0.5
+	take_damage(_burn_dps * 0.5)
 
 
 ## 冰沙打在糖浆上：站在糖浆里的东西被一起封进琥珀。
@@ -582,6 +646,10 @@ func _update_cooking_feedback() -> void:
 		_cooking_feedback.update_status("冲锋蓄力", Color("ffce8d"), "charge", windup_time / maxf(_windup_duration, 0.01))
 	elif enemy_type == "toast" and _wok_reaction_cooldown <= 0.0 and target.get("pan_heat") != null and target.pan_heat.has_wok_breath():
 		_cooking_feedback.update_status("锅气·可回香", Color("ffe0a0"), "wok")
+	elif _burn_left > 0.0:
+		_cooking_feedback.update_status("灼烧", Color("ffa468"), "burn")
+	elif slow_time > 0.0:
+		_cooking_feedback.update_status("减速·可追击", Color("ffcf8a"), "sticky")
 	else:
 		_cooking_feedback.update_status("", Color.WHITE)
 

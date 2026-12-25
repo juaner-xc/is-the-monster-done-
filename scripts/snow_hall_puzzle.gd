@@ -150,7 +150,7 @@ func interact(p: Vector3) -> bool:
 	return false
 
 func compare() -> void:
-	if RunState.has_snow_hall_route_clue():
+	if RunState.has_item("_snow_hall_route_matched"):
 		open_journal()
 		return
 	if not RunState.has_item("snow_hall_half_tag") or not RunState.has_item("_snow_puzzle_photo_seen"):
@@ -262,7 +262,7 @@ func _close_card() -> void:
 	_game.recipe_arrival_active = false
 	get_tree().paused = false
 	Input.mouse_mode = _mouse_before
-	if should_unlock and not RunState.has_snow_hall_route_clue():
+	if should_unlock and not RunState.has_item("_snow_hall_route_matched"):
 		RunState.give_item("_snow_hall_route_matched")
 		if RunState.save_progress() != OK:
 			RunState.take_item("_snow_hall_route_matched")

@@ -33,6 +33,8 @@ const ROAD_SEGMENTS := [
 	[Vector2(35.0, 25.0), Vector2(21.0, 32.0)],
 ]
 
+const SPRING_PATH := preload("res://scripts/spring_stone_path.gd").ROUTE
+
 const RINGS := [
 	{"marker": "NandinaStems", "radius": 12.0, "scale": 1.30, "offset": 0.20, "count": 2, "scene": "res://assets/models/nandina/nandina_lod.tscn"},
 	{"marker": "HollyBranches", "radius": 20.0, "scale": 0.90, "offset": 0.65, "count": 2, "scene": "res://assets/models/holly_tree/holly_tree_model.tscn"},
@@ -241,6 +243,11 @@ func _blocked(pos: Vector3) -> bool:
 		var a: Vector2 = seg[0]
 		var b: Vector2 = seg[1]
 		if _distance_to_segment(p, a, b) < ROAD_CLEARANCE:
+			return true
+	for i in range(SPRING_PATH.size() - 1):
+		var a: Vector3 = SPRING_PATH[i]
+		var b: Vector3 = SPRING_PATH[i + 1]
+		if _distance_to_segment(p, Vector2(a.x,a.z), Vector2(b.x,b.z)) < ROAD_CLEARANCE:
 			return true
 	return false
 

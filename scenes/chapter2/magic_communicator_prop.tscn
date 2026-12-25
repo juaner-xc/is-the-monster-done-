@@ -1,0 +1,64 @@
+[gd_scene load_steps=8 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.18, 0.08, 0.038, 1)
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="Brass"]
+albedo_color = Color(0.68, 0.46, 0.17, 1)
+metallic = 0.7
+roughness = 0.37
+
+[sub_resource type="BoxMesh" id="Case"]
+material = SubResource("Wood")
+size = Vector3(0.58, 0.74, 0.19)
+
+[sub_resource type="BoxMesh" id="Frame"]
+material = SubResource("Brass")
+size = Vector3(0.51, 0.66, 0.06)
+
+[sub_resource type="StandardMaterial3D" id="Crystal"]
+albedo_color = Color(1, 0.64, 0.20, 1)
+emission_enabled = true
+emission = Color(1, 0.48, 0.10, 1)
+emission_energy_multiplier = 2.1
+
+[sub_resource type="SphereMesh" id="Gem"]
+material = SubResource("Crystal")
+radius = 0.15
+height = 0.37
+radial_segments = 6
+rings = 3
+
+[sub_resource type="TorusMesh" id="Ring"]
+material = SubResource("Brass")
+inner_radius = 0.15
+outer_radius = 0.22
+rings = 24
+ring_segments = 12
+
+[node name="MagicCommunicator" type="Node3D"]
+
+[node name="Case" type="MeshInstance3D" parent="."]
+mesh = SubResource("Case")
+
+[node name="BrassCover" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, 0.104)
+mesh = SubResource("Frame")
+
+[node name="Crystal" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.04, 0.18)
+mesh = SubResource("Gem")
+
+[node name="CrystalRing" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.04, 0.17)
+rotation = Vector3(1.570796, 0, 0)
+mesh = SubResource("Ring")
+
+[node name="Rune" type="Label3D" parent="."]
+position = Vector3(0, -0.25, 0.15)
+text = "◇  ·  ◇"
+font_size = 28
+pixel_size = 0.003
+modulate = Color(1, 0.91, 0.66, 1)
+outline_size = 2

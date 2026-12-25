@@ -274,7 +274,7 @@ func reveal() -> bool:
 
 
 func _can_guide() -> bool:
-	return is_instance_valid(_game.player) and not _game.is_snow_objective_obscured()
+	return is_instance_valid(_game.player) and not _game.player.has_meta("dounai_flight") and not _game.is_snow_objective_obscured()
 
 
 func _update_route() -> void:
@@ -292,6 +292,7 @@ func _update_route() -> void:
 
 	var target_changed := _last_target == Vector3.INF or _last_target.distance_to(target) > 0.5
 	if player_changed or target_changed:
+		_hide_guide()
 		_last_target = target
 		_stair_phase = false
 
@@ -317,7 +318,8 @@ func _update_route() -> void:
 			else:
 				_stair_phase = false
 
-	var arrive_range := 0.85 if _hall_search or _uses_dining_town_route(at) else ARRIVE_RANGE
+	var spring_story := RunState.snow_opening_seen and RunState.spring_story_stage in [RunState.SpringStory.SPRING, RunState.SpringStory.TREE]
+	var arrive_range := 0.85 if spring_story or _hall_search or _uses_dining_town_route(at) else ARRIVE_RANGE
 	if next_waypoint == target and _flat_dist(at, target) < arrive_range:
 		_nav_target = Vector3.INF
 		_stair_hint = ""
@@ -370,7 +372,24 @@ func _current_target() -> Vector3:
 		if lesson_target != Vector3.INF:
 			return lesson_target
 
+	if RunState.snow_opening_seen:
+		match RunState.spring_story_stage:
+			RunState.SpringStory.SPRING:
+				return _game.snow_hot_spring.healing_target()
+			RunState.SpringStory.REST:
+				return Vector3.INF
+			RunState.SpringStory.TREE:
+				return _game.holiday_presents.coin_stocking.global_position
 	var at: Vector3 = _player.global_position
+	var cooking_master := _game.get_node_or_null("SnowWorld/IceCastleMaster") as Node3D
+	if RunState.has_item("_dounai_cook_pending") and is_instance_valid(cooking_master):
+		return cooking_master.global_position if RunState.has_item("_dounai_first_cooked") else cooking_master.cooking_target()
+	if RunState.needs_dounai_town_shuttle() and is_instance_valid(_game.sleigh_ride):
+		return _game.sleigh_ride.global_position
+	if RunState.has_item("_dounai_key_search") and not RunState.ice_castle_keys_returned and not RunState.has_item("ice_castle_keys"):
+		var key_site := _game.get_node_or_null("SnowWorld/KeyPickup") as Node3D
+		if is_instance_valid(key_site):
+			return key_site.castle_key_target()
 	var steam_trial := get_tree().get_first_node_in_group("steam_pan_trial")
 	var ready_to_fly: bool = steam_trial != null and steam_trial.pressure >= steam_trial.MIN_PRESSURE
 	if RunState.windward_stage == 1 or (RunState.windward_stage == 3 and not ready_to_fly and RunState.cooking_inventory.dish_count(FoodData.HEAT_SHOT) == 0):
@@ -419,19 +438,6 @@ func _current_target() -> Vector3:
 
 	if _game.furnace_encounter.started:
 		return Vector3.INF
-	if RunState.match_girl_stage == 1:
-		if at.z < SnowRoute.HALL_DOOR.z and _flat_dist(at, SnowRoute.HALL_DOOR) < 28.0:
-			return SnowRoute.TOWN_PATH.front()
-		if _flat_dist(at, SnowRoute.TOWN_PATH.back()) < 4.0:
-			return _game.snow_town.seller_position()
-		if _uses_dining_town_route(at):
-			return _follow_path(SnowRoute.DINING_TOWN_PATH, at)
-		return _follow_path(SnowRoute.TOWN_PATH, at)
-	if RunState.match_girl_stage == 2:
-		if _flat_dist(at, SnowRoute.TOWN_PATH.front()) < 5.0:
-			var master := _game.get_node_or_null("SnowWorld/IceCastleMaster") as Node3D
-			return master.global_position if master != null else SnowRoute.HALL_DOOR
-		return _follow_path(SnowRoute.TOWN_PATH, at, true)
 	return _follow_path(SnowRoute.PASS_PATH, at)
 
 

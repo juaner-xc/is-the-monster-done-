@@ -4,6 +4,7 @@ const Book = preload("res://scripts/book_ui.gd")
 const PassLandscape = preload("res://scripts/snow_pass_landscape.gd")
 const TransportTunnel = preload("res://scripts/snow_transport_tunnel.gd")
 const Story = preload("res://scripts/arcane_story_ui.gd")
+const CollapseCutscene = preload("res://scripts/icefield_collapse_cutscene.gd")
 var player: Node3D
 var wreck: Node3D
 var house: Node3D
@@ -34,6 +35,10 @@ var old_camera: Camera3D
 var old_player_mode := 0
 var journal: PanelContainer
 var snow_town: Node
+var _collapse_started := false
+var _collapse_cinematic_playing := false
+var _collapse_rows := 0
+var _collapse_clock := 0.0
 
 func configure(actor, remains):
 	player = actor
@@ -112,7 +117,7 @@ func _distance(a: Node3D, b: Node3D) -> float:
 	return Vector2(a.global_position.x - b.global_position.x, a.global_position.z - b.global_position.z).length()
 
 func _process(delta):
-	if finish_requested or ending or not is_instance_valid(player): return
+	if finish_requested or ending or _collapse_cinematic_playing or not is_instance_valid(player): return
 	ready_to_inspect = is_instance_valid(wreck) and wreck.wreck_ready
 	if is_instance_valid(core_visual):
 		core_visual.visible = ready_to_inspect and not RunState.snow_core_found
@@ -125,32 +130,88 @@ func _process(delta):
 		prompt_text.text = "F 查看炉主留下的便签"
 		return
 	var route_offset := player.global_position - PassLandscape.PASS
-	if absf(route_offset.x) < 2.8 and route_offset.z < -11.0 and route_offset.z > -30.0 and route_offset.y < 4.5:
-		_start_ending()
-		return
-	if not RunState.snow_core_found:
-		if ready_to_inspect and _distance(player, wreck) < 4.5:
-			prompt_text.text = "F 检视烤炉残骸 · 余温仍在"
-			if not owner_note_read:
-				prompt_text.text += "　·　洞壁上夹着一张旧便签"
-		else:
-			prompt_text.text = "沿旧运输道继续 · 可绕到烤炉后查看便签"
-	elif RunState.snow_core_use.is_empty():
-		if is_instance_valid(elder):
-			var d = _distance(player, elder)
-			prompt_text.text = "返回食堂，请肯德齐看看炉芯 · %d m" % roundi(d)
-			if d > 4.2: near_latched = false
-			if house.inside and d < 3.25:
-				prompt_text.text = "F 与肯德齐商量炉芯的用途"
-				if not near_latched:
-					near_latched = true
-					_start_elder()
+	if not RunState.snow_core_use.is_empty():
+		if not _collapse_started and absf(route_offset.x) < 12.0 and route_offset.z < 7.0:
+			_start_collapse()
+			return
+		if _collapse_started:
+			_tick_collapse(delta, route_offset)
+		if absf(route_offset.x) < 2.8 and route_offset.z < -25.0 and route_offset.z > -31.0 and route_offset.y < 4.5:
+			_start_ending()
+			return
+		prompt_text.text = "冰原正在崩塌！沿山口旧运输道向前逃离"
+	elif not RunState.snow_core_found:
+		prompt_text.text = "F 检视烤炉残骸 · 取得旧炉芯" if ready_to_inspect and _distance(player, wreck) < 4.5 else "找到烤炉残骸，取出旧炉芯"
 	else:
-		var offset := player.global_position - PassLandscape.PASS
-		prompt_text.text = "前往山口的旧运输道 · %d m" % roundi(Vector2(offset.x, offset.z + 7).length())
+		prompt_text.text = "返回烤炉残骸 · F 装备旧炉芯"
+
+
+func _start_collapse() -> void:
+	if _collapse_started or finish_requested:
+		return
+	_collapse_started = true
+	_collapse_cinematic_playing = true
+	journal.hide()
+	prompt_text.hide()
+	subtitle.text = ""
+	var film := CollapseCutscene.new()
+	film.name = "IcefieldCollapseCutscene"
+	film.finished.connect(_resume_collapse_escape)
+	add_child(film)
+
+
+func _resume_collapse_escape() -> void:
+	_collapse_cinematic_playing = false
+	journal.show()
+	get_parent()._on_camera_shake_requested(0.28, 0.9)
+	_notice("奶蛙：地面在摇晃……快离开这里！")
+
+
+func _tick_collapse(delta: float, offset: Vector3) -> void:
+	_collapse_clock += delta
+	if _collapse_clock < 0.45 or _collapse_rows >= 15:
+		return
+	var z := 2.0 - _collapse_rows * 2.1
+	# Ice breaks behind the runner, never blocks the safe route or traps the player.
+	if z < offset.z + 1.5:
+		return
+	_collapse_clock = 0.0
+	_collapse_rows += 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 480 + _collapse_rows
+	var parent := get_parent()
+	var crack_mat := StandardMaterial3D.new()
+	crack_mat.albedo_color = Color("632c8a")
+	crack_mat.emission_enabled = true
+	crack_mat.emission = Color("ab61ed")
+	crack_mat.emission_energy_multiplier = 1.4
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color("b5d6e5")
+	for i in range(5):
+		var crack := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(1.4, 0.045, 0.09)
+		crack.mesh = mesh
+		crack.material_override = crack_mat
+		parent.add_child(crack)
+		crack.global_position = PassLandscape.PASS + Vector3(-2.5 + i * 1.25, 0.13, z + rng.randf_range(-0.3, 0.3))
+		crack.rotation.y = rng.randf_range(-0.6, 0.6)
+		var ice := MeshInstance3D.new()
+		var chunk := BoxMesh.new()
+		chunk.size = Vector3(rng.randf_range(0.4, 0.95), 0.24, rng.randf_range(0.6, 1.2))
+		ice.mesh = chunk
+		ice.material_override = stone
+		parent.add_child(ice)
+		ice.global_position = crack.global_position + Vector3.UP * 0.04
+		var fall := ice.create_tween().set_parallel(true)
+		fall.tween_property(ice, "position:y", ice.position.y - 3.5, 0.75)
+		fall.tween_property(ice, "rotation:z", rng.randf_range(-0.9, 0.9), 0.75)
+		fall.chain().tween_callback(ice.queue_free)
+	get_parent()._on_camera_shake_requested(0.11, 0.28)
+
 
 func _input(event):
-	if finish_requested or not event is InputEventKey or not event.pressed or event.echo: return
+	if finish_requested or _collapse_cinematic_playing or not event is InputEventKey or not event.pressed or event.echo: return
 	var key = event.physical_keycode if event.physical_keycode else event.keycode
 	if ending:
 		if key in [KEY_F, KEY_ENTER, KEY_SPACE]:
@@ -176,14 +237,8 @@ func _input(event):
 			_read_owner_note()
 			get_viewport().set_input_as_handled()
 			return
-		if RunState.snow_core_found and RunState.snow_core_use.is_empty() and is_instance_valid(elder) and house.inside and _distance(player, elder) < 3.25: _start_elder()
-		else:
-			if is_instance_valid(elder) and house.inside and _distance(player, elder) < 3.25 and not RunState.snow_core_use.is_empty():
-				conversation_kind = "result"
-				lines = ["炉火已经稳了。旧取餐铃收好，到了火山工坊，也许还有人认得这个声音。"] if RunState.snow_dining_restored else ["柴火还能用一阵。记着，你锅里的余温只够强化下一发料理弹。路上小心。"]
-				_begin_talk()
-			elif not try_inspect():
-				return
+		if not try_inspect():
+			return
 		get_viewport().set_input_as_handled()
 
 func is_open(): return talking or ending or (panel != null and panel.visible)
@@ -233,18 +288,35 @@ func _read_owner_note() -> void:
 func try_inspect():
 	if not is_instance_valid(wreck) or not wreck.wreck_ready or get_tree().paused or _distance(player, wreck) > 4.5: return false
 	_show_panel("余温炉芯", "炉门和烟囱散落在雪里。旧菜单上写着：\n「第一炉面包，留给早起的人。」\n\n托盘上留着最后一块稍焦的面包。铁壳深处，一枚炉芯仍然温热。它已经不再吞食燃料。")
-	if not RunState.snow_core_found: _button("取出炉芯 · 带回食堂请老人确认用途", _take_core, true).grab_focus()
-	else: _button("炉芯已取出 · 返回雪原", close, true).grab_focus()
+	if not RunState.snow_core_found: _button("取出旧炉芯", _take_core, true).grab_focus()
+	elif RunState.snow_core_use.is_empty(): _button("装备旧炉芯", _show_upgrade, true).grab_focus()
+	else: _button("炉芯已装备 · 继续前进", close, true).grab_focus()
 	_button("尝一口最后的面包 · 轻敲取餐铃", _ring)
 	_button("暂不离开 · 继续观察", close)
 	return true
 
 func _take_core():
 	RunState.snow_core_found = true
-	RunState.save_progress()
+	if RunState.save_progress() != OK:
+		RunState.snow_core_found = false
+		return
+	_show_upgrade()
+
+
+func _show_upgrade() -> void:
+	_show_panel("旧炉芯 · 装备强化", "炉芯中残留着奇异的魔力。选择装备到锅或法杖，对应攻击永久提升 20%。")
+	_button("装备到锅 · 近战攻击 +20%", _equip_core.bind("pot"), true).grab_focus()
+	_button("装备到法杖 · 远程攻击 +20%", _equip_core.bind("staff"))
+	_button("稍后选择", close)
+
+
+func _equip_core(use: String) -> void:
+	if not RunState.equip_snow_core(use):
+		return
 	close()
 	_refresh_quest()
-	_notice("奶蛙：还暖着……带回去让老爷爷看看。")
+	_start_collapse()
+
 
 func _notice(text: String):
 	subtitle.text = text
@@ -324,10 +396,10 @@ func close():
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _refresh_quest():
-	if not RunState.snow_core_found: quest.text = "调查烤炉残骸\n寻找仍温热的炉芯"
-	elif RunState.snow_core_use.is_empty(): quest.text = "余温炉芯 · 未使用\n带回食堂，与肯德齐商量"
-	elif RunState.snow_dining_restored: quest.text = "食堂 · 稳定热源已恢复\n故事物品 · 旧取餐铃\n下一步 · 进入旧运输道"
-	else: quest.text = "余温料理 · 下一发伤害 ×2\n食堂 · 稳定热源暂未恢复\n下一步 · 进入旧运输道"
+	if not RunState.snow_core_found: quest.text = "调查烤炉残骸\n取得旧炉芯"
+	elif RunState.snow_core_use.is_empty(): quest.text = "余温炉芯 · 未装备\n选择强化锅或法杖"
+	else: quest.text = "炉芯强化完成\n冰原崩塌 · 逃往旧运输道"
+
 
 func _build_core():
 	if not is_instance_valid(wreck): return
@@ -352,7 +424,7 @@ func _build_core():
 	core_visual.add_child(light)
 
 func _start_ending():
-	if ending: return
+	if ending or _collapse_cinematic_playing: return
 	ending = true
 	journal.hide()
 	var game = get_parent()
@@ -370,7 +442,7 @@ func _start_ending():
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	prompt_text.show()
 	prompt_text.text = "F / Enter 继续"
-	subtitle.text = "墙上的运输标记……来自奶蛙自己的城市。"
+	subtitle.text = "裂缝中涌出异常的紫色魔力。墙上的运输标记……来自奶蛙自己的城市。"
 	line_index = 0
 
 func _advance_ending():
@@ -383,7 +455,7 @@ func _advance_ending():
 	elif line_index == 3:
 		ending_camera.global_position = PassLandscape.PASS + Vector3(1.8, 2.8, -9)
 		ending_camera.look_at(PassLandscape.PASS + Vector3(0, 2.2, -27))
-		subtitle.text = "通道深处，透出火山的红光。\n第一章 · 雪夜未熄的灯 完"
+		subtitle.text = "通道深处，透出火山的红光。\n第一章 · 雪原边境 完"
 		prompt_text.text = "F / Enter 前往火山工坊"
 	else:
 		RunState.snow_tunnel_seen = true

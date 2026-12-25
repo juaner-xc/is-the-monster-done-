@@ -4,6 +4,7 @@ signal close_requested
 
 const Catalog := preload("res://scripts/achievement_catalog.gd")
 const Art := preload("res://scripts/achievement_art.gd")
+const CursorEffect := preload("res://scripts/menu_fireworks_cursor.gd")
 const SERIF := preload("res://assets/ui/fonts/SourceHanSerifCN-Regular.otf")
 const COLLAGE := preload("res://assets/ui/achievements/collage.jpg")
 const PAPER := preload("res://assets/ui/achievements/paper.png")
@@ -25,6 +26,7 @@ const FOLDS := [
 ]
 
 var _sheet: ColorRect
+var _cursor: CursorEffect
 var _frame: Control
 var _close: Button
 var _count: Label
@@ -69,6 +71,12 @@ func _ready() -> void:
 	_close.size = Vector2(138, 36)
 	_close.z_index = 20
 	_frame.add_child(_close)
+	# Keep the shared cursor above the entire collage and all interactive pages.
+	_cursor = CursorEffect.new()
+	_cursor.name = "AchievementFireworksCursor"
+	_cursor.overlay_mode = true
+	_cursor.z_index = 100
+	_sheet.add_child(_cursor)
 	resized.connect(_layout)
 	get_window().mouse_exited.connect(_clear_pointer)
 	_layout()
@@ -88,7 +96,9 @@ func book_visible() -> bool:
 
 func open_book(unlocked: Dictionary) -> void:
 	_reduced_motion = _reduced_motion_enabled()
+	_cursor.overlay_reduced_motion = _reduced_motion
 	_sheet.show()
+	_cursor.refresh_activation()
 	refresh(unlocked)
 	_pointer = get_viewport().get_mouse_position()
 	_close.grab_focus()
@@ -96,7 +106,9 @@ func open_book(unlocked: Dictionary) -> void:
 
 
 func close_book() -> void:
+	_cursor.set_overlay_blocked(true)
 	_sheet.hide()
+	_cursor.set_overlay_blocked(false)
 	set_process(false)
 	_active = -1
 	_pinned = -1

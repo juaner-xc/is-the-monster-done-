@@ -17,6 +17,7 @@ const VALVE_SCRIPT := preload("res://scripts/chapter2/ch02_valve.gd")
 const OBJECTIVE := preload("res://scripts/chapter2/ch02_objective.gd")
 const BOSS_SCRIPT := preload("res://scripts/chapter2/ch02_boss.gd")
 const TAP_SCRIPT := preload("res://scripts/chapter2/ch02_overload_tap.gd")
+const STATION_SCRIPT := preload("res://scripts/chapter2/cooking_station.gd")
 const LAVA_SCRIPT := preload("res://scripts/chapter2/ch02_lava_zone.gd")
 const HEAT := preload("res://scripts/chapter2/ch02_heat_haze.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
@@ -69,6 +70,7 @@ var _console
 var _elevator
 var _rift
 var _minecart: Node3D
+var _station_cart_point: Node3D
 var _cleared := false
 var _guard_alive := true
 var _steam_phase := 0.0
@@ -108,7 +110,8 @@ func _load_materials() -> void:
 	_charcoal = load(CHARCOAL_MAT) as Material
 	_ember = load(EMBER_MAT) as Material
 	_plank = StandardMaterial3D.new()
-	_plank.albedo_color = Color(0.18, 0.155, 0.14)
+	# 0.18 叠上岩石贴图后只剩 0.09 左右，离开灯就是一块黑。抬到 0.34。
+	_plank.albedo_color = Color(0.34, 0.29, 0.26)
 	_plank.roughness = 0.96
 	# 地面自发光：运输站不能只靠几盏灯，否则一半地面是全黑的
 	_plank.emission_enabled = true
@@ -125,7 +128,7 @@ func _load_materials() -> void:
 		_plank.uv1_scale = Vector3(0.30, 0.30, 0.30)
 	# 墙面：从灰白贴板改成火山石砌体，和台地群保持同一种材料语言
 	_panel = StandardMaterial3D.new()
-	_panel.albedo_color = Color(0.20, 0.17, 0.155)
+	_panel.albedo_color = Color(0.36, 0.31, 0.28)
 	_panel.roughness = 0.95
 	_panel.metallic = 0.02
 	_panel.emission_enabled = true
@@ -138,7 +141,7 @@ func _load_materials() -> void:
 		_panel.uv1_scale = Vector3(0.34, 0.34, 0.34)
 	# 轨道地面：深色火山岩屑
 	_track = StandardMaterial3D.new()
-	_track.albedo_color = Color(0.23, 0.21, 0.195)
+	_track.albedo_color = Color(0.38, 0.35, 0.32)
 	_track.roughness = 0.82
 	_track.emission_enabled = true
 	_track.emission = Color(0.08, 0.045, 0.03)
@@ -169,7 +172,13 @@ func _build_corridor(at: Vector3, length: float) -> void:
 			var x := -length * 0.5 + float(i) * length / float(count)
 			_box(Vector3(0.62, 2.5, 0.62), center + Vector3(x, 1.25, 3.55 * side), _panel)
 			_box(Vector3(0.86, 0.22, 0.86), center + Vector3(x, 2.55, 3.55 * side), _panel)
-	_light(center + Vector3(0, 3.2, 0), Color(1.0, 0.55, 0.28), 1.4, 10.0)
+	# 走廊原来只有正中一盏 10 米半径的灯，两端各剩一截黑。
+	# 沿轴线每 12 米挂一盏，把整条路串起来。
+	var lamp_count := maxi(2, int(ceil(length / 12.0)) + 1)
+	for i in range(lamp_count):
+		var t := float(i) / float(maxi(1, lamp_count - 1))
+		var lx := -length * 0.5 + t * length
+		_light(center + Vector3(lx, 3.2, 0), Color(1.0, 0.58, 0.30), 1.4, 12.0)
 
 
 # ------------------------------------------------------------------ 运输站
@@ -464,8 +473,10 @@ func _make_upgrade(pos: Vector3) -> Node3D:
 	pickup.interact_range = 2.6
 	pickup.prompt_text = "按 [F] 取走配料箱里的东西"
 	pickup.flag_key = "ch02.upgrade"
-	pickup.items = ["chocolate", "sugar"]
-	pickup.message = "拿到巧克力、糖各一份。料理手记：巧克力＋糖 → 熔岩硬糖，短时提升攻击。"
+	# 原先给的是巧克力 + 糖（第一章食材，做熔岩硬糖）。按 §9.5 换成本章的咖喱粉 + 大米：
+	# 咖喱饭是本章挂 overload_bonus 的那道攻击菜，这只箱子的用途（备战强化）不变。
+	pickup.items = ["curry", "rice"]
+	pickup.message = "拿到咖喱粉、大米各一份。料理手记：咖喱＋米 → 咖喱饭，过载时咬得最狠。"
 	node.add_child(pickup)
 	return node
 
@@ -502,23 +513,24 @@ func _build_core_gate() -> void:
 		_boss_gate.position.y += 4.6
 		_console.closed = true
 	_light(room + Vector3(0, 4.0, 0), Color(0.9, 0.6, 0.3), 1.6, 16.0)
+	# 控制区是 27×22 的大房间，原来只有正中一盏 16 米半径的灯：
+	# 四角全是黑的，玩家一进门读不出墙在哪儿。四角各补一盏无阴影的冷光。
+	for corner in [
+		Vector3(-12.0, 4.6, -9.0), Vector3(12.0, 4.6, -9.0),
+		Vector3(-12.0, 4.6, 9.0), Vector3(12.0, 4.6, 9.0),
+	]:
+		_light(room + corner, Color(0.78, 0.76, 0.82), 1.25, 15.0)
 	_add_checkpoint("Checkpoint_Core", Vector3(origin.x + 54.0, 1.0, origin.z), "主炉控制区")
 
 
 ## 前三个台地：运输站、仓库能源、小厨房分流。缺一项都开不了控制台。
 func _terraces_cleared() -> bool:
-	return bool(Ch02State.get_flag("ch02.area_transport", false)) \
-			and bool(Ch02State.get_flag("ch02.golden_learned", false)) \
-			and bool(Ch02State.get_flag("ch02.has_energy", false)) \
-			and bool(Ch02State.get_flag("ch02.energy_branch_set", false))
-
+	return Ch02State.has("ch02.area_transport") and (Ch02State.has("ch02.kitchen_record_read") or Ch02State.has("ch02.energy_branch_set"))
 
 ## 帐篷线是主线的最后一块：拿到抽屉里的食谱、做成那锅汤，才算准备好进主炉。
 ## 这两件事决定章末对白与第三章「帐篷里的手稿/那锅汤」是否成立，不能跳过。
 func _tent_ready() -> bool:
-	return bool(Ch02State.get_flag("ch02.recipe_found", false)) \
-			and bool(Ch02State.get_flag("ch02.soup_done", false))
-
+	return Ch02State.has("ch02.soup_done")
 
 ## 通往高层主炉区的条件：三个台地 + 帐篷线都处理完。
 ## 台地 D 的支阀仍是**可选支线**，不参与门禁。
@@ -528,7 +540,7 @@ func _all_terraces_done() -> bool:
 
 func _on_console_used() -> void:
 	if not _terraces_cleared():
-		_announce("控制台锁着。运输站、原料仓库、备用小厨房，三处都得先处理完。")
+		_announce("控制台锁着。先修复运输站，查看备用小厨房的记录。")
 		if _console != null:
 			_console.set("closed", false)
 		return
@@ -603,7 +615,7 @@ func _build_boss_arena() -> void:
 	arena_floor.scale = Vector3(18.0, 1.0, 18.0)
 	arena_floor.position = center + Vector3(0, 0.08, 0)
 	var warm := StandardMaterial3D.new()
-	warm.albedo_color = Color(0.18, 0.165, 0.155)
+	warm.albedo_color = Color(0.32, 0.29, 0.27)
 	warm.roughness = 0.94
 	warm.emission_enabled = true
 	warm.emission = Color(0.09, 0.045, 0.026)
@@ -638,10 +650,7 @@ func _build_boss_arena() -> void:
 	_container.add_child(_boss_lava)
 	_boss_lava.set_physics_process(false)
 
-	# 场边三台手动蒸汽阀门：任意一台都能中断蓄力，关得越多硬直越长。
-	# 规范要求「不依赖冰沙弹料理也能通关」，所以这里只靠跑位 + 关阀。
-	# 故事大纲：「一个固定炉体、三种招式、两个场边阀门」。
-	# 想改回三台，只改这个数组即可，Boss 的打断逻辑按「关了几个」算，与数量无关。
+	# 两个侧阀可在任意战斗时机用冰沙弹凝结并直接关闭。
 	var valve_spots := [
 		Vector3(-7.0, 0, 4.0),
 		Vector3(7.0, 0, 4.0),
@@ -652,7 +661,7 @@ func _build_boss_arena() -> void:
 		valve.name = "ArenaValve_%d" % valve_index
 		valve.label = "侧阀 %d" % (valve_index + 1)
 		valve.accent = Color("4a8de2")
-		valve.gated = true
+		valve.gated = false
 		valve.hint_target = self
 		valve.position = center + spot
 		_container.add_child(valve)
@@ -668,6 +677,17 @@ func _build_boss_arena() -> void:
 	tap.boss = _boss
 	tap.hint_target = self
 	_container.add_child(tap)
+
+	# 战前备餐台：千席宴炉是本章唯一一场硬仗，而从厨房走到这儿要爬两层、跑八十多米。
+	# 所以把最后一台灶放在进场的西侧，玩家一进门就能补餐、改槽位，不用再跑回去。
+	# 它同时是「进场前最后一次读配方」的地方：站在这儿做出来的东西，下一场就要用。
+	var prep := STATION_SCRIPT.new()
+	prep.name = "ArenaPrepStation"
+	prep.station_name = "宴炉前的灶"
+	prep.interact_range = 3.2
+	prep.build_prop = true
+	prep.position = center + Vector3(-9.5, 0.0, 9.0)
+	_container.add_child(prep)
 
 	_build_elevator(center)
 	_build_rift(center)
@@ -744,7 +764,7 @@ func _refresh_valve_hint() -> void:
 	if _valves.is_empty():
 		return
 	var target := -1
-	if not _cleared:
+	if not _cleared and OBJECTIVE.stage().get("step") == "valves":
 		var player := get_tree().get_first_node_in_group("player") as Node3D
 		var best := INF
 		for i in _valves.size():
@@ -765,9 +785,9 @@ func _refresh_valve_hint() -> void:
 
 
 func _on_boss_defeated() -> void:
-	var cave := get_tree().current_scene
-	if is_instance_valid(cave) and cave.get_node_or_null("MagicJourneyHud") != null and not Ch02State.has("ch02.boss_down"):
-		RunState.magic_progress.gain(50)
+	var magic := get_tree().get_first_node_in_group("chapter_two_magic_hud")
+	if is_instance_valid(magic) and not Ch02State.has("ch02.boss_down"):
+		magic.award_enemy_magic(50, true)
 	Ch02State.set_flag("ch02.boss_down", true)
 	if _elevator != null and not bool(_elevator.get("_unlocked")):
 		_elevator.call("_unlock")
@@ -788,23 +808,8 @@ func _on_valve_turned(index: int) -> void:
 		if valve.closed:
 			_valves_closed += 1
 	_try_open_shortcut()
-	if not _cleared:
-		_announce_progress()
 	# 关掉就立刻换下一个红轮，不等 0.6 秒轮询
 	_refresh_valve_hint()
-
-
-## 关阀与清怪走同一条通告：两个计数并成一行，只在某一边做完时补一句指路。
-## 原先两条通告互相覆盖，先完成的会被后一条立刻吞掉。
-func _announce_progress() -> void:
-	var text := "喷气阀 %d/%d · 运输线 %d/%d" % [
-		_valves_closed, _valves.size(), _enemies.size() - _alive, _enemies.size(),
-	]
-	if _valves_closed >= _valves.size():
-		text += " · 清掉运输线上剩下的东西"
-	elif _alive <= 0:
-		text += " · 关掉剩下的喷气阀"
-	_announce(text)
 
 
 func _stop_vent(vent: Node3D) -> void:
@@ -820,8 +825,6 @@ func _set_steam(vent: Node3D, emitting: bool) -> void:
 
 
 func _transport_valve_block(who: Node, index: int) -> String:
-	if not Ch02State.has("ch02.wrench_taken"):
-		return "阀杆卡住了，先去陶陶餐车取检修扳手"
 	if index == 0 and _guard_alive:
 		return "先清掉守在 1 号阀边的敌人"
 	if index == 1 and who is Node3D and who.global_position.x < _valves[index].global_position.x:
@@ -874,8 +877,6 @@ func _on_enemy_died(index: int) -> void:
 	# 那一帧所有敌人看起来都还活着。用计数才可靠。
 	_alive = maxi(0, _alive - 1)
 	_try_open_shortcut()
-	if not _cleared:
-		_announce_progress()
 
 
 ## 捷径门要同时满足：三个阀门全关 + 运输线上没有敌人
@@ -895,7 +896,8 @@ func _try_open_shortcut() -> void:
 	if _upgrade != null and not Ch02State.has("ch02.upgrade"):
 		_upgrade.show()
 		_upgrade.get_node("IngredientPickup").add_to_group("interactable")
-	_announce("运输设备恢复了。去站台看看进站的车。")
+	if not Ch02State.has("ch02.station_cart_checked") and not Ch02State.has("ch02.kitchen_record_read"):
+		_announce("运输设备恢复了。检查刚进站的空车。")
 	_start_minecart()
 	transport_cleared.emit()
 
@@ -1005,7 +1007,7 @@ class Ch02Pickup extends Node3D:
 		if get_prompt().is_empty():
 			return
 		Ch02State.set_flag(flag_key, true)
-		var list: Array = items if not items.is_empty() else ["chocolate", "sugar"]
+		var list: Array = items if not items.is_empty() else ["corn", "egg"]
 		for item in list:
 			RunState.cooking_inventory.add_ingredient(String(item))
 		if message != "":
@@ -1076,10 +1078,10 @@ func _start_minecart() -> void:
 	_make_non_blocking(_minecart)
 
 	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.30, 0.22, 0.16)
+	body_mat.albedo_color = Color(0.42, 0.32, 0.24)
 	body_mat.roughness = 0.85
 	var metal := StandardMaterial3D.new()
-	metal.albedo_color = Color(0.26, 0.24, 0.22)
+	metal.albedo_color = Color(0.38, 0.35, 0.32)
 	metal.metallic = 0.55
 	metal.roughness = 0.45
 
@@ -1121,59 +1123,29 @@ func _start_minecart() -> void:
 	# 恢复后车辆只进站一次，停稳后才可检查。
 	var tween := create_tween()
 	tween.tween_property(_minecart, "position:z", hall.z + 3.0, 3.0).set_trans(Tween.TRANS_SINE)
-	tween.tween_callback(func():
-		var point := RETURN_LINE.point(_minecart, "InspectStationCart", Vector3(0, 0.8, 0),
-			func() -> String: return "按 [F] 检查空车",
-			func() -> void:
-				Ch02State.set_flag("ch02.station_cart_checked", true)
-				_announce("奶蛙：怎么是空的？去原料仓库看看发件簿。"))
-		point.interact_range = 3.5)
+	tween.tween_callback(_enable_station_cart)
+
+
+func _enable_station_cart() -> void:
+	if not is_instance_valid(_minecart) or is_instance_valid(_station_cart_point):
+		return
+	_station_cart_point = RETURN_LINE.point(_minecart, "StationCartStory", Vector3(0, 0.35, 0),
+		func() -> String: return "按 [F] 调查 W-C073 货单" if not Ch02State.has("ch02.station_cart_checked") else "按 [F] 重看 W-C073 货单",
+		_check_station_cart)
+	_station_cart_point.interact_range = 3.5
+
+
+func _check_station_cart() -> void:
+	if Ch02State.has("ch02.station_cart_checked") or Ch02State.has("ch02.kitchen_record_read"):
+		_announce("这辆车的货单是 W-C073。去原料仓库寻找旧签收文件。")
+		return
+	var hub := get_tree().get_first_node_in_group("ch02_story_hub")
+	if hub == null or hub.call("is_story_ui_open"):
+		return
+	hub.call("_start_dialogue", Ch02Lines.station_return(), "ch02.station_cart_checked", "remote")
 
 
 
-func _tick_escape_rocks(delta: float) -> void:
-	if not Ch02State.has("ch02.boss_down") or Ch02State.has("ch02.fuel_delivered"):
-		return
-	if not is_instance_valid(player) or player.global_position.y < 12.0 or player.get("movement_locked"):
-		return
-	_rockfall_clock -= delta
-	if _rockfall_clock > 0.0:
-		return
-	_rockfall_clock = 3.2
-	var at := player.global_position + Vector3(randf_range(-0.7, 0.7), 0.08, randf_range(-0.7, 0.7))
-	var marker := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = 1.6
-	disc.bottom_radius = 1.6
-	disc.height = 0.035
-	marker.mesh = disc
-	var warning := StandardMaterial3D.new()
-	warning.albedo_color = Color(1.0, 0.28, 0.05, 0.55)
-	warning.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	warning.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	marker.material_override = warning
-	add_child(marker)
-	marker.global_position = at
-	await get_tree().create_timer(1.0).timeout
-	if not is_instance_valid(marker):
-		return
-	var rock := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.55
-	mesh.height = 1.05
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	rock.mesh = mesh
-	rock.material_override = _stone
-	add_child(rock)
-	rock.global_position = at + Vector3.UP * 5.0
-	var fall := create_tween()
-	fall.tween_property(rock, "global_position", at + Vector3.UP * 0.45, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	await fall.finished
-	marker.queue_free()
-	AUDIO.play_3d(self, "clank", at, -9.0, 18.0)
-	if is_instance_valid(player) and player.global_position.distance_to(at) < 1.6 and not player.get("movement_locked"):
-		player.call("take_damage", 8.0)
-	await get_tree().create_timer(0.7).timeout
-	if is_instance_valid(rock):
-		rock.queue_free()
+
+func _tick_escape_rocks(_delta: float) -> void:
+	pass

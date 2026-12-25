@@ -13,6 +13,7 @@ const CAVERN := preload("res://scripts/chapter2/ch02_cavern.gd")
 const ROUTE_BASALT := preload("res://assets/chapter2/materials/mat_route_basalt.tres")
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
 const OBJECTIVE_SCRIPT := preload("res://scripts/chapter2/ch02_objective.gd")
+const SUPPLY_CACHE := preload("res://scripts/chapter2/ch02_supply_cache.gd")
 
 # HUD 配色沿用第一章 hud.gd
 const INK := Color("3a2418")
@@ -61,6 +62,9 @@ var _furnace_boss: Ch02Boss
 var _furnace_heat := 2.4
 var _topo_stairs_gate: Node3D
 var _entry_handoff_active := false
+var _meeting_after_cart := false
+var _meeting_cg_layer: CanvasLayer
+var _meeting_cg: Control
 
 # ---- 入洞隧道与矿车 ----
 var cave_entrance  # CaveEntrance
@@ -71,7 +75,11 @@ var magic_hud: CanvasLayer
 var _location_hud
 var _prompt_actor: Node3D
 var _notice_tween: Tween
-var _guide_sparks: Node3D
+var _notice_queue: Array[String] = []
+var _notice_active := false
+var _hint_stack: VBoxContainer
+@export_enum("Ember wisps", "Molten stardust") var ember_guide_style: int = 0
+var _ember_guide = preload("res://scripts/chapter2/ch02_ember_guide.gd").new()
 var low_zone  # Ch02LowZone
 var terrace_d  # Ch02TerraceD
 var terrace_c  # Ch02TerraceC
@@ -85,6 +93,8 @@ var cart_rider_height := 0.6
 ## 滑出隧道的时间：慢起步、匀速、收尾，给「洞口那点光逐渐铺开成大厅」留出节奏
 const RIDE_SECONDS := 5.4
 var _ride_tween: Tween
+## 滑行期间的车轮声：一段循环播到底，车停稳后淡出
+var _cart_roll: AudioStreamPlayer3D
 var _ride_hint: PanelContainer
 var _fade_rect: ColorRect
 
@@ -105,11 +115,25 @@ var _map_refresh_t := 0.0
 
 
 func _ready() -> void:
+	RunState.select_chapter("second")
+	# A legacy chapter-two save that already finished farewell receives the newly added equipment once.
+	if Ch02State.has("ch02.farewell_done"):
+		RunState.collect_gear("ember_lantern")
+		if not RunState.has_item("ch02_repair_lamp"):
+			RunState.give_item("ch02_repair_lamp")
+	RunState.save_progress()
 	_start_chapter_bgm()
 	_entry_handoff_active = CinematicFlow.from_film
 	# 影片只负责抵达，餐车问路后才开放运输线。兼容旧版影片提前写入的标记。
 	if Ch02State.has("met_taotao") and not Ch02State.has("ch02.crash") and not Ch02State.has("ch02.area_transport") and not Ch02State.has("ch02.energy_branch_set") and not Ch02State.has("ch02.boss_down"):
 		Ch02State.set_flag("met_taotao", false)
+	if (Ch02State.has("met_taotao") or Ch02State.has("ch02.area_transport") or Ch02State.has("ch02.boss_down")) and not Ch02State.has("magic_communicator_unlocked"):
+		Ch02State.unlock_magic_communicator()
+	# The first arrival always starts in the minecart, then plays the meeting CG.
+	# chapter2_film.tscn redirects here; it no longer plays on its own.
+	_meeting_after_cart = not Ch02State.has("met_taotao") and not Ch02State.has("ch02.area_transport") and not Ch02State.has("ch02.boss_down")
+	if CinematicFlow.has_meta("skip_minecart_intro"):
+		CinematicFlow.remove_meta("skip_minecart_intro")
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_ensure_input_actions()
 	_brighten_cave()
@@ -130,6 +154,8 @@ func _ready() -> void:
 	_build_scatter()
 	_build_atmosphere()
 	_apply_three_layer_topology()
+	# 食材要等三层拓扑把运输站整段挪到位，才能按世界坐标摆
+	_build_route_ingredients()
 	# 帐篷挂在栈道上，而栈道要等三层拓扑才挪到位——所以位置在这之后再钉一次
 	_place_ch02_tent()
 	_build_topology_zones()
@@ -155,24 +181,33 @@ func _ready() -> void:
 	magic_hud = preload("res://scripts/magic_journey_hud.gd").new()
 	magic_hud.setup(self, Vector2(26, 128), Color("cd9d65"), _can_show_magic_choice,
 			func() -> bool: return not riding and not _entry_handoff_active, 2)
+	magic_hud.meter.reparent(player.status_stack, false)
+	magic_hud.meter.use_snow_row()
+	magic_hud._refresh()
+	preload("res://scripts/hud.gd").make_status_mouse_transparent(player.status_frame)
 	# 波形先算好：14 个配方（含 12 秒底噪）一次算完，免得第一次触发时卡顿
 	AUDIO.prewarm()
 	# 熔岩底噪跟着整关走，从 -26dB 淡到 -18dB
 	AUDIO.spawn_ambience(self)
 	_build_ch02_overlays()
+	_ember_guide.name = "EmberGuide"
+	_ember_guide.guide_style = ember_guide_style
+	_ember_guide.setup(self)
+	add_child(_ember_guide)
 	# 淡入要等 HUD 建好（黑场图层在 HUD 里）才能启动
 	if riding:
-		if _entry_handoff_active:
-			# 从影片切进来：屏幕上还压着陶陶初遇的末帧，交给它去溶掉
-			_handoff_from_film.call_deferred()
-		else:
-			_play_entry_fade()
-		# 「空格跳下矿车」提示也要等 HUD 建完才挂得上——
-		# 早先在 _spawn_player 里就调了 _show_ride_hint()，那时面板还不存在，提示永远不显示。
-		_show_ride_hint()
+		_play_entry_fade()
+		if not _meeting_after_cart:
+			_show_ride_hint()
+		if CinematicFlow.hold.visible:
+			CinematicFlow.dissolve_hold(0.6)
+		if CinematicFlow.curtain.modulate.a > 0.01:
+			CinematicFlow.reveal(0.6)
 	else:
 		if _entry_handoff_active:
 			_finish_meeting_entry.call_deferred()
+		elif _meeting_after_cart:
+			_start_meeting_cg.call_deferred()
 		elif CinematicFlow.hold.visible:
 			CinematicFlow.dissolve_hold(CinematicFlow.hold_dissolve)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -580,7 +615,7 @@ func _build_topo_stairs_gate() -> void:
 		lamp.material_override = glow_mat
 		body.add_child(lamp)
 	var label := Label3D.new()
-	label.text = "三处前置未完成"
+	label.text = "先修复运输站并查看厨房记录"
 	label.font_size = 48
 	label.modulate = Color(1.0, 0.62, 0.30)
 	label.position = Vector3(0, 1.55, 0.0)
@@ -933,12 +968,7 @@ func _build_route_guides() -> void:
 			"运输站  ↑", "再上 18 级", "RouteGuide_2")
 	_add_route_sign(Vector3(AXIS_X + 4.6, L2_Y, -26.6), 2.5,
 			"运输站", "站台就在前面", "RouteGuide_3")
-	# 旧仓是支线，从低层圆盘西侧那道 9° 护栏缺口出去就是（同层、高差 10 厘米）。
-	# 牌子立在缺口内侧偏南，不压 z=20 那条行走带，也不和西侧运输夹爪抢位置。
-	# 名字不叫 RouteSign/RouteGuide_*：前者是已废弃的旧路标（layout 自检要求清零），
-	# 后者被 story 自检按 3 块计数。
-	_add_route_sign(Vector3(AXIS_X - 17.0, L0_Y, 23.0), 3.0,
-			"← 旧退货仓", "西侧货运口 · 支线", "OldWarehouseSign")
+	# 旧仓保留西侧入口，由玩家自行探索。
 
 
 ## 一盏热管指示灯：铁柱 + 自发光的灯头，第三盏挂一盏小灯照地面。
@@ -1117,9 +1147,11 @@ func _brighten_cave() -> void:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		# 概念图的底色是冷石 + 暖火：环境光给冷调、压低，
 		# 亮度全部交给火盆、熔岩和炉口，画面才有对比而不是一片灰。
-		env.ambient_light_color = Color(0.16, 0.175, 0.21)
-		env.ambient_light_energy = 0.38
-		env.tonemap_exposure = 1.0
+		# 但 0.38 配蓝紫实在太暗，上层台地读不出形体；抬到 0.62 并去掉紫，
+		# 冷灰只负责「看得见」，暖色仍然是火自己给的。
+		env.ambient_light_color = Color(0.42, 0.42, 0.46)
+		env.ambient_light_energy = 0.62
+		env.tonemap_exposure = 1.10
 		env.glow_intensity = 1.15
 		env.glow_enabled = true
 		env.glow_bloom = 0.45
@@ -1133,7 +1165,7 @@ func _brighten_cave() -> void:
 	# 补光原来是暖白 0.28，把整片石厅照成一块灰。
 	# 改成冷色、压到 0.18：只负责让背光面不至于纯黑。
 	fill.light_color = Color(0.62, 0.70, 0.90)
-	fill.light_energy = 0.24
+	fill.light_energy = 0.34
 	fill.shadow_enabled = false
 	add_child(fill)
 	# 反向天光：只给背光面一点冷色，避免洞顶和远处山体出现纯黑剪影
@@ -1264,8 +1296,17 @@ func _raycast(from: Vector3, to: Vector3) -> Dictionary:
 
 
 func _can_show_magic_choice() -> bool:
+	if not get_tree().get_nodes_in_group("ch02_transition_active").is_empty():
+		return false
 	if riding or _entry_handoff_active or player == null or player.health <= 0 or player.cooking or player.movement_locked:
 		return false
+	if _ch02_map_open() or (is_instance_valid(travel_backpack) and not travel_backpack.page.is_empty()):
+		return false
+	if is_instance_valid(abandoned_warehouse) and abandoned_warehouse.is_reading():
+		return false
+	for dialogue in get_tree().get_nodes_in_group("ch02_dialogue_layer"):
+		if dialogue.is_playing():
+			return false
 	return not is_instance_valid(workshop_hub) or not workshop_hub.is_story_ui_open()
 
 
@@ -1275,33 +1316,52 @@ func _process(delta: float) -> void:
 		if not is_equal_approx(_furnace_heat, heat):
 			_furnace_heat = move_toward(_furnace_heat, heat, delta * 15.0)
 			_furnace_haze.set("strength_px", _furnace_heat)
-	var modal := false
+	var modal := not get_tree().get_nodes_in_group("ch02_transition_active").is_empty()
 	if workshop_hub != null:
-		modal = workshop_hub.is_story_ui_open()
+		modal = modal or workshop_hub.is_story_ui_open()
 	if abandoned_warehouse != null and abandoned_warehouse.is_reading():
 		modal = true
 	if player != null and not (riding or _entry_handoff_active or modal) and player.movement_locked and player.health > 0.0:
 		player.movement_locked = false
+	var hud_modal := modal or _ch02_map_open()
+	for dialogue in get_tree().get_nodes_in_group("ch02_dialogue_layer"):
+		if dialogue.is_playing():
+			hud_modal = true
+			break
+	if is_instance_valid(magic_hud) and magic_hud.is_choice_open():
+		hud_modal = true
 	if _location_hud != null and player != null:
 		_location_hud.update_view(delta, player.global_position, workshop_hub.get("_blocks") if workshop_hub != null else null,
-				riding, modal, _entry_handoff_active, _fade_rect.color.a if _fade_rect.visible else 0.0, objective_hud == null)
+				riding, hud_modal, _entry_handoff_active, _fade_rect.color.a if _fade_rect.visible else 0.0, objective_hud == null)
 	if objective_hud != null:
-		objective_hud.visible = not (modal or riding or _entry_handoff_active or _ch02_map_open())
-	_update_interaction_prompt(modal)
-	if _notice_panel != null:
-		_notice_panel.visible = not (modal or riding)
+		objective_hud.visible = not (hud_modal or riding or _entry_handoff_active) and OBJECTIVE_SCRIPT.stage().id != "done"
+	if is_instance_valid(map_mini):
+		map_mini.visible = not (hud_modal or riding or _entry_handoff_active) and Ch02State.get_flag("ch02.map_seen", false)
+	var boss_fight := is_instance_valid(_furnace_boss) and not Ch02State.has("ch02.boss_down") and player != null and player.global_position.y > 12.9 and player.global_position.z < -87.0
+	if is_instance_valid(_ember_guide):
+		_ember_guide.set_enabled(player != null and player.health > 0.0 and not (hud_modal or riding or _entry_handoff_active or boss_fight or player.cooking or player.movement_locked))
+	_update_interaction_prompt(hud_modal or (player != null and player.cooking))
+	if is_instance_valid(_hint_stack):
+		_hint_stack.visible = not (hud_modal or riding or _entry_handoff_active)
+	_update_notice_visibility(hud_modal or riding or _entry_handoff_active)
 	if _topo_stairs_gate != null and is_instance_valid(_topo_stairs_gate):
 		var state := get_node_or_null("/root/Ch02State")
 		if state != null and bool(state.call("get_flag", "ch02.area_transport")) \
-				and bool(state.call("get_flag", "ch02.has_energy")) \
-				and bool(state.call("get_flag", "ch02.energy_branch_set")):
+				and (Ch02State.has("ch02.kitchen_record_read") or Ch02State.has("ch02.energy_branch_set")):
 			_topo_stairs_gate.queue_free()
 			_topo_stairs_gate = null
 	if riding and minecart != null and is_instance_valid(minecart):
 		# 乘车期间把玩家固定在矿车里
 		player.global_position = minecart.global_position + Vector3.UP * cart_rider_height
-		if Input.is_action_just_pressed("dodge"):
+		if not _meeting_after_cart and Input.is_action_just_pressed("dodge"):
 			_dismount_from_cart()
+	# 车轮声跟着车走：中途跳车时车还在滑，声音该留在车上而不是留在玩家身上
+	if _cart_roll != null and is_instance_valid(_cart_roll):
+		if minecart != null and is_instance_valid(minecart):
+			_cart_roll.global_position = minecart.global_position
+		# 滑行被外部打断（自检会直接 kill 掉 tween）时不留下一条永远响的循环
+		if _ride_tween == null or not _ride_tween.is_running():
+			_stop_cart_roll(0.2)
 	if game_camera != null and player != null:
 		game_camera.follow(player, delta, player.shake)
 		var center := player.get_global_transform_interpolated().origin + Vector3.UP * 0.85
@@ -1318,10 +1378,19 @@ func _process(delta: float) -> void:
 			map_mini.call("set_markers", _map_marker_points)
 
 
-## Esc 直接退回标题（无料理界面可关）
+## Esc 只关闭当前地图，设置入口由旅途菜单处理
 func _unhandled_input(event: InputEvent) -> void:
+	if not get_tree().get_nodes_in_group("ch02_transition_active").is_empty():
+		return
+	if is_instance_valid(_meeting_cg_layer):
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+		if key == KEY_T:
+			if Ch02State.has("magic_communicator_unlocked") and _can_show_magic_choice() and not DeathRespawn.active and not (is_instance_valid(_furnace_boss) and not Ch02State.has("ch02.boss_down") and player.global_position.y > 12.9 and player.global_position.z < -87.0):
+				workshop_hub.open_communicator()
+				get_viewport().set_input_as_handled()
+			return
 		if key == KEY_M:
 			if _ch02_map_open():
 				_ch02_close_map()
@@ -1346,113 +1415,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		_ch02_close_map()
 		get_viewport().set_input_as_handled()
 		return
-	_return_to_title()
 
 
 func _show_goal_direction() -> void:
-	var target := _goal_direction_point()
-	var offset := target - player.global_position
-	offset.y = 0.0
-	if offset.length_squared() < 0.1:
-		return
-	if is_instance_valid(_guide_sparks):
-		_guide_sparks.queue_free()
-	_guide_sparks = Node3D.new()
-	_guide_sparks.name = "EmberGuide"
-	add_child(_guide_sparks)
-	var sparks := _guide_sparks
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.055
-	mesh.height = 0.11
-	mesh.radial_segments = 8
-	mesh.rings = 4
-	var direction := offset.normalized()
-	for i in 10:
-		var mote := MeshInstance3D.new()
-		mote.mesh = mesh
-		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var tint := material.duplicate() as StandardMaterial3D
-		tint.albedo_color = Color("ffbd71")
-		mote.material_override = tint
-		sparks.add_child(mote)
-		var spacing := 0.35 + float(i) * 0.25
-		mote.global_position = player.global_position + direction * spacing + Vector3.UP * (0.49 + 0.24 * sin(i * .37)) \
-				+ direction.cross(Vector3.UP) * sin(i * 2.4) * 0.13
-		mote.scale = Vector3.ONE * (0.6 + (i % 3) * 0.22)
-		mote.hide()
-		var travel := mote.create_tween()
-		travel.tween_interval(i * 0.055)
-		travel.tween_callback(mote.show)
-		travel.tween_property(mote, "position", mote.position + direction * 0.9 + Vector3.UP * 0.28, 1.1)
-		travel.parallel().tween_property(tint, "albedo_color:a", 0.0, 1.1)
-	var cleanup := sparks.create_tween()
-	cleanup.tween_interval(1.8)
-	cleanup.tween_callback(sparks.queue_free)
+	if is_instance_valid(_ember_guide):
+		_ember_guide.refresh_now()
 
 
 func _goal_direction_point() -> Vector3:
-	var at := player.global_position
-	var stage_id := String(OBJECTIVE_SCRIPT.stage().get("id", ""))
-	if stage_id == "farewell":
-		var tao := get_node_or_null("TaoTao") as Node3D
-		if is_instance_valid(tao):
-			return tao.global_position
-	if stage_id == "fuel":
-		if at.y >= 12.3:
-			return Vector3(STAIR_CORE_X, L3_Y, -65.0) if absf(at.x - STAIR_CORE_X) > 1.6 else Vector3(STAIR_CORE_X, L2_Y, STAIR_CORE_Z)
-		if at.y >= 8.0:
-			return Vector3(STAIR_HUB_X, L2_Y, -27.0) if absf(at.x - STAIR_HUB_X) > 1.6 else Vector3(STAIR_HUB_X, L1_Y, STAIR_HUB_Z)
-		var fuel: Node3D = terrace_b.get("_fuel_point")
-		return fuel.global_position if is_instance_valid(fuel) else terrace_b.get("center")
-	if stage_id == "station_cart" and at.y >= 8.0:
-		var cart: Node3D = workshop_hub.get("_blocks").get("_minecart")
-		if is_instance_valid(cart):
-			return cart.global_position
-	if not Ch02State.has("met_taotao"):
-		var tao := get_node("TaoTao") as Node3D
-		return tao.global_position
-	if at.y < 3.5:
-		return Vector3(AXIS_X, L0_Y, 0.0) if absf(at.x - AXIS_X) > 1.6 else Vector3(AXIS_X, L1_Y, -7.5)
-	var need_transport := not Ch02State.has("ch02.area_transport") or stage_id == "station_cart"
-	if not need_transport and (not Ch02State.has("ch02.has_energy") or not Ch02State.has("ch02.energy_branch_set")):
-		if at.y >= 8.0:
-			return Vector3(STAIR_HUB_X, L1_Y, STAIR_HUB_Z + 0.8) if absf(at.x - AXIS_X) < 1.6 else Vector3(STAIR_HUB_X, L2_Y, -27)
-		if not Ch02State.has("ch02.golden_learned") and not Ch02State.has("ch02.energy_branch_set"):
-			var ledger := terrace_c.get_node_or_null("TransportRecord_0") as Node3D
-			if is_instance_valid(ledger):
-				return ledger.global_position
-		var terrace: Node3D = terrace_b if Ch02State.has("ch02.has_energy") else terrace_c
-		var point: Node3D = terrace.get("_split_point") if terrace == terrace_b else terrace.get("_energy_pickup")
-		return point.global_position if is_instance_valid(point) else terrace.get("center")
-	if at.y < 8.0:
-		return Vector3(STAIR_HUB_X, L1_Y, STAIR_HUB_Z + 0.5) if absf(at.x - STAIR_HUB_X) > 1.6 else Vector3(STAIR_HUB_X, L2_Y, -26.0)
-	var blocks = workshop_hub.get("_blocks")
-	if need_transport:
-		var candidates: Array = blocks.get("_valves").filter(func(valve): return not valve.closed)
-		if candidates.is_empty():
-			candidates = blocks.get("_enemies")
-		var best := Vector3(AXIS_X, L2_Y, -44.0)
-		var nearest := INF
-		for item in candidates:
-			if is_instance_valid(item) and item.global_position.distance_squared_to(at) < nearest:
-				best = item.global_position
-				nearest = best.distance_squared_to(at)
-		return best
-	if at.y < 12.3:
-		return Vector3(STAIR_CORE_X, L2_Y, STAIR_CORE_Z) if absf(at.x - STAIR_CORE_X) > 1.6 else Vector3(STAIR_CORE_X, L3_Y, -65.0)
-	if Ch02State.has("ch02.boss_down"):
-		var elevator: Node3D = blocks.get("_elevator")
-		if is_instance_valid(elevator):
-			return elevator.global_position
-	if stage_id in ["tent", "soup"] and is_instance_valid(tent_marker):
-		return tent_marker.global_position
-	var console: Node3D = blocks.get("_console")
-	if not Ch02State.has("ch02.console") and is_instance_valid(console):
-		return console.global_position
-	return Vector3(AXIS_X, L3_Y, -103.0)
+	if not is_instance_valid(_ember_guide) or player == null:
+		return Vector3.INF
+	var target: Vector3 = _ember_guide.objective_point(String(OBJECTIVE_SCRIPT.stage().get("id", "")), player.global_position)
+	if target == Vector3.INF:
+		return target
+	var path: Array[Vector3] = _ember_guide.route_points(player.global_position, target)
+	return path[1] if path.size() > 1 else target
 
 
 # ------------------------------------------------------------------ 接线
@@ -1518,7 +1495,9 @@ func _spawn_player() -> void:
 	if preview != null:
 		preview.current = false
 
-	if minecart != null:
+	if _entry_handoff_active:
+		player.movement_locked = true
+	elif minecart != null and not _can_resume_checkpoint():
 		_begin_minecart_ride()
 
 
@@ -1541,6 +1520,99 @@ func _begin_minecart_ride() -> void:
 	_ride_tween.tween_property(minecart, "global_position",
 			minecart.global_position + cart_forward * cave_entrance.coast_distance, RIDE_SECONDS) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# 车一停就收声：滑行是 5.4 秒，之前整段是哑的
+	_ride_tween.tween_callback(_on_cart_arrived)
+	_start_cart_roll()
+
+
+## 车轮压过碎石：一段 1.2 秒的波形改成循环播满整段滑行。
+## 用循环而不是反复重播，是因为重播会在每次接缝处掉进波形自带的淡出尾巴里，
+## 听感变成「车走一步、停一下」。
+func _start_cart_roll() -> void:
+	if minecart == null:
+		return
+	_stop_cart_roll()
+	_cart_roll = AUDIO.play_3d_loop(self, "cart_roll", minecart.global_position, -11.0, 24.0)
+
+
+func _stop_cart_roll(fade := 0.35) -> void:
+	var p := _cart_roll
+	_cart_roll = null
+	if p == null or not is_instance_valid(p):
+		return
+	if fade <= 0.0:
+		p.queue_free()
+		return
+	var t := create_tween()
+	t.tween_property(p, "volume_db", -60.0, fade)
+	t.tween_callback(p.queue_free)
+
+
+## 车到站：轮子收声，补一记闷响当作车头抵住止挡
+func _on_cart_arrived() -> void:
+	_stop_cart_roll(0.5)
+	if minecart != null and is_instance_valid(minecart):
+		AUDIO.play_3d(self, "clank", minecart.global_position, -12.0, 26.0)
+	if _meeting_after_cart:
+		# A resumed/advanced quest does not replay an obsolete meeting.
+		if Ch02State.has("met_taotao") or Ch02State.has("ch02.area_transport") or Ch02State.has("ch02.boss_down"):
+			_meeting_after_cart = false
+			_show_ride_hint()
+			return
+		await get_tree().create_timer(0.5).timeout
+		if is_inside_tree() and _meeting_after_cart:
+			_start_meeting_cg()
+
+
+func _start_meeting_cg() -> void:
+	if is_instance_valid(_meeting_cg_layer) or not is_instance_valid(player):
+		return
+	_meeting_after_cart = false
+	_entry_handoff_active = true
+	riding = false
+	player.set_meta("render_driven_motion", false)
+	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+	player.reset_physics_interpolation()
+	player.movement_locked = true
+	_hide_ride_hint()
+	if is_instance_valid(_fade_rect):
+		_fade_rect.hide()
+	# Fade the video in over the stopped minecart and keep the real workshop loaded.
+	_meeting_cg_layer = CanvasLayer.new()
+	_meeting_cg_layer.name = "MeetingCG"
+	_meeting_cg_layer.layer = 110
+	add_child(_meeting_cg_layer)
+	_meeting_cg = preload("res://scenes/chapter2_film.tscn").instantiate() as Control
+	_meeting_cg.set("embedded_meeting", true)
+	_meeting_cg.modulate.a = 0.0
+	_meeting_cg.connect("meeting_finished", _on_meeting_cg_finished, CONNECT_ONE_SHOT)
+	_meeting_cg_layer.add_child(_meeting_cg)
+	var bgm := get_node_or_null("Chapter2BGM") as AudioStreamPlayer
+	if bgm != null:
+		create_tween().tween_property(bgm, "volume_db", -45.0, 0.4)
+	var movie: VideoStreamPlayer = _meeting_cg.get("video")
+	if is_instance_valid(movie):
+		movie.paused = true
+	var fade := create_tween()
+	fade.tween_property(_meeting_cg, "modulate:a", 1.0, 0.55)
+	await fade.finished
+	if is_instance_valid(_meeting_cg) and not _meeting_cg.get("leaving") and is_instance_valid(movie):
+		movie.paused = false
+
+
+func _on_meeting_cg_finished() -> void:
+	# The CanvasLayer-held final frame covers this relocation. The game scene,
+	# map and stopped minecart all survive, and the first dialogue starts once.
+	if is_instance_valid(_meeting_cg_layer):
+		_meeting_cg_layer.visible = false
+		_meeting_cg_layer.queue_free()
+	_meeting_cg_layer = null
+	_meeting_cg = null
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var bgm := get_node_or_null("Chapter2BGM") as AudioStreamPlayer
+	if bgm != null:
+		create_tween().tween_property(bgm, "volume_db", -14.0, 1.05)
+	await _finish_meeting_entry()
 
 
 ## 从影片切进来（正式流程）：陶陶初遇的末帧还压在最上层，这里直接把它溶掉，
@@ -1571,8 +1643,8 @@ func _play_entry_fade() -> void:
 	_fade_rect.visible = true
 	_fade_rect.color = Color(0.0, 0.0, 0.0, 1.0)
 	var tween := create_tween()
-	tween.tween_interval(0.55)
-	tween.tween_property(_fade_rect, "color:a", 0.0, 3.0).set_trans(Tween.TRANS_SINE)
+	tween.tween_interval(0.25)
+	tween.tween_property(_fade_rect, "color:a", 0.0, 1.6 if _meeting_after_cart else 3.0).set_trans(Tween.TRANS_SINE)
 	tween.tween_callback(func() -> void: _fade_rect.visible = false)
 
 
@@ -1618,28 +1690,28 @@ func _on_focus_changed(target: Node) -> void:
 func _update_interaction_prompt(modal: bool) -> void:
 	if _prompt_panel == null:
 		return
-	if not modal and is_instance_valid(_prompt_actor) and _prompt_actor.has_method("get_prompt"):
-		_prompt_label.text = String(_prompt_actor.call("get_prompt"))
-	_prompt_panel.visible = not modal and not riding and not _entry_handoff_active and not _prompt_label.text.is_empty()
-	_prompt_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_panel.offset_left = -148
-	_prompt_panel.offset_right = 148
-	_prompt_panel.offset_top = -68
-	if not _prompt_panel.visible or not is_instance_valid(_prompt_actor) or not _prompt_actor.is_in_group("taotao_npc"):
+	var current := ""
+	if is_instance_valid(_prompt_actor) and _prompt_actor.has_method("get_prompt"):
+		current = String(_prompt_actor.call("get_prompt"))
+	if _prompt_label.text != current:
+		_prompt_label.text = current
+	_prompt_panel.visible = not modal and not riding and not _entry_handoff_active and not current.is_empty()
+
+
+func _update_notice_visibility(blocked: bool) -> void:
+	if _notice_panel == null:
 		return
-	var point := _prompt_actor.global_position + Vector3.UP * 2.65
-	if game_camera.is_position_behind(point):
-		return
-	var at := game_camera.unproject_position(point)
-	var view := get_viewport().get_visible_rect().size
-	if at.x < 174 or at.x > view.x - 174 or at.y < 105 or at.y > view.y - 64:
-		return
-	_prompt_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_prompt_panel.position = at - Vector2(148, 40)
-	_prompt_panel.size = Vector2(296, 0)
+	_notice_panel.visible = _notice_active and not blocked
+	# A notice must get its reading time after the dialogue/menu closes.
+	if _notice_tween != null and _notice_tween.is_valid():
+		if blocked:
+			_notice_tween.pause()
+		elif not _notice_tween.is_running():
+			_notice_tween.play()
 
 
 func _return_to_title() -> void:
+	RunState.save_progress()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file(TITLE_SCENE)
 
@@ -1659,6 +1731,8 @@ func _build_ch02_overlays() -> void:
 		objective_hud = hud_script.new()
 		objective_hud.name = "Ch02Objective"
 		root.add_child(objective_hud)
+		player.status_frame.resized.connect(_layout_objective_below_status)
+		_layout_objective_below_status.call_deferred()
 	var map_script: Script = load("res://scripts/chapter2/ch02_map_view.gd") as Script
 	if map_script != null:
 		_map_marker_points = _ch02_map_markers()
@@ -1669,8 +1743,8 @@ func _build_ch02_overlays() -> void:
 		map_mini.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 		map_mini.offset_left = -286.0
 		map_mini.offset_right = -26.0
-		map_mini.offset_top = 22.0
-		map_mini.offset_bottom = 308.0
+		map_mini.offset_top = 70.0
+		map_mini.offset_bottom = 356.0
 		map_mini.set("player", player)
 		map_mini.set("accepts_input", false)
 		root.add_child(map_mini)
@@ -1691,6 +1765,12 @@ func _build_ch02_overlays() -> void:
 		map_view.offset_bottom = 335.0
 		map_view.visible = false
 		map_view.call("set_markers", _map_marker_points)
+
+
+func _layout_objective_below_status() -> void:
+	if is_instance_valid(objective_hud) and is_instance_valid(player.status_frame):
+		var frame := player.status_frame
+		objective_hud.position = Vector2(frame.position.x, frame.position.y + frame.size.y + 13.0)
 
 
 ## 地图上的地标。未知地点也要占位——纸上是空的，走过去才有墨线。
@@ -1731,7 +1811,7 @@ func _ch02_map_markers() -> Array:
 		markers.append(_ch02_marker("kitchen", "备用小厨房", "kitchen",
 			(terrace_b as Node3D).global_position, target))
 	if terrace_c != null:
-		markers.append(_ch02_marker("warehouse", "原料仓库", "warehouse",
+		markers.append(_ch02_marker("warehouse", "原料储藏区", "warehouse",
 			(terrace_c as Node3D).global_position, target))
 	if tent_marker != null:
 		markers.append(_ch02_marker("tent", "千席宴炉外的紫帐篷", "tent",
@@ -1748,7 +1828,7 @@ func _ch02_map_markers() -> Array:
 				continue
 			Ch02State.set_flag("ch02.heard_" + String(m.get("id", "")), true)
 			m["heard"] = true
-	# 返程空车阶段任务只写「升降台旁的空车」，但那段断轨得用旧仓里的焦香糖油才过得去。
+	# 返程空车阶段任务只写「升降台旁的空车」，但那段断轨得用旧仓里的机关糖浆才过得去。
 	# 这时把旧仓一并点亮（只写 heard，不写 seen），地图上才会出现「? 旧退货仓库」的虚线，
 	# 玩家不用瞎摸西边那扇货运口。走到 22 米内才升级成实名实线，规则不变。
 	if String(OBJECTIVE_SCRIPT.stage().get("id", "")) in ["return_cart", "return_switch"]:
@@ -1793,16 +1873,16 @@ func _ch02_objective_kind() -> String:
 			return "camp" if pid == "meet" else "station"
 		"warehouse", "seekers":
 			return "warehouse"
-		"kitchen", "fuel":
+		"kitchen", "fuel", "cook":
 			return "kitchen"
 		"tent", "soup":
 			return "tent"
-		# 任务写的是「去主炉控制区」，控制台在控制区里，不是炉膛本身。
+		# 控制台放行后，地图目标跟着任务更新到炉膛。
 		"boss":
-			return "core"
-		"farewell":
+			return "boss" if Ch02State.has("ch02.console") else "core"
+		"farewell", "recovery":
 			return "farewell"
-		"after", "return_cart", "return_switch":
+		"after", "return_cart", "return_switch", "elevator":
 			return "elevator"
 		"rift":
 			return "rift"
@@ -1873,6 +1953,9 @@ func _ch02_open_map() -> void:
 	map_view.call("open")
 	if objective_hud != null:
 		objective_hud.hide()
+	if is_instance_valid(_hint_stack):
+		_hint_stack.hide()
+	_update_notice_visibility(true)
 	if map_mini != null:
 		map_mini.visible = false
 	get_tree().paused = true
@@ -1909,8 +1992,7 @@ func _build_hud() -> void:
 	_location_hud.name = "VolcanoLocationHud"
 	root.add_child(_location_hud)
 	_build_ride_hint(root)
-	_build_prompt(root)
-	_build_notice(root)
+	_build_hint_stack(root)
 	_build_fade(root)
 	for child in root.get_children():
 		_make_mouse_transparent(child)
@@ -1918,6 +2000,19 @@ func _build_hud() -> void:
 	if riding:
 		_show_ride_hint()
 
+
+func _build_hint_stack(root: Control) -> void:
+	_hint_stack = VBoxContainer.new()
+	_hint_stack.name = "HintStack"
+	root.add_child(_hint_stack)
+	_hint_stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hint_stack.offset_bottom = -24
+	_hint_stack.alignment = BoxContainer.ALIGNMENT_END
+	_hint_stack.add_theme_constant_override("separation", 12)
+	_build_notice(_hint_stack)
+	_build_prompt(_hint_stack)
+	root.resized.connect(_resize_hint_widths.bind(root))
+	_resize_hint_widths(root)
 
 ## 乘车提示：矿车滑行期间显示，跳车后隐藏
 func _build_ride_hint(root: Control) -> void:
@@ -1943,16 +2038,16 @@ func _build_ride_hint(root: Control) -> void:
 	_ride_hint.add_child(hint)
 
 
+func _resize_hint_widths(root: Control) -> void:
+	var available := maxf(100.0, root.size.x - 56.0)
+	_prompt_label.custom_minimum_size.x = minf(340.0, available)
+	_notice_label.custom_minimum_size.x = minf(550.0, available)
+
+
 func _build_prompt(root: Control) -> void:
 	_prompt_panel = PanelContainer.new()
-	_prompt_panel.anchor_left = 0.5
-	_prompt_panel.anchor_top = 1.0
-	_prompt_panel.anchor_right = 0.5
-	_prompt_panel.anchor_bottom = 1.0
-	_prompt_panel.offset_left = -210.0
-	_prompt_panel.offset_right = 210.0
-	_prompt_panel.offset_top = -132.0
-	_prompt_panel.offset_bottom = -92.0
+	_prompt_panel.name = "InteractionPrompt"
+	_prompt_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_prompt_panel.add_theme_stylebox_override("panel",
 			_panel_style(Color("1d1413e0"), Color("a6754eaa"), 4, 1))
 	_prompt_panel.hide()
@@ -1960,6 +2055,7 @@ func _build_prompt(root: Control) -> void:
 	_prompt_label = Label.new()
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_prompt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt_label.add_theme_font_size_override("font_size", 20)
 	_prompt_label.add_theme_color_override("font_color", CREAM)
 	_prompt_panel.add_child(_prompt_label)
@@ -1967,23 +2063,19 @@ func _build_prompt(root: Control) -> void:
 
 func _build_notice(root: Control) -> void:
 	_notice_panel = PanelContainer.new()
-	_notice_panel.anchor_left = 0.5
-	_notice_panel.anchor_right = 0.5
-	_notice_panel.offset_left = -260.0
-	_notice_panel.offset_right = 260.0
-	_notice_panel.anchor_top = 1.0
-	_notice_panel.anchor_bottom = 1.0
-	_notice_panel.offset_top = -138.0
-	_notice_panel.offset_bottom = -91.0
+	_notice_panel.name = "EventNotice"
+	_notice_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_notice_panel.add_theme_stylebox_override("panel",
 			_panel_style(Color("1d1413e0"), Color("a6754eaa"), 4, 1))
 	root.add_child(_notice_panel)
 	_notice_label = Label.new()
 	_notice_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_notice_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_notice_label.add_theme_font_size_override("font_size", 21)
 	_notice_label.add_theme_color_override("font_color", CREAM)
 	_notice_panel.add_child(_notice_label)
+	_notice_panel.hide()
 	_notice_panel.modulate.a = 0.0
 
 
@@ -2029,15 +2121,33 @@ func _make_mouse_transparent(node: Node) -> void:
 
 
 func _notice(text: String) -> void:
-	if _notice_label == null or _notice_panel == null:
+	if _notice_label == null or _notice_panel == null or text.is_empty():
 		return
+	if _notice_active:
+		if text != _notice_label.text and not _notice_queue.has(text):
+			if _notice_queue.size() >= 5:
+				_notice_queue.pop_front()
+			_notice_queue.append(text)
+		return
+	_show_next_notice(text)
+
+
+func _show_next_notice(text: String) -> void:
+	_notice_active = true
 	_notice_label.text = text
 	_notice_panel.modulate.a = 1.0
-	if _notice_tween != null:
-		_notice_tween.kill()
+	_notice_panel.show()
 	_notice_tween = create_tween()
-	_notice_tween.tween_interval(4.5 if text.length() > 28 else 1.5)
+	_notice_tween.tween_interval(4.5 if text.length() > 28 else 1.8)
 	_notice_tween.tween_property(_notice_panel, "modulate:a", 0.0, 0.55)
+	_notice_tween.finished.connect(_finish_notice)
+
+
+func _finish_notice() -> void:
+	_notice_active = false
+	_notice_panel.hide()
+	if not _notice_queue.is_empty():
+		_show_next_notice(_notice_queue.pop_front())
 
 
 # ------------------------------------------------------------------ 输入
@@ -2166,6 +2276,62 @@ func _build_terrace_b() -> void:
 	terrace_b.set("compact_floor", true)
 	holder.add_child(terrace_b)
 	terrace_b.setup(center)
+
+
+## 火山篇食材按路线铺开：仓库与灶台各自的筐写在那两个台地脚本里，
+## 运输站货斗与陶陶餐车这两处没有独立脚本，在这里按世界坐标补上。
+## 七样料因此分散在四站，凑齐一套配方得沿路走一趟。
+func _build_route_ingredients() -> void:
+	if workshop_hub == null:
+		return
+	var blocks = workshop_hub.get("_blocks")
+	if blocks != null:
+		var section = blocks.get("_transport_section")
+		if section is Node3D:
+			# 运输站大厅 = 建造原点 + (28,0,0)，整段再由拓扑平移过去
+			var origin: Vector3 = blocks.get("origin")
+			var hall: Vector3 = origin + Vector3(28.0, 0.0, 0.0) + (section as Node3D).position
+			# 货运缓存箱：箱盖上的半张货签得先在仓库对上运输手记，才认得出第07线。
+			# 玉米和羊肉仍是原来的节点与落点，开箱后才回到货斗旁；面包与奶酪在餐车上。
+			var freight := SUPPLY_CACHE.new()
+			freight.name = "TransportFreightCache"
+			freight.cache_id = "ch02.cache_transport_freight"
+			freight.title = "货运箱"
+			freight.visual_kind = "crate"
+			freight.interact_range = 2.55
+			freight.required_flag = "ch02.freight_matched"
+			freight.opened_flag = "ch02.cache_transport_freight"
+			freight.prompt_locked = "货签缺失 · 先查运输手记"
+			freight.locked_lines = [
+				{"who": "", "text": "货签编号被烧掉了。手记里还有第07线存根。"},
+			]
+			freight.open_lines = [
+				{"who": "", "text": "货签对上第07线。箱里躺着玉米、腌羊肉，还有两串烤肉。"},
+				{"who": "", "text": "旧报纸停在「冬末第七批」。收货的人不在了。"},
+			]
+			freight.reward_dishes = {"dish_kebab": 2}
+			freight.notice_text = "已取出：玉米、羊肉、烤肉串×2"
+			freight.position = hall + Vector3(-11.4, 0.06, 1.1)
+			add_child(freight)
+			freight.add_ingredient("corn", "ch02.ing_transport_corn",
+					hall + Vector3(-10.5, 0.7, 0.0))
+			freight.add_ingredient("mutton", "ch02.ing_transport_mutton",
+					hall + Vector3(-10.5, 0.7, 2.2))
+	var cart := find_child("TaotaoFoodCart", true, false) as Node3D
+	if cart != null:
+		_place_route_ingredient("bread", "ch02.ing_cart_bread", cart.global_position + Vector3(2.2, 0.7, 0.6))
+		_place_route_ingredient("cheese", "ch02.ing_cart_cheese", cart.global_position + Vector3(2.2, 0.7, -1.4))
+
+
+func _place_route_ingredient(id: String, flag: String, pos: Vector3) -> void:
+	if Ch02State.has(flag):
+		return
+	var item := preload("res://scripts/chapter2/cave_ingredient.gd").new()
+	item.name = "Ingredient_" + id
+	item.ingredient_id = id
+	item.flag_key = flag
+	add_child(item)
+	item.global_position = pos
 
 
 ## 剧情文档里它是「魔法师当年试菜的地方」，也是《黄金食谱》前半本与那锅汤的所在。
@@ -2414,26 +2580,52 @@ func _build_furnace_city_backdrop() -> void:
 func _finish_meeting_entry() -> void:
 	CinematicFlow.from_film = false
 	var tao := get_node_or_null("TaoTao") as Node3D
+	var first_meeting := not Ch02State.has("met_taotao") and not Ch02State.has("ch02.area_transport") and not Ch02State.has("ch02.boss_down")
+	if player != null:
+		player.movement_locked = true
 	if tao != null and player != null:
 		player.global_position = tao.global_position + Vector3(-2.5, 0.15, 1.5)
 		player.velocity = Vector3.ZERO
-		player.respawn_point = player.global_position
-		DeathRespawn.activate(player, "中央广场", player.respawn_point, false)
-		player.movement_locked = true
 		var toward := tao.global_position - player.global_position
 		player.rotation.y = atan2(-toward.x, -toward.z)
 		player.reset_physics_interpolation()
-		game_camera.yaw = -PI * 0.5 + 0.25
+		game_camera.yaw = player.rotation.y
 		game_camera.pitch = -0.18
 		game_camera.initialized = false
 		game_camera.follow(player, 1.0, Vector3.ZERO)
 	await get_tree().physics_frame
+	# Resolve the real foot height behind the held CG before revealing the scene.
+	if tao != null and player != null:
+		var from := player.global_position + Vector3.UP * 1.5
+		var to := player.global_position - Vector3.UP * 2.0
+		var ray := PhysicsRayQueryParameters3D.create(from, to, 1, [player.get_rid(), (tao as CollisionObject3D).get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty():
+			player.global_position.y = hit.position.y + 0.04
+		player.reset_physics_interpolation()
+		player.respawn_point = player.global_position
+		DeathRespawn.activate(player, "中央广场", player.respawn_point, false)
+		game_camera.initialized = false
+		game_camera.follow(player, 1.0, Vector3.ZERO)
+		# Match the visual greeting before the old CG frame dissolves.
+		if first_meeting:
+			var delta := player.global_position - tao.global_position
+			tao.global_rotation.y = atan2(delta.x, delta.z)
+	await get_tree().process_frame
 	if CinematicFlow.hold.visible:
 		await CinematicFlow.dissolve_hold(CinematicFlow.hold_dissolve)
+	else:
+		await CinematicFlow.reveal(0.55)
 	_entry_handoff_active = false
+	if first_meeting and is_instance_valid(tao) and is_instance_valid(workshop_hub):
+		# Let the existing conversation set its map, alarm, wrench and task flags.
+		var proxy: Node = workshop_hub.get("_taotao")
+		if is_instance_valid(proxy):
+			workshop_hub.call("_on_npc_talk", proxy)
+			if workshop_hub.is_story_ui_open():
+				return
 	if player != null:
 		player.movement_locked = false
-	_arrival_thought()
 
 
 func _build_volcanic_ground() -> void:
@@ -3250,7 +3442,9 @@ func _start_chapter_bgm() -> void:
 	var music := AudioStreamPlayer.new()
 	music.name = "Chapter2BGM"
 	music.stream = soundtrack
-	music.bus = &"Master"
+	# 配乐走 BGM 总线：以后想单独压音乐，拉这一条就够，不用回来改调用点。
+	# 刻意不叫 "Music"——第三章 final_banquet_hall 会探测同名总线，建成那样会连带改动它的混音。
+	music.bus = AUDIO.resolve_bus("BGM")
 	music.volume_db = -35.0
 	music.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(music)
@@ -3264,6 +3458,24 @@ func _build_abandoned_warehouse() -> void:
 	add_child(abandoned_warehouse)
 	abandoned_warehouse.setup(self, player)
 
+func _can_resume_checkpoint() -> bool:
+	return not _meeting_after_cart and RunState.second_checkpoint.get("position") is Vector3
+
+
+func _restore_saved_checkpoint() -> void:
+	await get_tree().physics_frame
+	if not is_instance_valid(player):
+		return
+	var at: Vector3 = RunState.second_checkpoint.get("position", Vector3.INF)
+	var safe := player.unstuck._grounded_landing(player, at, 1.0) if at.is_finite() else Vector3.INF
+	if safe == Vector3.INF:
+		safe = player.respawn_point
+	var title := String(RunState.second_checkpoint.get("name", "火山工坊入口")) if safe != player.respawn_point else "火山工坊入口"
+	player.restore_checkpoint(safe)
+	DeathRespawn.checkpoint = safe
+	DeathRespawn.checkpoint_name = title
+
+
 func _setup_death_checkpoints() -> void:
 	DeathRespawn.add_checkpoint("火山工坊入口", player.respawn_point, 8.0)
 	if is_instance_valid(workshop_hub):
@@ -3274,6 +3486,8 @@ func _setup_death_checkpoints() -> void:
 			var at: Variant = _ch02_landmark(blocks, entry[0])
 			if at != null:
 				DeathRespawn.add_checkpoint(entry[1], at, 6.0)
+	if _can_resume_checkpoint() and not _entry_handoff_active:
+		_restore_saved_checkpoint()
 
 func prepare_checkpoint_respawn() -> void:
 	if riding:

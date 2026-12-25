@@ -30,6 +30,8 @@
 [ext_resource type="Script" path="res://scripts/lake_ambience.gd" id="37_lakeamb"]
 [ext_resource type="PackedScene" path="res://scenes/snow_hot_spring.tscn" id="38_hot_spring"]
 
+[ext_resource type="Script" path="res://scripts/spring_stone_path.gd" id="39_spring_path"]
+
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_horizon_color = Color(0.64625, 0.65575, 0.67075, 1)
 ground_bottom_color = Color(0.86, 0.9, 0.94, 1)
@@ -110,12 +112,6 @@ shader_parameter/surface_texture = ExtResource("1_snow")
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_wall"]
 height = 60.0
 radius = 400.0
-
-[sub_resource type="BoxShape3D" id="ColBoxCave"]
-size = Vector3(16, 10, 8)
-
-[sub_resource type="BoxShape3D" id="ColBoxCaveMouth"]
-size = Vector3(4.4, 3.7, 2.1)
 
 [sub_resource type="BoxShape3D" id="ColBoxMountain"]
 size = Vector3(26, 20, 26)
@@ -216,6 +212,9 @@ shape = SubResource("WorldBoundaryShape3D_floor")
 [node name="SnowHotSpring" parent="." instance=ExtResource("38_hot_spring")]
 position = Vector3(91, 0, 25)
 scale = Vector3(1.65, 1, 1.65)
+
+[node name="SpringStonePath" type="Node3D" parent="."]
+script = ExtResource("39_spring_path")
 
 [node name="Trees" type="Node3D" parent="." unique_id=570698181]
 
@@ -599,16 +598,6 @@ light_energy = 0.0
 
 [node name="Camera3D" parent="IceCave" index="0"]
 current = false
-
-[node name="Collision" type="StaticBody3D" parent="IceCave"]
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="IceCave/Collision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -5)
-shape = SubResource("ColBoxCave")
-
-[node name="MouthBlock" type="CollisionShape3D" parent="IceCave/Collision"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, 3.7)
-shape = SubResource("ColBoxCaveMouth")
 
 [node name="SnowMountain" parent="." instance=ExtResource("11_mtn")]
 transform = Transform3D(1.3, 0, 0, 0, 1.3, 0, 0, 0, 1.3, 0, 0.02, -170)

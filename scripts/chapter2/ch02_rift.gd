@@ -24,7 +24,20 @@ func _ready() -> void:
 	add_to_group("interactable")
 	add_to_group("ch02_rift")
 	_build()
+	Ch02State.flag_changed.connect(func(key: String, _value: Variant):
+		if key == "ch02.boss_down": _update_rift())
+	_update_rift()
 
+
+func _update_rift() -> void:
+	if not is_instance_valid(_crack):
+		return
+	var active := Ch02State.has("ch02.boss_down")
+	_crack.scale.x = 5.0 if active else 1.0
+	var mat := _crack.material_override as StandardMaterial3D
+	mat.emission_energy_multiplier = 5.0 if active else 0.5
+	_glow.light_energy = 5.0 if active else 0.35
+	_glow.omni_range = 10.0 if active else 5.0
 
 func _build() -> void:
 	var rock := Ch02Materials.stone(Color("5c4a44"))
@@ -104,33 +117,33 @@ func _build() -> void:
 
 
 func get_prompt() -> String:
-	if bool(Ch02State.get_flag("ch02.rift_checked", false)):
-		return "按 [F] 穿过岩缝"
-	if Ch02State.has("ch02.boss_down") and not Ch02State.has("ch02.return_line_verified"):
-		return "先验证升降台旁的旧返程线"
-	return "按 [F] 调查旧线尽头的岩壁"
-
+	if not Ch02State.has("ch02.boss_down"):
+		return "千席宴炉仍在吸收魔力"
+	if not Ch02State.has("ch02.farewell_done"):
+		return "先与陶陶告别"
+	if not Ch02State.has("ch02.elevator_used") and not Ch02State.has("ch02.rift_checked"):
+		return "先乘升降台"
+	return "按 [F] 穿过魔力裂隙" if Ch02State.has("ch02.rift_checked") else "按 [F] 调查魔力裂隙"
 
 func interact(_who: Node) -> void:
-	if _crossing:
+	if _crossing or Ch02State.has("ch02.rift_crossed"):
 		return
-	if not Ch02State.has("ch02.fuel_delivered") or not Ch02State.has("ch02.farewell_done"):
-		_announce("先完成救援并与陶陶告别。")
+	if not Ch02State.has("ch02.boss_down") or not Ch02State.has("ch02.farewell_done"):
+		_announce("主炉停止后，与陶陶告别再出发。")
 		return
-	if bool(Ch02State.get_flag("ch02.rift_crossed", false)):
+	if not Ch02State.has("ch02.elevator_used") and not Ch02State.has("ch02.rift_checked"):
+		_announce("先乘旁边的升降台。")
 		return
-	if not bool(Ch02State.get_flag("ch02.rift_checked", false)):
+	if is_instance_valid(_dialogue) and _dialogue.call("is_playing"):
+		return
+	if not Ch02State.has("ch02.rift_checked"):
 		_check()
 		return
 	_cross()
 
-
 func _check() -> void:
 	if not bool(Ch02State.get_flag("ch02.boss_down", false)):
 		_announce("千席宴炉还在这儿抽热。等它停下来，岩壁上的光才稳得住。")
-		return
-	if not Ch02State.has("ch02.return_line_verified"):
-		_announce("车辙到了这里。先去升降台旁验证旧返程线。")
 		return
 	var dialogue := _ensure_dialogue()
 	if dialogue == null:
@@ -138,13 +151,22 @@ func _check() -> void:
 	# 台词第二句就是「里面盖不严的锅盖响，磕了两下，在左边」——
 	# 让声音先出来，玩家才信这堵墙后面真有人在做饭
 	AUDIO.play_3d(self, "lid_knock", _crack.global_position, -6.0, 22.0)
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null:
+		player.set("movement_locked", true)
 	dialogue.connect("finished", _on_checked, CONNECT_ONE_SHOT)
 	dialogue.call("play", LINES.rift_check())
 
 
 func _on_checked() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null:
+		player.set("movement_locked", false)
+	if not RunState.has_item("ch02_rift_manuscript"):
+		RunState.give_item("ch02_rift_manuscript")
 	Ch02State.set_flag("ch02.rift_checked", true)
-	_announce("再按一次 F，从那道缝里过去。")
+	RunState.save_progress()
+	_announce("获得：末席路线图与手稿。再按一次 F 穿过裂隙。")
 	var tween := create_tween()
 	tween.tween_property(_glow, "light_energy", 1.5, 1.2)
 	var mat := _crack.material_override as StandardMaterial3D
@@ -154,6 +176,7 @@ func _on_checked() -> void:
 
 func _cross() -> void:
 	_crossing = true
+	add_to_group("ch02_transition_active")
 	var player := get_tree().get_first_node_in_group("player")
 	if player != null:
 		player.set("movement_locked", true)
@@ -168,24 +191,26 @@ func _cross() -> void:
 	var dialogue := _ensure_dialogue()
 	if dialogue != null:
 		dialogue.call("play", LINES.rift_crossed())
+		await dialogue.finished
 		var tween := create_tween()
-		tween.tween_property(fade, "color:a", 1.0, 2.2)
-		await get_tree().create_timer(3.2).timeout
+		tween.tween_property(fade, "color:a", 1.0, 1.2)
+		await tween.finished
 	else:
 		var tween2 := create_tween()
 		tween2.tween_property(fade, "color:a", 1.0, 1.2)
 		await tween2.finished
-	Ch02State.set_flag("ch02.rift_crossed", true)
 	if ResourceLoader.exists(CHAPTER3_SCENE):
 		await _show_chapter_card()
 		if not RunState.completed_chapters.has("second"):
 			RunState.completed_chapters.append("second")
 		RunState.select_chapter("third")
+		Ch02State.set_flag("ch02.rift_crossed", true)
 		RunState.save_progress()
 		get_tree().change_scene_to_file(CHAPTER3_SCENE)
 	else:
 		_announce("第三章的场景还没做好。")
 		_crossing = false
+		remove_from_group("ch02_transition_active")
 		layer.queue_free()
 		if player != null:
 			player.set("movement_locked", false)
@@ -223,7 +248,7 @@ func _show_chapter_card() -> void:
 	panel.add_theme_stylebox_override("panel", card)
 	root.add_child(panel)
 	var label := Label.new()
-	label.text = "第二章 · 火山工坊\n完"
+	label.text = "第二章 · 火山工坊\n最后半格的炉火 · 完"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE

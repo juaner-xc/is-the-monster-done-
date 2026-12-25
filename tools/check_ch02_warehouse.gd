@@ -140,11 +140,16 @@ func _run() -> void:
 	var supply := warehouse.get_node_or_null("CookingSupplies")
 	_check(supply != null, "断轨旁的料理补给箱已生成")
 	if supply != null:
-		var oil_before := RunState.cooking_inventory.dish_count("dish_caramel_oil")
+		var oil_before := RunState.cooking_inventory.dish_count(FoodData.SYRUP_TOOL)
 		supply.call("interact", player)
-		var oil_after := RunState.cooking_inventory.dish_count("dish_caramel_oil")
+		var oil_after := RunState.cooking_inventory.dish_count(FoodData.SYRUP_TOOL)
 		_check(bool(Ch02State.get_flag("ch02.side_warehouse_syrup_supply", false)), "取过补给后写入旗标")
-		_check(oil_after > oil_before, "焦香糖油真的进包（%d → %d）" % [oil_before, oil_after])
+		_check(oil_after > oil_before, "机关糖浆真的进包（%d → %d）" % [oil_before, oil_after])
+		supply.call("interact", player)
+		_check(RunState.cooking_inventory.dish_count(FoodData.SYRUP_TOOL) == oil_after, "有库存时不会重复领取")
+		RunState.cooking_inventory.dishes.erase(FoodData.SYRUP_TOOL)
+		supply.call("interact", player)
+		_check(RunState.cooking_inventory.dish_count(FoodData.SYRUP_TOOL) == 4, "用完后可再次补充")
 
 
 func _check(ok: bool, label: String) -> void:

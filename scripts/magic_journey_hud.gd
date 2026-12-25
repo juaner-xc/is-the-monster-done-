@@ -11,11 +11,18 @@ var _recipes := Recipes.new()
 var _can_present: Callable
 var _show_meter: Callable
 var _previous_mouse := Input.MOUSE_MODE_CAPTURED
+var _chapter := 1
+var _extra_options: Dictionary = {}
 
 
 func setup(host: Node, at: Vector2, accent: Color, can_present: Callable, show_meter: Callable,
 		chapter: int) -> void:
 	name = "MagicJourneyHud"
+	_chapter = chapter
+	if _chapter == 2:
+		add_to_group("chapter_two_magic_hud")
+		for id in FoodData.volcano_ingredient_ids():
+			_extra_options[id] = {"name": FoodData.ingredient_name(id), "description": FoodData.ingredient_desc(id)}
 	layer = 9
 	_can_present = can_present
 	_show_meter = show_meter
@@ -45,7 +52,20 @@ func _process(_delta: float) -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	UiSfx.play_level_up(chooser)
-	chooser.show_upgrade(_recipes.get_upgrade_options(3), false, progress.level - progress.pending + 1)
+	chooser.show_upgrade(_recipes.get_upgrade_options(3, _extra_options), false, progress.level - progress.pending + 1)
+
+
+## Kill rewards use the same persistent magic progress as the first chapter.
+## Base rewards remain a floor; a high inherited level must not starve chapter two.
+func award_enemy_magic(base: int = 12, boss: bool = false) -> int:
+	if _chapter != 2:
+		return 0
+	var progress = RunState.magic_progress
+	var amount := maxi(base, int(progress.needed) if boss else ceili(float(progress.needed) / 3.0))
+	progress.gain(amount)
+	meter.flash_gain(amount)
+	RunState.save_progress()
+	return amount
 
 
 func _refresh() -> void:

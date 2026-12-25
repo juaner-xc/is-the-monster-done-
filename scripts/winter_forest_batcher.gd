@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 	if camera == null:
 		return
 	var current_quality := int(_weather.get("quality")) if is_instance_valid(_weather) else 1
-	if _update_left > 0.0 and current_quality == _quality and camera.get_instance_id() == _last_camera_id and _last_camera.distance_squared_to(camera.global_position) < 9.0:
+	if _update_left > 0.0 and current_quality == _quality and camera.get_instance_id() == _last_camera_id and (camera.has_meta("dounai_flight") or _last_camera.distance_squared_to(camera.global_position) < 9.0):
 		return
 	_refresh(false)
 
@@ -82,7 +82,7 @@ func _refresh(force: bool) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
-	_update_left = 0.24
+	_update_left = 0.45 if camera.has_meta("dounai_flight") else 0.24
 	_last_camera = camera.global_position
 	_last_camera_id = camera.get_instance_id()
 	var requested := clampi(int(_weather.get("quality")),0,2) if is_instance_valid(_weather) else 1

@@ -5,7 +5,7 @@
 [ext_resource type="PackedScene" path="res://assets/chapter3/chapter3_final_banquet.glb" id="2_ynp45"]
 [ext_resource type="Script" path="res://scripts/final_boss_visual.gd" id="4_ynp45"]
 [ext_resource type="PackedScene" path="res://scenes/final_boss.tscn" id="98_final_boss"]
-[ext_resource type="AudioStream" path="res://assets/Audio/chapter3_gufeng_yinyou.mp3" id="99_hall_music"]
+[ext_resource type="AudioStream" path="res://assets/Audio/chapter3_riya_uminari_22s.res" id="99_hall_music"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_70pc6"]
 size = Vector3(32.7, 0.9, 42.7)

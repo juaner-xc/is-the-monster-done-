@@ -15,6 +15,7 @@ var host: Node
 var parcels: Array[Node3D] = []
 var coin_stocking: Node3D
 var prompt: Label3D
+var _door_gift: Node3D
 var _right_snowman: Node3D
 var _right_nose: Node3D
 var _nose_hole: MeshInstance3D
@@ -75,22 +76,12 @@ func _stocking(x: float, cloth: Material, tilt: float) -> Node3D:
 
 
 func _build_coin_stocking() -> void:
+	# 挂在两个雪人之间的红绒袜：完成圣诞树阶段的目标物。
 	var rack := Node3D.new()
 	rack.name = "StockingStand"
 	rack.position = Vector3(0.05, 0, -3.96)
 	rack.rotation.y = PI - 0.45
 	add_child(rack)
-	# 立杆碰撞：玩家不能穿过圣诞树旁的挂袜木架。
-	var stand_body := StaticBody3D.new()
-	stand_body.name = "StandCollider"
-	var stand_shape := CollisionShape3D.new()
-	var stand_cylinder := CylinderShape3D.new()
-	stand_cylinder.radius = 0.18
-	stand_cylinder.height = 1.8
-	stand_shape.shape = stand_cylinder
-	stand_shape.position.y = 0.9
-	stand_body.add_child(stand_shape)
-	rack.add_child(stand_body)
 	var wood := _material(Color("#704737"))
 	_cylinder(rack, Vector3.UP * 0.07, 0.29, 0.36, 0.14, wood)
 	_cylinder(rack, Vector3.UP * 0.92, 0.082, 0.115, 1.68, wood)
@@ -318,6 +309,8 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(prompt):
 		return
 	prompt.hide()
+	if is_instance_valid(host) and not Engine.is_editor_hint():
+		_update_door_gift()
 	if not is_instance_valid(host) or not host.is_holiday_interaction_available():
 		return
 	var target := _nearest_gift(host.player.global_position)
@@ -325,7 +318,9 @@ func _process(_delta: float) -> void:
 		return
 	var height := 0.86
 	prompt.text = "F  打开礼物盒"
-	if target == coin_stocking:
+	if target == _door_gift:
+		prompt.text = "F  拆开肯德齐的圣诞礼物"
+	elif target == coin_stocking:
 		height = 0.55
 		prompt.text = "F  再读欠条" if RunState.holiday_coins_claimed else "F  打开红绒袜"
 	elif target == _right_snowman:
@@ -340,6 +335,8 @@ func _nearest_gift(point: Vector3) -> Node3D:
 	var best := 2.05 * 2.05
 	var gifts := parcels.duplicate()
 	gifts.append(coin_stocking)
+	if RunState.chapter_mode and RunState.spring_story_stage < RunState.SpringStory.TREE:
+		gifts.erase(coin_stocking)
 	if RunState.holiday_coins_claimed and not RunState.snowman_nose_returned:
 		gifts.append(_right_snowman)
 	for gift: Node3D in gifts:
@@ -356,6 +353,16 @@ func open_nearest(point: Vector3, hud: CanvasLayer) -> bool:
 	var target := _nearest_gift(point)
 	if target == null:
 		return false
+	if target == _door_gift:
+		if RunState.claim_snow_side_reward("kendeqi_door_gift", 10):
+			target.set_meta("opened", true)
+			UiSfx.play_chest(self, "chest_opening", "bonus_earned")
+			create_tween().tween_property(target.get_node("Lid"), "rotation:x", -1.22, 0.42).set_trans(Tween.TRANS_BACK)
+			hud.show_notice("咦？这里怎么有个礼物？\n哇哦！这是给我的吗？ · 金币 +10", "奶蛙")
+			get_tree().create_timer(3.1).timeout.connect(func() -> void:
+				if is_instance_valid(hud):
+					hud.show_notice("给刚来到这里的小家伙。圣诞快乐！希望你在这里也能度过一个温暖的冬天。", "肯德齐留下的小纸条"))
+		return true
 	if target == _right_snowman:
 		if RunState.return_snowman_nose():
 			_nose_hole.hide()
@@ -370,6 +377,7 @@ func open_nearest(point: Vector3, hud: CanvasLayer) -> bool:
 		if RunState.holiday_coins_claimed:
 			hud.show_notice(NOSE_NOTE, "沾着雪的欠条")
 		elif RunState.claim_holiday_coins():
+			UiSfx.play_chest(self, "chest_opening")
 			var opening := create_tween()
 			opening.tween_property(target.get_node("Flap"), "rotation:x", -1.35, 0.3)
 			opening.tween_interval(0.25)
@@ -387,7 +395,7 @@ func open_nearest(point: Vector3, hud: CanvasLayer) -> bool:
 
 
 func _spill_stocking(stock: Node3D, player_at: Vector3) -> void:
-	UiSfx.play_reward(self, "bonus_earned")
+	UiSfx.play_pickup(self)
 	for i in 8:
 		var piece := _cylinder(self, Vector3.ZERO, 0.081, 0.081, 0.022, brass)
 		piece.global_position = stock.global_position + Vector3.UP * 0.04
@@ -576,3 +584,16 @@ func _outline(parent: Node3D, polygon: PackedVector2Array, at: Vector3, depth: f
 	outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(outline)
 	return outline
+
+func _update_door_gift() -> void:
+	if is_instance_valid(_door_gift) or not RunState.snow_opening_seen: return
+	var house := host.get_node_or_null("SnowWorld/House") as Node3D
+	if house == null or (house.opening != null and house.opening.ice_hint_pending): return
+	var point: Vector3 = house.to_global(Vector3(2.9, 0, 6.8))
+	point.y = 0.05
+	_gift(to_local(point), Vector3(0.82, 0.54, 0.68), cream, red, -0.17)
+	_door_gift = parcels.back()
+	_door_gift.name = "KendeqiPersonalChristmasGift"
+	if RunState.snow_side_rewards.has("kendeqi_door_gift"):
+		_door_gift.set_meta("opened", true)
+		_door_gift.get_node("Lid").rotation.x = -1.22

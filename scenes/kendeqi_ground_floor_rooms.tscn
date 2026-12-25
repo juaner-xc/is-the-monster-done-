@@ -1368,14 +1368,6 @@ rotation = Vector3(0, 0, 0)
 mesh = SubResource("Box_35")
 material_override = SubResource("Oak")
 
-[node name="StairHallLettering" type="Label3D" parent="EntryAndStairHall"]
-position = Vector3(2.15, 2.69, 4.7)
-text = "木梯"
-rotation = Vector3(0, 3.1416, 0)
-font_size = 26
-pixel_size = 0.009
-modulate = Color(1, 0.81, 0.54, 1)
-
 [node name="CoatPegRail" type="MeshInstance3D" parent="EntryAndStairHall"]
 position = Vector3(2.25, 1.75, 4.77)
 rotation = Vector3(0, 0, 0)

@@ -14,7 +14,9 @@ const IDS := [
 	"bell", "bell_cart", "clank", "lid_knock", "plate_clink",
 	"pipe_suck", "valve_turn", "cart_roll", "slime_hit", "slime_die",
 	"player_hurt", "step", "boss_roar", "amb_lava", "pot_bubble", "cook_fail",
-	"ice_crack", "lift_motor", "paper_take", "dock_collapse",
+	"ice_crack", "lift_motor", "paper_take", "radio_hum", "dock_collapse",
+	# 战斗料理：挥锅破风、油火滋响、钝击命中、远程发射、吃喝
+	"dish_swing", "dish_sizzle", "dish_thud", "dish_shot", "dish_sip",
 ]
 
 static var _cache: Dictionary = {}
@@ -37,7 +39,8 @@ static func prewarm() -> void:
 		stream_for(String(id))
 
 
-static func play_3d(host: Node, id: String, at: Vector3, db := -8.0, max_dist := 35.0, pitch := 1.0) -> void:
+static func play_3d(host: Node, id: String, at: Vector3, db := -8.0, max_dist := 35.0,
+		pitch := 1.0, bus := "SFX") -> void:
 	var stream := stream_for(id)
 	if stream == null or host == null or not is_instance_valid(host):
 		return
@@ -45,6 +48,7 @@ static func play_3d(host: Node, id: String, at: Vector3, db := -8.0, max_dist :=
 	if p == null:
 		return
 	p.stream = stream
+	p.bus = resolve_bus(bus)
 	p.volume_db = db
 	p.max_distance = max_dist
 	p.unit_size = 4.0
@@ -54,7 +58,7 @@ static func play_3d(host: Node, id: String, at: Vector3, db := -8.0, max_dist :=
 	p.play()
 
 
-static func play_2d(host: Node, id: String, db := -12.0) -> void:
+static func play_2d(host: Node, id: String, db := -12.0, bus := "SFX") -> void:
 	var stream := stream_for(id)
 	if stream == null or host == null or not is_instance_valid(host):
 		return
@@ -62,8 +66,36 @@ static func play_2d(host: Node, id: String, db := -12.0) -> void:
 	if p == null:
 		return
 	p.stream = stream
+	p.bus = resolve_bus(bus)
 	p.volume_db = db
 	p.play()
+
+
+## 持续位移（矿车滑出洞口、传送带）：把波形复制一份改成循环播放。
+## skip_tail 跳过结尾那段淡出——不跳的话每次循环都会掉进一次静音，
+## 听感变成「走一步停一下」。返回值自己管，停的时候 tween 音量再 queue_free。
+static func play_3d_loop(host: Node, id: String, at: Vector3, db := -8.0,
+		max_dist := 35.0, skip_tail := 0.32) -> AudioStreamPlayer3D:
+	var src := stream_for(id)
+	if src == null or host == null or not is_instance_valid(host):
+		return null
+	var copy := src.duplicate() as AudioStreamWAV
+	if copy == null:
+		return null
+	if copy.data.size() > 0:
+		copy.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		copy.loop_begin = 0
+		copy.loop_end = maxi(1, copy.data.size() / 2 - int(RATE * skip_tail))
+	var p := AudioStreamPlayer3D.new()
+	p.stream = copy
+	p.bus = resolve_bus("SFX")
+	p.volume_db = db
+	p.max_distance = max_dist
+	p.unit_size = 4.0
+	host.add_child(p)
+	p.global_position = at
+	p.play()
+	return p
 
 
 ## 脚步：同一份波形靠 pitch 抖动出四个变体，省三份内存
@@ -75,6 +107,7 @@ static func play_step(host: Node, at: Vector3, db := -16.0) -> void:
 	if p == null:
 		return
 	p.stream = stream
+	p.bus = resolve_bus("SFX")
 	p.volume_db = db
 	p.max_distance = 18.0
 	p.unit_size = 3.0
@@ -93,12 +126,21 @@ static func spawn_ambience(host: Node) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.name = "Ch02Ambience"
 	p.stream = stream
+	p.bus = resolve_bus("Ambience")
 	p.volume_db = -26.0
 	host.add_child(p)
 	p.play()
 	var tween := host.create_tween()
 	tween.tween_property(p, "volume_db", -18.0, 3.0)
 	return p
+
+
+# ---------------------------------------------------------------- 总线
+
+## 总线布局在 default_bus_layout.tres 里（Master / BGM / SFX / Ambience）。
+## 找不到就回落 Master：布局文件被换掉或热重载时，宁可少一层分档，也不能整段静音。
+static func resolve_bus(name: String) -> StringName:
+	return StringName(name) if AudioServer.get_bus_index(name) >= 0 else &"Master"
 
 
 # ---------------------------------------------------------------- 播放池
@@ -197,6 +239,36 @@ static func _make(id: String) -> AudioStreamWAV:
 				noise(0.16, 24.0, 0.20, 977, 0.72),
 				silence(0.04),
 				noise(0.20, 14.0, 0.16, 983, 0.68),
+			])
+		"radio_hum":
+			# 旧料理机械脚边那台收音机：很轻的电流声，像远处有人说话
+			return radio_hum(2.4)
+		"dish_swing":
+			# 挥锅破风：高频噪声压着一条下滑的正弦，像厚布兜了一下空气。
+			# 比 clank 长、比 pipe_suck 干，落在「呼呼」而不是「嗡」上。
+			return sweep(900.0, 190.0, 0.24, 9.0, 0.32, 0.62, 1341)
+		"dish_sizzle":
+			# 油脂入锅：短促的颗粒噪声，smooth 压得很小才有「噼」的碎裂感。
+			return _concat([
+				noise(0.34, 6.5, 0.30, 1347, 0.16),
+				silence(0.02),
+				noise(0.26, 9.0, 0.18, 1353, 0.20),
+			])
+		"dish_thud":
+			# 钝击：低频一下子砸下去，尾巴带一点闷响。料理命中点使用。
+			return _concat([
+				sweep(172.0, 54.0, 0.30, 10.0, 0.42, 0.35, 1349),
+				noise(0.12, 22.0, 0.24, 1351, 0.40),
+			])
+		"dish_shot":
+			# 远程发射：往上扬的短音，和第一章冰沙弹的冰裂声区分开
+			return sweep(260.0, 720.0, 0.13, 18.0, 0.30, 0.30, 1361)
+		"dish_sip":
+			# 吃一口：两下咽下去的闷响，中间极短空档
+			return _concat([
+				sweep(420.0, 220.0, 0.16, 14.0, 0.26, 0.25, 1367),
+				silence(0.05),
+				sweep(300.0, 180.0, 0.22, 11.0, 0.20, 0.30, 1373),
 			])
 	return null
 
@@ -310,6 +382,26 @@ static func loop_ambience(dur: float) -> AudioStreamWAV:
 			var dt := t - float(b)
 			if dt >= 0.0 and dt < 0.45:
 				v += sin(TAU * (70.0 - 90.0 * dt) * dt) * exp(-dt * 9.0) * 0.42
+		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	return _wav(out, true)
+
+
+## 收音机电流声：低通噪声底 + 100/150Hz 嗡声 + 很轻的起伏。
+## 2.4 秒时长内周期取整数个，循环接缝处不跳周。
+static func radio_hum(dur: float) -> AudioStreamWAV:
+	var n := int(RATE * dur)
+	var out := PackedByteArray()
+	out.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1601
+	var grain := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		grain = lerpf(grain, rng.randf_range(-1.0, 1.0), 0.12)
+		var hum := sin(TAU * 100.0 * t) * 0.10 + sin(TAU * 150.0 * t) * 0.05
+		var breath := 0.6 + 0.4 * sin(TAU * (1.0 / dur) * t)
+		var voice := sin(TAU * (4.0 / dur) * t) * 0.04
+		var v := (grain * 0.32 + hum + voice) * breath * 0.34
 		out.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
 	return _wav(out, true)
 

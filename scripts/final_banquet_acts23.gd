@@ -92,6 +92,7 @@ func _begin_act2() -> void:
 		create_tween().tween_property(fragment,"position",Vector3(side*6.8,4.2,-49.0),3.5).set_trans(Tween.TRANS_SINE)
 	host.boss.resume_valve_defense()
 	host.boss.global_position=Vector3(0,0.12,-61)
+	host.boss.reset_physics_interpolation()
 	_teleport_player(Vector3(0,0.15,-41))
 	MagicFX.fracture(self,Vector3(0,0.17,GAP),Vector2(40,2.6),PURPLE)
 	for side in [-1.0,1.0]:
@@ -100,7 +101,8 @@ func _begin_act2() -> void:
 	MagicFX.sound(self,host.boss.global_position,"cast")
 	crossed = true
 	cue="第二阶段 · 跳跃或闪避冲击波，反击末席"
-	host.show_notice("第二幕 · 被遗弃的盛宴")
+	host.show_notice("第二阶段 · 倾覆")
+	host.battle_subtitle("末席","他把魔法交给了你们！可你们还是在不断地丢弃别人！")
 
 func _teleport_player(at: Vector3) -> void:
 	host.player.global_position=at
@@ -137,7 +139,7 @@ func try_bridge() -> bool:
 	if is_instance_valid(bridge) and not bridge.is_queued_for_deletion():
 		host.show_notice("糖浆已经铺好 · 使用冰沙弹凝固")
 		return true
-	if not host.player.spend_dish("dish_caramel_oil"): return false
+	if not host.player.spend_dish(FoodData.SYRUP_TOOL): return false
 	host.player._play_pan_swing()
 	bridge=Syrup.new()
 	add_child(bridge)
@@ -218,6 +220,7 @@ func _tick_act2(delta: float) -> void:
 func _begin_act3() -> void:
 	host.boss.start_final_duel()
 	host.boss.global_position=Vector3(0,0.12,-54)
+	host.boss.reset_physics_interpolation()
 	_teleport_player(Vector3(0,0.15,-40))
 	for child in host.boss.model.get_children():
 		if child is Node3D:
@@ -253,7 +256,8 @@ func _begin_act3() -> void:
 		motes.append(m)
 	add_to_group("snow_pan_targets")
 	cue="第三阶段 · 百年长夜 | 攻击魔力核心"
-	host.show_notice("第三幕 · 百年长夜 | 黄金食谱是空白的")
+	host.show_notice("第三阶段 · 百年长夜")
+	host.battle_subtitle("末席","他明明说过，那天晚上会回来吃饭的……")
 
 func on_boss_hit(amount: float) -> void:
 	if not active or completed or ultimate_time >= 0: return
@@ -274,7 +278,7 @@ func on_boss_hit(amount: float) -> void:
 			_clear_pulse()
 			host.boss.hold_defense()
 			host.player.invulnerable_time = 5.0
-			host.battle_subtitle("奶蛙", "一路走来，那些愿望一直都在。")
+			host.battle_subtitle("奶蛙", "我不知道他为什么没有回来。但我不想让你继续一个人留在这里。")
 
 
 func receive_pan_swing(_hero: Node3D, _forward: Vector3) -> void:
@@ -305,6 +309,7 @@ func _tick_act3(delta: float) -> void:
 				if is_instance_valid(orb_material): orb_material.set_shader_parameter("dissolve", value), 0.0, 1.0, 0.9)
 			dissolve_tween.tween_property(orb,"scale",Vector3.ONE*0.05,0.9)
 			host.hall_music.stop()
+			host.stop_boss_music(1.6)
 			host.plate_clink.global_position=host.boss.global_position
 			host.plate_clink.play()
 		if ultimate_time>=2.5:
@@ -313,7 +318,7 @@ func _tick_act3(delta: float) -> void:
 			host.final_gambit=true
 			host.boss.hold_defense()
 			host.pressure=0
-			cue="终击成功 · 扣上北端主阀锁扣"
+			cue="终击成功 · 魔力连接已切断"
 			host._set_phase(host.Phase.DEFENSE)
 			host.show_notice("无名之宴 · 魔力连接已切断")
 			host._finish_defense_story.call_deferred()
@@ -354,6 +359,8 @@ func _tick_pulse(delta: float) -> void:
 	if is_instance_valid(pulse):
 		if pulse_windup>0:
 			pulse_windup-=delta
+			if pulse_windup <= 0.0:
+				MagicFX.burst(self, Vector3(0, 0.12, pulse_z), PURPLE, 3.5)
 			return
 		pulse_z+=12*delta
 		pulse.position.z=pulse_z

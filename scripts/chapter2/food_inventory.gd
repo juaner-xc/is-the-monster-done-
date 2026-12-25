@@ -51,6 +51,24 @@ func add_dish(id: String, amount: int = 1) -> int:
 	return total
 
 
+## 扣减一份成品料理，数量不足时返回 false（不做任何改动）
+func take_dish(id: String, amount: int = 1) -> bool:
+	if id.is_empty() or amount <= 0 or not has_dish(id, amount):
+		return false
+	var left := dish_count(id) - amount
+	if left > 0:
+		dishes[id] = left
+	else:
+		dishes.erase(id)
+	changed.emit()
+	return true
+
+
+## 背包里是否还有这道成品料理（未装锅的库存）
+func has_dish(id: String, amount: int = 1) -> bool:
+	return dish_count(id) >= amount
+
+
 func dish_count(id: String) -> int:
 	return int(dishes.get(id, 0))
 

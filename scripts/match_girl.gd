@@ -86,41 +86,36 @@ func _build_ui() -> void:
 	_hint_label.position = Vector2(-210, -115)
 	_hint_label.size = Vector2(420, 42)
 	_hint_label.add_theme_font_size_override("font_size", 15)
-	_hint_label.add_theme_color_override("font_color", Color("fff2d3"))
+	_hint_label.add_theme_color_override("font_color", Color("b5d6e4"))
 	_hint_label.add_theme_color_override("font_outline_color", Color("302b25"))
 	_hint_label.add_theme_constant_override("outline_size", 4)
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_hint_label)
+	# The hint is placed in the dialogue column below.
 	_hint_label.hide()
-	_panel = PanelContainer.new()
-	_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_panel.offset_left = 320
-	_panel.offset_right = -100
-	_panel.offset_top = -226
-	_panel.offset_bottom = -30
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("263c3df5")
-	style.border_color = Color("b3a27b")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 28
-	style.content_margin_right = 28
-	style.content_margin_top = 18
-	style.content_margin_bottom = 14
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel = preload("res://scripts/snow_dialogue_panel.gd").new()
 	root.add_child(_panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	column.add_theme_constant_override("separation", 7)
 	_panel.add_child(column)
 	_name_label = Label.new()
 	_name_label.add_theme_font_size_override("font_size", 24)
 	_name_label.add_theme_color_override("font_color", Color("efd9a8"))
+	preload("res://scripts/snow_dialogue_panel.gd").decorate_name(_name_label)
 	column.add_child(_name_label)
 	_text_label = Label.new()
 	_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text_label.add_theme_font_size_override("font_size", 21)
 	_text_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preload("res://scripts/snow_dialogue_panel.gd").decorate_text(_text_label)
 	column.add_child(_text_label)
+	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint_label.add_theme_constant_override("outline_size", 0)
+	_hint_label.add_theme_color_override("font_color", Color("b5d6e4"))
+	column.add_child(_hint_label)
+	_panel.minimum_size_changed.connect(_fit_snow_dialogue)
+	root.resized.connect(_fit_snow_dialogue)
+	_fit_snow_dialogue()
 	_panel.hide()
 
 
@@ -139,13 +134,22 @@ func _process(_delta: float) -> void:
 		_prompt.visible = _player_near and not _open and not get_tree().paused and not Engine.is_editor_hint()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.echo:
 		return
 	if _open:
-		if event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
+		if event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_index = _lines.size() - 1
+			_advance()
+			return
+		if event.is_action_pressed("interact") or event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			get_viewport().set_input_as_handled()
 			_advance()
+		return
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _open or event.is_echo():
 		return
 	if Engine.is_editor_hint() or not _player_near or get_tree().paused:
 		return
@@ -193,9 +197,10 @@ func _update_line() -> void:
 	else:
 		_name_label.text = sp
 		_name_label.add_theme_color_override("font_color", Color("efd9a8"))
-	_hint_label.text = "[F / Enter] 继续" if _index < _lines.size() - 1 else "[F / Enter] 关闭"
+	_hint_label.text = "Space / 左键 · 下一句    ESC · 跳过" if _index < _lines.size() - 1 else "Space / 左键 · 结束    ESC · 跳过"
 	_hint_label.show()
 	_panel.show()
+	_fit_snow_dialogue()
 
 
 func _advance() -> void:
@@ -226,3 +231,14 @@ func _exit_tree() -> void:
 	CharacterVoiceManager.end_dialogue(self)
 	if _open:
 		get_tree().paused = false
+
+
+func _fit_snow_dialogue() -> void:
+	if not is_instance_valid(_panel):
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	_panel.size = Vector2(minf(640.0, viewport_size.x * 0.84), 0.0)
+	_panel.position = Vector2(
+		(viewport_size.x - _panel.size.x) * 0.5,
+		viewport_size.y - _panel.size.y - 24.0
+	).round()

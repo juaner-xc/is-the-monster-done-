@@ -100,6 +100,9 @@ var _taotao_body: Node3D
 var _taotao_walk_tween: Tween
 var _taotao_conversation := false
 var _robot_prop: Node3D
+var _machine_clamps: Array[Node3D] = []
+var _radio_panel_mat: StandardMaterial3D
+var _machine_time := 0.0
 var _after_stuck := false
 var _after_rest := false
 var _main_light: OmniLight3D
@@ -113,9 +116,12 @@ var _npcs: Array = []
 var _pending_flag := ""
 ## 这段对话是跟谁说的（line_key）。对话结束时用来判断该不该让陶陶动身。
 var _talk_key := ""
+var magic_call
+var _scripted_call := false
 
 
 func _ready() -> void:
+	add_to_group("ch02_story_hub")
 	_ensure_input_actions()
 	_load_materials()
 	if docked:
@@ -126,6 +132,7 @@ func _ready() -> void:
 		_build_garden()
 		_build_loading_dock()
 		_build_residents()
+		_build_wounded()
 		_build_living_props()
 		_build_taotao()
 		_build_machine()
@@ -139,6 +146,7 @@ func _ready() -> void:
 	_build_garden()
 	_build_loading_dock()
 	_build_residents()
+	_build_wounded()
 	_build_living_props()
 	_build_taotao()
 	_build_machine()
@@ -165,6 +173,9 @@ func bind_host(host_player: CavePlayer, host_camera: Camera3D) -> void:
 
 
 func _process(delta: float) -> void:
+	if Ch02State.has("ch02.story_cooked") and not Ch02State.has("ch02.cooking_dialogue_done") and not Ch02State.has("ch02.tent_seen") and not get_tree().paused and is_instance_valid(dialogue) and not dialogue.is_playing():
+		_start_dialogue(LinesScript.cooking_success() if Ch02State.magic_call_status("ch02_call_evidence") == "completed" else TaoTaoCallLines.get_lines("ch02_call_evidence") + LinesScript.cooking_success(), "ch02.cooking_dialogue_done", "remote")
+	_update_machine_parts(delta)
 	if not docked and game_camera != null and player != null:
 		game_camera.follow(player, delta, Vector3.ZERO)
 	# 支阀改为主动与陶陶交互，不自动插入主线。
@@ -286,21 +297,25 @@ func _build_environment() -> void:
 	var world := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.04, 0.028, 0.024)
+	env.background_color = Color(0.10, 0.075, 0.068)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.44, 0.31, 0.26)
-	env.ambient_light_energy = 0.5
+	# 原来 0.5 × 暖褐，压到上层的台地后基本是一片黑。抬到 0.62 并去掉一点红，
+	# 让石头先「有形」，暖色仍然只由火盆和熔岩提供。
+	env.ambient_light_color = Color(0.55, 0.47, 0.42)
+	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.12
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.20, 0.10, 0.075)
-	env.fog_density = 0.014
+	# 雾原来是 0.014 的暗褐：远处直接糊成黑块。降到 0.006 并提亮雾色，只留空气感。
+	env.fog_light_color = Color(0.16, 0.115, 0.10)
+	env.fog_density = 0.006
 	world.environment = env
 	add_child(world)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-62, 28, 0)
 	sun.light_color = Color(1.0, 0.82, 0.66)
-	sun.light_energy = 0.28
+	sun.light_energy = 0.34
 	sun.shadow_enabled = false
 	add_child(sun)
 
@@ -335,6 +350,23 @@ func _build_room() -> void:
 	_solid_box(Vector3(0.5, 4.4, 0.5), Vector3(-15.5, 2.2, 0.6), _metal)
 	_solid_box(Vector3(0.5, 4.4, 0.5), Vector3(-15.5, 2.2, 4.4), _metal)
 	_solid_box(Vector3(0.5, 0.5, 4.3), Vector3(-15.5, 4.2, 2.5), _metal)
+
+	_build_room_fill()
+
+
+## 房间是封闭的 8 米高盒子：原来的灯全挂在 3~4 米，天花板和墙的上半截没有任何东西照，
+## 玩家爬上东侧那段楼梯往回看就是一片黑。这里补一层「高处的冷光」，
+## 只提亮体积、不参与叙事，也不加阴影。
+func _build_room_fill() -> void:
+	for spot in [
+		[Vector3(-11.0, 7.2, -8.0), Color(0.62, 0.70, 0.90), 1.15, 20.0],
+		[Vector3(11.0, 7.2, -8.0), Color(0.62, 0.70, 0.90), 1.15, 20.0],
+		[Vector3(-11.0, 7.2, 8.0), Color(0.70, 0.72, 0.86), 1.05, 20.0],
+		[Vector3(11.0, 7.2, 8.0), Color(0.70, 0.72, 0.86), 1.05, 20.0],
+	]:
+		_add_omni(spot[0], spot[1], spot[2], spot[3])
+	# 东侧楼梯口：玩家站在梯顶时唯一的光源，别让「楼上」变成剪影
+	_add_omni(Vector3(14.6, 4.4, -2.0), Color(1.0, 0.76, 0.52), 1.3, 11.0)
 
 
 # ------------------------------------------------------------------ 洞窟内的地台
@@ -372,6 +404,7 @@ func _build_deck_fence() -> void:
 	if packed == null:
 		return
 	var segments := 72
+	var fence_spots: Array[Dictionary] = []
 	for i in range(segments):
 		var a := TAU * float(i) / float(segments)
 		# 南侧隧道、北侧楼梯、东侧通道留口
@@ -402,6 +435,128 @@ func _build_deck_fence() -> void:
 		cs.shape = shape
 		body.add_child(cs)
 		add_child(body)
+		fence_spots.append({"i": i, "pos": pos, "yaw": yaw})
+	_build_deck_fence_trim(fence_spots)
+
+
+## 外围栏杆的少量软装：藤蔓、陶盆和风灯。只挂在部分栏杆段上，
+## 让边缘有生活痕迹，但不把整圈栅栏变成花架。
+func _build_deck_fence_trim(spots: Array[Dictionary]) -> void:
+	if spots.is_empty():
+		return
+	var vine_dark := StandardMaterial3D.new()
+	vine_dark.albedo_color = Color(0.18, 0.27, 0.14)
+	vine_dark.roughness = 1.0
+	var vine_light := StandardMaterial3D.new()
+	vine_light.albedo_color = Color(0.31, 0.40, 0.21)
+	vine_light.roughness = 1.0
+	var clay := StandardMaterial3D.new()
+	clay.albedo_color = Color(0.34, 0.20, 0.14)
+	clay.roughness = 0.95
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color(0.95, 0.72, 0.42)
+	glow.emission_enabled = true
+	glow.emission = Color(1.0, 0.55, 0.24)
+	glow.emission_energy_multiplier = 1.2
+	var root := Node3D.new()
+	root.name = "DeckFenceTrim"
+	add_child(root)
+	for entry in spots:
+		var i: int = int(entry["i"])
+		var pos: Vector3 = entry["pos"]
+		var yaw: float = float(entry["yaw"])
+		var inward := DECK_CENTER - pos
+		inward.y = 0.0
+		if inward.length_squared() < 0.01:
+			continue
+		inward = inward.normalized()
+		if i % 7 == 2 or i % 11 == 5:
+			_add_fence_vine(root, pos, yaw, inward, i, vine_dark, vine_light)
+		if i % 18 == 4:
+			_add_fence_planter(root, pos, yaw, inward, clay, vine_dark, vine_light)
+		elif i % 21 == 10:
+			_add_fence_lantern(root, pos, yaw, inward, glow)
+
+
+## 一段栏杆上的藤：沿扶手横爬一根，再垂一条。叶子是压扁的小盒子，
+## 远看有层次，近看也不会抢过栅栏本身。
+func _add_fence_vine(root: Node3D, pos: Vector3, yaw: float, inward: Vector3,
+		seed: int, dark: Material, light: Material) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1201 + seed * 17
+	var anchor := Node3D.new()
+	anchor.position = pos + inward * 0.10
+	anchor.rotation.y = yaw
+	root.add_child(anchor)
+	# 横枝压在石栏顶面上，叶片往两侧垂一点，远看才像藤而不是一根悬空的线。
+	var top_left := Vector3(-0.72, 1.06, 0.0)
+	var top_right := Vector3(0.72, 1.04, 0.0)
+	_add_tube(anchor, top_left, top_right, 0.018, dark)
+	for j in 7:
+		var p := top_left.lerp(top_right, float(j) / 6.0)
+		p.y += rng.randf_range(-0.025, 0.045)
+		var leaf := _add_box_part(anchor, Vector3(0.17, 0.024, 0.24),
+				p + Vector3(0.0, 0.035, rng.randf_range(-0.05, 0.05)),
+				light if j % 2 == 0 else dark)
+		leaf.rotation = Vector3(rng.randf_range(-0.45, 0.45),
+				rng.randf_range(0.0, TAU), rng.randf_range(-0.35, 0.35))
+	var x := rng.randf_range(-0.40, 0.40)
+	var points: Array[Vector3] = [Vector3(x, 1.04, 0.03)]
+	for s in 3:
+		points.append(points[s] + Vector3(rng.randf_range(-0.08, 0.08),
+				-rng.randf_range(0.28, 0.38), rng.randf_range(-0.02, 0.05)))
+	for s in 3:
+		_add_tube(anchor, points[s], points[s + 1], 0.013, dark)
+	for s in range(1, 4):
+		for j in 3:
+			var lp: Vector3 = points[s] + Vector3(rng.randf_range(-0.12, 0.12),
+					0.0, rng.randf_range(-0.02, 0.09))
+			var tendril_leaf := _add_box_part(anchor, Vector3(0.13, 0.02, 0.20), lp,
+					light if (s + j) % 2 == 0 else dark)
+			tendril_leaf.rotation = Vector3(rng.randf_range(-0.55, 0.55),
+					rng.randf_range(0.0, TAU), rng.randf_range(-0.45, 0.45))
+
+
+## 栏杆内侧一只矮陶盆，种几丛耐火的厚叶草。
+func _add_fence_planter(root: Node3D, pos: Vector3, yaw: float, inward: Vector3,
+		clay: Material, dark: Material, light: Material) -> void:
+	var base := pos + inward * 0.48
+	base.y = 0.0
+	_add_box_part(root, Vector3(0.66, 0.32, 0.38), base + Vector3(0.0, 0.16, 0.0),
+			clay).rotation.y = yaw
+	_add_box_part(root, Vector3(0.72, 0.06, 0.44), base + Vector3(0.0, 0.32, 0.0),
+			clay).rotation.y = yaw
+	for j in 4:
+		var p := base + Vector3(-0.20 + 0.14 * float(j),
+				0.42 + 0.04 * float(j % 2), 0.02 * float(j % 3 - 1))
+		var leaf := _add_box_part(root, Vector3(0.14, 0.025, 0.20), p,
+				light if j % 2 == 0 else dark)
+		leaf.rotation = Vector3(0.3, 0.9 * float(j), 0.2)
+
+
+## 栏杆上挂一盏小风灯。只给自发光材质，不再加灯，避免整圈边缘都是光斑。
+func _add_fence_lantern(root: Node3D, pos: Vector3, yaw: float, inward: Vector3,
+		glow: Material) -> void:
+	# 一根短立柱从石栏顶面立起来，再挑出一截横臂挂灯；不做整排灯柱。
+	var post_base := pos + inward * 0.06
+	post_base.y = 1.62
+	var post := _add_box_part(root, Vector3(0.045, 0.34, 0.045),
+			post_base + Vector3(0.0, 0.17, 0.0), _metal)
+	post.rotation.y = yaw
+	var arm := pos + inward * 0.17
+	arm.y = 1.96
+	var bracket := _add_box_part(root, Vector3(0.045, 0.045, 0.32), arm, _metal)
+	bracket.rotation.y = atan2(inward.x, inward.z)
+	var hang := pos + inward * 0.31
+	hang.y = 1.78
+	_add_box_part(root, Vector3(0.025, 0.16, 0.025),
+			hang + Vector3(0.0, 0.12, 0.0), _metal)
+	var glass := _add_box_part(root, Vector3(0.16, 0.22, 0.16), hang, glow)
+	glass.rotation.y = yaw
+	for dy in [-0.13, 0.13]:
+		var cap := _add_box_part(root, Vector3(0.22, 0.03, 0.22),
+				hang + Vector3(0.0, dy, 0.0), _metal)
+		cap.rotation.y = yaw
 
 
 ## 地台边缘的矮石沿：一段段短墙拼出椭圆，挡住玩家又不挡视线
@@ -467,11 +622,13 @@ func _build_center_pipe() -> void:
 func _build_pipe_branches() -> void:
 	var copper := _zone_mat(Color("c07a3e"), 0.55)
 	var brass := _zone_mat(Color("e0b45c"), 0.45)
-	# 灶台支管：先在主管上接一段横移，再落到灶台上方
-	_pipe_section(Vector3(-8.4, 5.0, -1.0), Vector3(-8.4, 5.0, 4.6), 0.07, copper)
-	_pipe_joint(Vector3(-8.4, 5.0, 4.6), 0.1, copper)
-	_pipe_section(Vector3(-8.4, 5.0, 4.6), Vector3(-8.4, 1.6, 4.6), 0.07, copper)
-	_pipe_joint(Vector3(-8.4, 1.6, 4.6), 0.09, copper)
+	# 新厨房后沿接供热支管，保持工作面和入口无障碍。
+	var stove := _public_kitchen_center()
+	var rear := stove + Vector3(0, 0, -2.35)
+	_pipe_section(Vector3(13.0, 5.0, -1.0), Vector3(rear.x, 5.0, -1.0), 0.07, copper)
+	_pipe_section(Vector3(rear.x, 5.0, -1.0), Vector3(rear.x, 5.0, rear.z), 0.07, copper)
+	_pipe_joint(Vector3(rear.x, 5.0, rear.z), 0.1, copper)
+	_pipe_section(Vector3(rear.x, 5.0, rear.z), Vector3(rear.x, 1.1, rear.z), 0.07, copper)
 	# 餐车支管：走到餐车后上方，最后一段朝下
 	_pipe_section(Vector3(2.8, 5.0, -1.0), Vector3(2.8, 5.0, 3.4), 0.07, copper)
 	_pipe_joint(Vector3(2.8, 5.0, 3.4), 0.1, copper)
@@ -481,11 +638,11 @@ func _build_pipe_branches() -> void:
 	var wheel_mesh := TorusMesh.new()
 	wheel_mesh.inner_radius = 0.22
 	wheel_mesh.outer_radius = 0.31
-	var wheel := _add_mesh_part(self, wheel_mesh, Vector3(-8.4, 2.35, 4.55), brass)
+	var wheel := _add_mesh_part(self, wheel_mesh, Vector3(rear.x, 2.35, rear.z), brass)
 	wheel.name = "LivingHeatWheel"
 	wheel.rotation.x = PI * 0.5
-	_pipe_joint(Vector3(-8.4, 2.35, 4.55), 0.06, brass)
-	_add_prop("heat_valve", self, Vector3(-8.4, 2.2, 4.9),
+	_pipe_joint(Vector3(rear.x, 2.35, rear.z), 0.06, brass)
+	_add_prop("heat_valve", self, Vector3(rear.x, 2.2, rear.z),
 			"按 [F] 看看供热阀", 2.8)
 
 
@@ -588,28 +745,14 @@ func _build_loading_dock() -> void:
 		puff.visible = false
 		_dock_steam.append(puff)
 
-	# 一户人家的楼梯：贴着边上那间小屋的南墙翻上去，梯口一扇门，灯还亮着
-	var stair_x := 16.2
-	for i in 6:
-		var step_h := 0.3 * float(i + 1)
-		_solid_box(Vector3(1.5, step_h, 0.36),
-				Vector3(stair_x, step_h * 0.5, 0.9 - 0.36 * float(i)), _stone)
-	_solid_box(Vector3(1.9, 0.24, 1.1), Vector3(stair_x, 1.86, -1.4), _stone)
-	for dx in [-0.85, 0.85]:
-		_add_box_part(self, Vector3(0.16, 2.3, 0.2), Vector3(stair_x + dx, 2.98, -1.95), _wood)
-	_add_box_part(self, Vector3(1.9, 0.18, 0.22), Vector3(stair_x, 4.05, -1.95), _wood)
-	_solid_box(Vector3(1.7, 2.2, 0.14), Vector3(stair_x, 3.0, -2.1), _wood)
-	_add_omni(Vector3(stair_x, 3.1, -1.6), Color(1.0, 0.74, 0.45), 1.6, 8.0)
-	_add_prop("house_stair", self, Vector3(stair_x, 1.0, 0.2),
-			"按 [F] 看看这段楼梯", 3.2)
-
-	# 小孩在梯口，他妈在楼上——台词里那句「我妈下不来」得有人
-	var kid: Variant = _make_npc("kid", "小孩", Vector3(stair_x + 0.9, 0.0, 1.6),
+	# 旧楼梯与高门改为开放公共厨房；居民保留在地面，不再站在空中的门口。
+	var kitchen := _public_kitchen_center()
+	var kid: Variant = _make_npc("kid", "小孩", kitchen + Vector3(-4.1, _living_floor_offset(), 1.8),
 			Color("d8b08a"), Color("6f7d9a"), 0.0)
 	if kid != null:
 		kid.scale = Vector3(0.62, 0.66, 0.62)
 		_add_capsule_collider(kid, 0.3, 1.2, Vector3(0, 0.6, 0))
-	var mother: Variant = _make_npc("mother", "楼上的人", Vector3(stair_x, 1.98, -1.2),
+	var mother: Variant = _make_npc("mother", "居民", kitchen + Vector3(3.8, _living_floor_offset(), -1.1),
 			Color("c9a583"), Color("7a5b8f"), PI)
 	if mother != null:
 		_add_capsule_collider(mother, 0.35, 1.75, Vector3(0, 0.875, 0))
@@ -622,6 +765,55 @@ func _cylinder(radius: float, height: float) -> CylinderMesh:
 	mesh.height = height
 	mesh.radial_segments = 10
 	return mesh
+
+
+## 沿两点拉一根细圆管。立柱、扶手和藤蔓都用它，避免每处重写一遍朝向。
+func _add_tube(parent: Node3D, from: Vector3, to: Vector3, radius: float,
+		mat: Material) -> void:
+	var delta := to - from
+	var length := delta.length()
+	if length < 0.01:
+		return
+	var mi := _add_mesh_part(parent, _cylinder(radius, length), (from + to) * 0.5, mat)
+	mi.transform = Transform3D(Basis(Quaternion(Vector3.UP, delta.normalized())),
+			(from + to) * 0.5)
+
+
+## 小屋门口那截窄楼梯：两侧一根细铁扶手 + 三根立柱，贴着踏步走。
+## 顶部平台也补一截短扶手；立柱落到踏步上，不做雕花，保持低调。
+func _build_house_stair_rail(stair_x: float) -> void:
+	var bottom_y := 1.08
+	var top_y := 2.76
+	var z_bottom := 1.05
+	var z_top := -1.18
+	for side in [-0.82, 0.82]:
+		var x: float = stair_x + float(side)
+		_add_tube(self, Vector3(x, bottom_y, z_bottom),
+				Vector3(x, top_y, z_top), 0.036, _metal)
+		for t in [0.0, 0.5, 1.0]:
+			var p := Vector3(x, bottom_y, z_bottom).lerp(
+					Vector3(x, top_y, z_top), float(t))
+			# 踏步顶面：六级各 0.3 m，最后一级接 1.86 m 的平台。
+			var step := clampi(int(floor((z_bottom - p.z) / 0.36)), 0, 5)
+			var ground := 0.3 * float(step + 1)
+			if step == 5 and p.z < -1.0:
+				ground = 1.86
+			var height := maxf(0.45, p.y - ground)
+			_add_mesh_part(self, _cylinder(0.032, height),
+					Vector3(x, ground + height * 0.5, p.z), _metal)
+		# 平台边缘的短扶手，和斜扶手在梯顶接上
+		_add_tube(self, Vector3(x, top_y, -1.08),
+				Vector3(x, top_y, -1.98), 0.036, _metal)
+		for z in [-1.12, -1.55, -1.92]:
+			_add_mesh_part(self, _cylinder(0.032, 0.9),
+					Vector3(x, top_y - 0.45, z), _metal)
+		# 只挡人不挡视线：踏步侧面一层薄碰撞，防止从梯边滑下去。
+		for i in 6:
+			var step_h := 0.3 * float(i + 1)
+			_add_box_collider(self, Vector3(0.09, 1.0, 0.38),
+					Vector3(x, step_h + 0.5, 0.9 - 0.36 * float(i)))
+		_add_box_collider(self, Vector3(0.09, 1.0, 0.95),
+				Vector3(x, 2.36, -1.45))
 
 
 ## 铃响：晃两下就停。撞车那一下用它交代「刚才那声是这儿来的」。
@@ -702,7 +894,7 @@ func _build_living_zones() -> void:
 	var mats := [
 		["QueueMat", Vector3(8.4, 0.012, 4.0), Vector3(7.6, 0.0, 6.4), Color("7a3324")],
 		["DockMat", Vector3(6.5, 0.012, 4.5), Vector3(20.0, 0.0, 5.0), Color("3d4652")],
-		["StoveMat", Vector3(5.0, 0.012, 3.6), Vector3(-8.4, 0.0, 4.4), Color("5a4426")],
+		["StoveMat", Vector3(5.0, 0.012, 3.6), _public_kitchen_center() + Vector3(0, 0, 0.05), Color("5a4426")],
 		["PathMat", Vector3(12.0, 0.010, 2.2), Vector3(2.0, 0.0, 8.5), Color("6e5a44")],
 	]
 	for item in mats:
@@ -730,15 +922,8 @@ func _build_living_zones() -> void:
 			Vector3(20.0, off + 0.17, 7.1), _zone_mat(Color("8a7f72")))
 	kerb.name = "DockKerb"
 
-	# ---- 灶区两块铜挡板：防止火星往人那边飞
-	var copper := _zone_mat(Color("b06a3c"), 0.4)
-	for spec in [[Vector3(1.5, 1.4, 0.06), Vector3(-10.6, 0.7, 4.4)],
-			[Vector3(1.5, 1.4, 0.06), Vector3(-8.4, 0.7, 2.8)]]:
-		var screen := _add_box_part(self, spec[0], spec[1] + Vector3(0.0, off, 0.0), copper)
-		screen.name = "StoveScreen"
-
-	# ---- 三盏分区灯：色温分开，一眼看出哪块是干什么的
-	_add_omni(Vector3(-8.4, 2.2, 4.0) + Vector3(0.0, off, 0.0), Color(1.0, 0.62, 0.32), 1.6, 9.0)
+	# 公共灶台的灯随厨房位置迁移；旧铜挡板移除，避免重复占地。
+	_add_omni(_public_kitchen_center() + Vector3(0, 2.2 + off, 0), Color(1.0, 0.62, 0.32), 1.6, 9.0)
 	_add_omni(Vector3(7.4, 3.0, 5.4) + Vector3(0.0, off, 0.0), Color(0.86, 0.90, 1.0), 1.1, 8.0)
 	_add_omni(Vector3(19.5, 3.2, 4.5) + Vector3(0.0, off, 0.0), Color(1.0, 0.45, 0.30), 1.3, 10.0)
 
@@ -873,17 +1058,44 @@ func _build_living_space() -> void:
 
 ## 原来五栋 4.2×3.4 的灰盒子南北各一排，还都摆在椭圆台地的边界外，
 ## 一半浮在空中——既读不出是「屋子」，又把营地围成一圈挡视线的墙。
+func _public_kitchen_center() -> Vector3:
+	# 原小屋与外置楼梯的位置；独立预览版缩到房间内。
+	return Vector3(17.4, 0.0, -3.8) if docked else Vector3(10.6, 0.0, -4.8)
+
+
 func _build_cottages() -> void:
-	# 石屋已预制体化，见 scenes/chapter2/living/cottage.tscn（位置与朝向烘在根节点上）
-	# 石屋推到东北角，后墙贴着栏杆，把场地中间让出来
-	var cottage := preload("res://scenes/chapter2/living/cottage.tscn").instantiate() as Node3D
-	cottage.position = Vector3(17.4, 0.0, -6.8)
-	add_child(cottage)
+	var c := _public_kitchen_center() + Vector3.UP * _living_floor_offset()
+	var kitchen := Node3D.new()
+	kitchen.name = "OpenPublicKitchen"
+	kitchen.position = c
+	add_child(kitchen)
+	var copper := _zone_mat(Color("a55c39"), 0.55)
+	var brass := _zone_mat(Color("cf9553"), 0.60)
+	var dark_iron := _zone_mat(Color("353336"), 0.65)
+	# 保持前侧敞开，从生活区平地直接走到灶台。
+	_add_box_part(kitchen, Vector3(6.3, 0.025, 4.5), Vector3(0, 0.012, -0.7), _zone_mat(Color("6c4932")))
+	for x in [-2.95, 2.95]:
+		for z in [-2.75, 0.95]:
+			_add_box_part(kitchen, Vector3(0.17, 3.15, 0.17), Vector3(x, 1.575, z), dark_iron)
+			_add_box_collider(kitchen, Vector3(0.17, 3.15, 0.17), Vector3(x, 1.575, z))
+			_add_box_part(kitchen, Vector3(0.31, 0.20, 0.31), Vector3(x, 0.10, z), brass)
+	_add_box_part(kitchen, Vector3(6.3, 0.14, 4.15), Vector3(0, 3.22, -0.9), copper).rotation.x = -0.055
+	_add_box_part(kitchen, Vector3(6.3, 0.12, 0.16), Vector3(0, 3.13, 1.16), brass)
+	# 后方备餐长桌和两侧置物台，灶体前方保留通行区。
+	_add_box_part(kitchen, Vector3(5.1, 0.86, 0.90), Vector3(0, 0.43, -2.35), _wood)
+	_add_box_part(kitchen, Vector3(5.3, 0.11, 1.02), Vector3(0, 0.92, -2.35), _stone)
+	_add_box_collider(kitchen, Vector3(5.3, 0.98, 1.02), Vector3(0, 0.49, -2.35))
+	for x in [-2.35, 2.35]:
+		_add_box_part(kitchen, Vector3(0.94, 0.90, 1.25), Vector3(x, 0.45, -0.25), _wood)
+		_add_box_part(kitchen, Vector3(1.02, 0.10, 1.34), Vector3(x, 0.94, -0.25), _stone)
+		_add_box_collider(kitchen, Vector3(1.02, 1.0, 1.34), Vector3(x, 0.5, -0.25))
+	# 复用工程中的锅具、灯具和置物架，不在屋前再放一堵墙。
+	_place_model("pot_01.glb", to_global(c + Vector3(-1.65, 0.99, -2.35)), 0.55)
+	_place_model("pot_01.glb", to_global(c + Vector3(1.65, 0.99, -2.35)), 0.42)
+	_place_model("lamp01.glb", to_global(c + Vector3(-2.55, 2.45, -1.2)), 0.68)
+	_place_model("lamp01.glb", to_global(c + Vector3(2.55, 2.45, -1.2)), 0.68)
+	_add_omni(c + Vector3(0, 2.4, 0.0), Color("ffc078"), 1.3, 7.0)
 	_build_cottage_props()
-
-
-
-
 
 
 ## 生活区的公用道具：灶台、三盆盆栽、三盏吊灯。原来靠 _cottage_props_done
@@ -958,6 +1170,44 @@ func _add_hand_bowl(npc: Node3D) -> void:
 	npc.add_child(node)
 
 
+## 餐车东侧的两名伤员：陶陶那句「我把伤员和锅先挪开」的实物。
+## 一个是靠坐的，一个是平躺的，旁边还搁着那口「没洒的锅」。
+func _build_wounded() -> void:
+	var sit := _make_npc("wounded", "伤员", Vector3(7.55, _living_floor_offset(), 3.85),
+			Color("5d6f77"), Color("7d4034"), 1.15, "wounded", null, "sit")
+	if sit != null:
+		sit.name = "Npc_wounded_a"
+		sit.line_key = "wounded"
+		sit.bob_amp = 0.0
+		sit.interact_range = 2.6
+		_add_box_collider(sit, Vector3(0.85, 0.8, 0.95), Vector3(0, 0.4, -0.05))
+	var lie := _make_npc("wounded", "伤员", Vector3(8.35, _living_floor_offset(), 5.05),
+			Color("6c6357"), Color("6f4a3a"), 0.65, "wounded", null, "lie")
+	if lie != null:
+		lie.name = "Npc_wounded_b"
+		lie.line_key = "wounded"
+		lie.bob_amp = 0.0
+		lie.interact_range = 2.6
+		_add_box_collider(lie, Vector3(0.72, 0.5, 1.55), Vector3(0, 0.25, 0.15))
+		# 那口没洒的锅：歪在地上，锅沿磕掉了一块漆
+		var pot := Node3D.new()
+		pot.name = "WoundedPot"
+		pot.position = Vector3(8.78, _living_floor_offset(), 4.58)
+		add_child(pot)
+		var pot_mesh := _cylinder(0.17, 0.24)
+		var pot_body := _add_mesh_part(pot, pot_mesh, Vector3(0, 0.12, 0), _metal)
+		pot_body.rotation.z = 0.18
+		var pot_rim := CylinderMesh.new()
+		pot_rim.top_radius = 0.19
+		pot_rim.bottom_radius = 0.17
+		pot_rim.height = 0.035
+		var rim_node := _add_mesh_part(pot, pot_rim, Vector3(-0.022, 0.245, 0), _metal)
+		rim_node.rotation.z = 0.18
+		var handle := _add_box_part(pot, Vector3(0.26, 0.035, 0.045),
+				Vector3(0.18, 0.22, 0), _metal)
+		handle.rotation.z = 0.45
+
+
 ## 生活区里的三件「台词点了名」的公用物：长凳、校印木箱、通话管。
 func _build_living_props() -> void:
 	# 长凳：火盆边上那条，谁都能坐
@@ -1019,8 +1269,12 @@ func _build_taotao() -> void:
 	var cart := preload("res://scenes/chapter2/taotao_food_cart.tscn").instantiate() as Node3D
 	cart.position = Vector3(5.2, _living_floor_offset(), 3.2)
 	cart.rotation.y = -0.55
-	# 整体放大一点：摊子要撑得住这个平台，别像个手推车玩具
-	cart.scale = Vector3.ONE * 1.55
+	# 摊子要撑得住这个平台，但**不能再往上加**：车台面在模型里只有 0.92 高，
+	# 放大系数会连台面高度一起放大，而道具的交互半径（interact_range）是世界单位、
+	# 不跟着缩放走。1.55 时台面被抬到 1.43 米、扳手悬在 2.23 米，玩家走近也够不着
+	# （最近可站距离 2.34 > 半径 2.2），表现就是「扳手根本不存在」。1.2 是上限：
+	# 台面 1.10 米，跟真实摊车一样高，帽子以下都看得见、够得着。
+	cart.scale = Vector3.ONE * 1.2
 	add_child(cart)
 	_add_box_collider(cart, Vector3(1.7, 1.05, 0.95), Vector3(0, 0.7, 0))
 	_add_omni(Vector3(5.1, 2.4, 3.0), Color(1.0, 0.7, 0.4), 2.6, 12.0)
@@ -1091,8 +1345,10 @@ func _build_cart_props(cart: Node3D) -> void:
 		disc.bottom_radius = radius * 0.93
 		disc.height = 0.032
 		disc.radial_segments = 18
-		# 挂在车头正面：玩家从坡口过来第一眼就能看见它们
-		var at := Vector3(-0.56 + float(i) * 0.56, 0.92, 0.575)
+		# 挂在车头正面：玩家从坡口过来第一眼就能看见它们。
+		# 中心压在 0.80：盖沿 0.65 贴住车帮、顶 1.10 低于台面 1.22 ——
+		# 原来放在 0.92 会顶到台面高度，把台面上的扳手、饭盒全挡住。
+		var at := Vector3(-0.56 + float(i) * 0.56, 0.80, 0.575)
 		var node := _add_mesh_part(cart, disc, at, _metal)
 		node.rotation.x = PI * 0.5
 		node.rotation.z = float(i) * 0.28 - 0.2
@@ -1101,11 +1357,11 @@ func _build_cart_props(cart: Node3D) -> void:
 		knob.bottom_radius = 0.035
 		knob.height = 0.06
 		_add_mesh_part(cart, knob, at + Vector3(0.0, 0.0, 0.05), _wood)
-	var lids := _add_prop("pot_lids", cart, Vector3(0.0, 0.95, 0.62),
+	var lids := _add_prop("pot_lids", cart, Vector3(0.0, 0.86, 0.62),
 			"按 [F] 看看挂着的锅盖", 2.6)
 
-	# ---- 饭盒：带扣的铝盒，放在地图边上
-	var lunch := _add_prop("lunch_box", cart, Vector3(0.44, 1.40, 0.12),
+	# ---- 饭盒：带扣的铝盒，放在车台面上（台面 = 模型里那块旧炉门板，顶面 1.22）
+	var lunch := _add_prop("lunch_box", cart, Vector3(-0.52, 1.28, -0.52),
 			"按 [F] 拿起饭盒", 2.4, "ch02.lunch_taken")
 	lunch.set("lunch_delivery", true)
 	_add_box_part(lunch, Vector3(0.24, 0.12, 0.16), Vector3.ZERO, _metal)
@@ -1114,11 +1370,13 @@ func _build_cart_props(cart: Node3D) -> void:
 
 	_build_cart_tools(cart)
 
-	# ---- 车上的小锅（台词里的「灶」就是它）
-	_add_prop("cart_pot", cart, Vector3(-0.35, 1.54, 0.0),
+	# ---- 车上的小锅（台词里的「灶」就是它）：台面上的那口罐，别写成悬空的点
+	_add_prop("cart_pot", cart, Vector3(-0.19, 1.10, 0.19),
 			"按 [F] 看看锅里的汤", 2.2)
 
 
+## 车上的两件工具：坐标全是**车本地单位**，会被整车缩放一起放大，
+## 别按世界高度填。台面（旧炉门板顶面）在本地 y=1.22。
 func _build_cart_tools(cart: Node3D) -> void:
 	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
 	if not Ch02State.has("ch02.wrench_taken"):
@@ -1163,7 +1421,7 @@ func _build_cart_tools(cart: Node3D) -> void:
 		_sync_wrench_available()
 		Ch02State.flag_changed.connect(_on_wrench_flag_changed)
 	if not Ch02State.has("ch02.furnace_door_taken"):
-		var lid := gear.point(cart, "SpareFurnaceDoor", Vector3(0.65, 1.40, -0.22),
+		var lid := gear.point(cart, "SpareFurnaceDoor", Vector3(0.38, 1.25, -0.22),
 			func() -> String: return "按 [F] 拿旧炉门盖",
 			func() -> void: _take_cart_tool(cart, "SpareFurnaceDoor", "ch02.furnace_door_taken", "拿到了旧炉门盖，可以装回备用小灶。"))
 		gear.furnace_door(lid)
@@ -1224,11 +1482,13 @@ func _build_machine() -> void:
 	_add_cylinder_collider(_machine, 0.5, 1.7, Vector3(0, 0.85, 0))
 	_machine.bob_amp = 0.0
 	_machine.interact_range = 3.0
-	# 用建模参考里的 robot.glb 换掉程序化外壳：交互逻辑不变，只换外观
+	# 用建模参考里的 robot.glb 换掉程序化外壳：交互逻辑不变，只换外观。
+	# 模型正面朝局部 +Z，yaw = -90° 让它面朝西（餐车与玩家进场的方向），
+	# 胸前的碗、肩侧的夹钳、脚边的收音机才看得见。
 	var procedural_body: Node = _machine.get_node_or_null("Body")
 	if procedural_body != null:
 		procedural_body.visible = false
-	_robot_prop = _place_model("robot.glb", to_global(seat), 2.15, PI * 0.5)
+	_robot_prop = _place_model("robot.glb", to_global(seat), 2.15, -PI * 0.5)
 
 	var stool := CylinderMesh.new()
 	stool.top_radius = 0.26
@@ -1236,14 +1496,137 @@ func _build_machine() -> void:
 	stool.height = 0.46
 	var stool_node := MeshInstance3D.new()
 	stool_node.mesh = stool
-	stool_node.position = seat + Vector3(-0.65, 0.23, 0.0)
+	stool_node.position = seat + Vector3(0.15, 0.23, -0.95)
 	if _stone != null:
 		stool_node.material_override = _stone
 	add_child(stool_node)
 	_add_box_collider(stool_node, Vector3(0.4, 0.45, 0.4))
 
-	_add_box_part(self, Vector3(0.28, 0.2, 0.16), seat + Vector3(0.7, 0.86, 0.0), _metal)
+	_build_machine_parts(seat)
 	_add_omni(seat + Vector3(0.0, 1.4, -1.3), Color(1.0, 0.72, 0.46), 1.8, 7.0)
+
+
+## 退休料理机械身上的三件小物：托架里的缺口碗、肩侧卡住的夹钳、脚边闪着的收音机。
+## 对白里点了三样东西（Ch02Lines.machine），这里把它们做成看得见的实物。
+## 机器人模型 `robot.glb` 正面朝 +X（seat 为原点）：x+ 是胸前，z- 是它左肩一侧。
+func _build_machine_parts(seat: Vector3) -> void:
+	var parts := Node3D.new()
+	parts.name = "MachineParts"
+	parts.position = seat
+	# 整个挂件跟机器人一起转 180°：局部 +X 始终是「机器人正面」
+	parts.rotation.y = PI
+	add_child(parts)
+
+	# ---- 托架 + 缺口的碗
+	_add_box_part(parts, Vector3(0.32, 0.045, 0.58), Vector3(0.53, 0.955, 0.0), _panel)
+	var bowl_mat := StandardMaterial3D.new()
+	bowl_mat.albedo_color = Color(0.82, 0.77, 0.65)
+	bowl_mat.roughness = 0.72
+	bowl_mat.emission_enabled = true
+	bowl_mat.emission = Color(0.5, 0.45, 0.35)
+	bowl_mat.emission_energy_multiplier = 0.12
+	var bowl_root := Node3D.new()
+	bowl_root.name = "MachineBowl"
+	bowl_root.position = Vector3(0.57, 0.985, 0.0)
+	parts.add_child(bowl_root)
+	var bowl := CSGCombiner3D.new()
+	bowl.name = "ChippedBowl"
+	bowl_root.add_child(bowl)
+	var bowl_body := CSGCylinder3D.new()
+	bowl_body.radius = 0.155
+	bowl_body.height = 0.13
+	bowl_body.sides = 18
+	bowl_body.position = Vector3(0, 0.065, 0)
+	bowl_body.material = bowl_mat
+	bowl.add_child(bowl_body)
+	var notch := CSGBox3D.new()
+	notch.name = "Chip"
+	notch.size = Vector3(0.12, 0.11, 0.12)
+	notch.position = Vector3(0.035, 0.125, 0.13)
+	notch.rotation = Vector3(0.0, 0.55, 0.3)
+	notch.operation = CSGShape3D.OPERATION_SUBTRACTION
+	bowl.add_child(notch)
+	var soup := CylinderMesh.new()
+	soup.top_radius = 0.115
+	soup.bottom_radius = 0.095
+	soup.height = 0.014
+	soup.radial_segments = 16
+	_add_mesh_part(bowl_root, soup, Vector3(0, 0.132, 0), _black)
+
+	# ---- 肩侧伸出来的夹钳：两片张到一半就卡住的金属
+	var tongs_root := Node3D.new()
+	tongs_root.name = "MachineTongs"
+	tongs_root.position = Vector3(-0.04, 1.55, -0.5)
+	parts.add_child(tongs_root)
+	var tongs_mat := StandardMaterial3D.new()
+	tongs_mat.albedo_color = Color(0.62, 0.6, 0.56)
+	tongs_mat.metallic = 0.6
+	tongs_mat.roughness = 0.35
+	for i in 2:
+		var pivot := Node3D.new()
+		pivot.name = "MachineClamp%d" % i
+		pivot.rotation.z = (1.0 if i == 0 else -1.0) * 0.26
+		tongs_root.add_child(pivot)
+		var arm := BoxMesh.new()
+		arm.size = Vector3(0.6, 0.055, 0.05)
+		_add_mesh_part(pivot, arm, Vector3(0.3, 0.0, 0.0), tongs_mat)
+		var tip := BoxMesh.new()
+		tip.size = Vector3(0.1, 0.095, 0.065)
+		_add_mesh_part(pivot, tip, Vector3(0.62, 0.0, 0.0), tongs_mat)
+		_machine_clamps.append(pivot)
+	var joint := CylinderMesh.new()
+	joint.top_radius = 0.05
+	joint.bottom_radius = 0.05
+	joint.height = 0.12
+	var joint_node := _add_mesh_part(tongs_root, joint, Vector3.ZERO, tongs_mat)
+	joint_node.rotation.x = PI * 0.5
+
+	# ---- 脚边的收音机：一只小箱子 + 会闪的调谐窗 + 很轻的电流声
+	var radio := Node3D.new()
+	radio.name = "MachineRadio"
+	radio.position = Vector3(0.62, 0.11, 0.8)
+	parts.add_child(radio)
+	var radio_body := StandardMaterial3D.new()
+	radio_body.albedo_color = Color(0.3, 0.25, 0.2)
+	radio_body.roughness = 0.75
+	radio_body.metallic = 0.2
+	_add_box_part(radio, Vector3(0.34, 0.22, 0.24), Vector3.ZERO, radio_body)
+	_add_box_part(radio, Vector3(0.02, 0.13, 0.14), Vector3(0.172, -0.02, 0.0), _black)
+	_radio_panel_mat = StandardMaterial3D.new()
+	_radio_panel_mat.albedo_color = Color(0.3, 0.19, 0.1)
+	_radio_panel_mat.roughness = 0.45
+	_radio_panel_mat.emission_enabled = true
+	_radio_panel_mat.emission = Color(1.0, 0.62, 0.25)
+	_radio_panel_mat.emission_energy_multiplier = 0.7
+	_add_box_part(radio, Vector3(0.024, 0.075, 0.055), Vector3(0.172, 0.01, -0.085),
+			_radio_panel_mat)
+	var antenna := CylinderMesh.new()
+	antenna.top_radius = 0.006
+	antenna.bottom_radius = 0.008
+	antenna.height = 0.38
+	var antenna_node := _add_mesh_part(radio, antenna, Vector3(-0.1, 0.26, 0.06), _metal)
+	antenna_node.rotation.z = -0.32
+	var hum := AUDIO.play_3d_loop(self, "radio_hum",
+			parts.to_global(radio.position + Vector3(0, 0.05, 0)), -22.0, 7.5, 0.0)
+	if hum != null:
+		hum.name = "MachineRadioHum"
+
+
+## 机器小物的持续小动作：收音机窗口忽明忽暗，夹钳一直试着合拢又卡住。
+func _update_machine_parts(delta: float) -> void:
+	_machine_time += delta
+	if _radio_panel_mat != null:
+		var glow := 0.62 + 0.22 * sin(_machine_time * 5.3) \
+				+ 0.16 * sin(_machine_time * 13.7 + 1.1)
+		_radio_panel_mat.emission_energy_multiplier = clampf(glow, 0.2, 1.1)
+	if not _machine_clamps.is_empty():
+		var twitch := sin(_machine_time * 1.15) * 0.07
+		for i in _machine_clamps.size():
+			var pivot: Node3D = _machine_clamps[i]
+			if not is_instance_valid(pivot):
+				continue
+			var side := 1.0 if i == 0 else -1.0
+			pivot.rotation.z = side * (0.26 + twitch)
 
 
 func _build_furnace_backdrop() -> void:
@@ -1292,7 +1675,7 @@ func _apply_face_targets() -> void:
 
 
 func _make_npc(key: String, label: String, pos: Vector3, color: Color, apron: Color,
-		yaw: float, kind := "resident", model: PackedScene = null) -> Ch02Npc:
+		yaw: float, kind := "resident", model: PackedScene = null, pose := "") -> Ch02Npc:
 	var npc := NpcScript.new()
 	npc.name = "Npc_" + key
 	npc.line_key = key
@@ -1301,6 +1684,8 @@ func _make_npc(key: String, label: String, pos: Vector3, color: Color, apron: Co
 	npc.apron_color = apron
 	# body_kind 必须在上树之前定好：外观是在 _ready 里一次性搭出来的
 	npc.body_kind = kind
+	if not pose.is_empty():
+		npc.wounded_pose = pose
 	npc.food_model = model
 	npc.scale = Vector3.ONE * 1.12
 	# 洞穴里环境光比独立场景亮得多，角色反照率要跟着压下去
@@ -1319,36 +1704,20 @@ func _on_npc_talk(npc: Node) -> void:
 	if dialogue == null or dialogue.is_playing():
 		return
 	var key := String(npc.get("line_key"))
+	if Ch02State.has("ch02.boss_down") and not Ch02State.has("ch02.recovery_checked") and key == "resident_pipe":
+		_start_dialogue([{"who": "居民", "text": "供热管道的压力稳住了，大家都平安。备用灶台也重新亮起来了。"}, {"who": "奶蛙", "text": "太好了。我去跟陶陶说一声。"}], "ch02.recovery_checked", key)
+		return
+	if key == "taotao" and Ch02State.has("ch02.boss_down") and not Ch02State.has("ch02.recovery_checked") and not Ch02State.has("ch02.farewell_done"):
+		_start_dialogue([{"who": "陶陶", "text": "先去看看供热管道旁的居民吧，我想确认大家都没事。"}], "", key)
+		return
 	if key == "taotao" and Ch02State.has("ch02.boss_down"):
-		if not Ch02State.has("ch02.fuel_delivered"):
-			_start_dialogue([{"who": "陶陶", "text": "大家都撤下来了。先去备用小厨房接上应急燃料。"}], "", key)
-		elif not Ch02State.has("ch02.farewell_done"):
-			_start_dialogue(LinesScript.taotao_ending(String(Ch02State.get_flag("ch02.energy", "stove"))), "ch02.farewell_done", key)
+		if not Ch02State.has("ch02.farewell_done"):
+			_start_dialogue(LinesScript.taotao_ending("stove"), "ch02.farewell_done", key)
 		else:
-			_start_dialogue([{"who": "陶陶", "text": "路上小心。第07线的尽头，应该就是那座大厅。"}], "", key)
+			_start_dialogue([{"who": "陶陶", "text": "路上小心。炉后岩壁的裂隙在等你。"}], "", key)
 		return
-	if key == "taotao" and Ch02State.has("ch02.energy_branch_set") and not Ch02State.has("ch02.soup_done") and not Ch02State.has("ch02.valve_seen"):
-		_try_start_stuck()
-		return
-	if key == "taotao" and Ch02State.has("ch02.area_transport") and not Ch02State.has("ch02.valve_shift"):
-		var hint := "发件簿在原料仓库的货架上。拿你的货签对对看。"
-		if not Ch02State.has("ch02.station_cart_checked"):
-			hint = "车进站了，先去看看。"
-		elif Ch02State.has("player_has_transport_record") and not Ch02State.has("ch02.golden_learned"):
-			hint = "发件簿里还有来访登记，你再翻翻。"
-		elif Ch02State.has("ch02.golden_learned"):
-			hint = "先安顿好备用厨房，再去紫帐篷翻翻手稿。"
-		if Ch02State.has("ch02.energy_branch_set"):
-			hint = "紫帐篷的通话管接好了。你去看手稿，我守着这头。"
-		if Ch02State.has("ch02.soup_done"):
-			hint = "快去主炉控制区！这边有我。"
-		_start_dialogue([{"who": "陶陶", "text": hint}], "", key)
-		return
-	if key == "taotao" and bool(Ch02State.get_flag("ch02.valve_shift", false)):
-		_start_dialogue(LinesScript.taotao_after_rest(), "", key)
-		return
-	if key == "taotao" and bool(Ch02State.get_flag("met_taotao", false)):
-		_start_dialogue(LinesScript.taotao_reminder(), "", key)
+	if key == "taotao" and Ch02State.has("met_taotao") and not Ch02State.has("ch02.boss_down"):
+		open_communicator()
 		return
 	match key:
 		"taotao":
@@ -1365,7 +1734,7 @@ func _on_npc_talk(npc: Node) -> void:
 ## talk_key 记下这段对话是跟谁说的：只有跟陶陶说完，她才起身去工位。
 ## 和居民、旧机械说完话把她支走，读起来像 bug。
 func is_story_ui_open() -> bool:
-	return (dialogue != null and dialogue.is_playing()) or (_choice != null and _choice.is_open()) \
+	return (is_instance_valid(magic_call) and magic_call.is_playing()) or (dialogue != null and dialogue.is_playing()) or (_choice != null and _choice.is_open()) \
 			or (get_node_or_null("AfterBossChoice") != null and get_node("AfterBossChoice").is_open())
 
 
@@ -1383,10 +1752,15 @@ func _start_dialogue(lines: Array, flag: String, talk_key := "") -> void:
 		dialogue.set_block_signals(true)
 		dialogue.stop()
 		dialogue.set_block_signals(false)
-	_taotao_conversation = talk_key == "taotao" or lines.any(
-			func(line: Dictionary) -> bool: return line.get("who") == "陶陶")
+	_taotao_conversation = talk_key != "remote" and (talk_key == "taotao" or lines.any(
+			func(line: Dictionary) -> bool: return line.get("who") == "陶陶"))
 	_pending_flag = flag
 	_talk_key = talk_key
+	if talk_key == "remote" and Ch02State.has("magic_communicator_unlocked") and lines.any(func(line: Dictionary) -> bool: return line.get("who") == "陶陶"):
+		_ensure_magic_call()
+		_scripted_call = true
+		magic_call.accept("ch02_scripted", lines, player)
+		return
 	dialogue.play(lines, player.get_parent().get_node_or_null("TaoTao") as Node3D if player != null and docked and _taotao_conversation else null, player)
 
 
@@ -1403,6 +1777,9 @@ func _on_dialogue_started() -> void:
 
 
 func _on_dialogue_finished() -> void:
+	if is_instance_valid(_communicator_gift):
+		_communicator_gift.queue_free()
+		_communicator_gift = null
 	_taotao_conversation = false
 	if player != null:
 		player.movement_locked = false
@@ -1423,6 +1800,25 @@ func _on_dialogue_finished() -> void:
 			RunState.give_item("ch02_taotao_farewell_box")
 			RunState.save_progress()
 			_announce("获得：陶陶的临别饭盒")
+		if _pending_flag == "ch02.farewell_done":
+			RunState.collect_gear("ember_lantern")
+			if not RunState.has_item("ch02_repair_lamp"):
+				RunState.give_item("ch02_repair_lamp")
+			_announce("获得：检修灯")
+		if _pending_flag == "ch02.station_cart_checked":
+			if not RunState.has_item("ch02_wc073_manifest"):
+				RunState.give_item("ch02_wc073_manifest")
+			Ch02State.set_flag("player_has_transport_record", true)
+		if _pending_flag == "ch02.cooking_dialogue_done":
+			Ch02State.queue_magic_call("ch02_call_evidence")
+			Ch02State.complete_magic_call("ch02_call_evidence")
+		if _pending_flag == "ch02.warehouse_signature_read":
+			Ch02State.set_flag("ch02.golden_learned", true)
+		if _pending_flag == "met_taotao":
+			Ch02State.unlock_magic_communicator()
+			_announce("获得：旧式魔法通讯仪 · T 联系陶陶")
+			Ch02State.set_flag("ch02.wrench_taken", true)
+			Ch02State.set_flag("ch02.crash", true)
 		Ch02State.set_flag(_pending_flag, true)
 		_pending_flag = ""
 	# 只认「刚才是跟陶陶说完话」这一种情况：和居民、旧机械说完话不该让她动身。
@@ -1430,18 +1826,13 @@ func _on_dialogue_finished() -> void:
 	_talk_key = ""
 	# 开门看的是「认识陶陶了没有」，不是「这是第几次对话」。
 	# 之前只在初遇那次开门，老存档或重进时会永远卡在生活区。
-	# 初遇结束：陶陶**从餐车边走上去**，不是当场瞬移到台地 D。
-	# 她路上被再次搭话打断后，这里会把没走完的路接上；已经在工位上就是空操作。
-	# 已经坐到长椅上（支阀支线做完）就不再赶她起来。
-	if talked_to == "taotao" and terrace_d != null \
-			and bool(Ch02State.get_flag("met_taotao", false)) \
-			and not bool(Ch02State.get_flag("ch02.valve_shift", false)) \
-			and not Ch02State.has("ch02.boss_down"):
-		_walk_taotao_to_workshop()
+	# 第一次分别：她去照顾生活区居民，不再跟随奶蛙去运输或研究区域。
+	if talked_to == "taotao" and Ch02State.has("met_taotao") and not Ch02State.has("ch02.boss_down"):
+		_leave_to_residents()
 	if not _gate_opened and bool(Ch02State.get_flag("met_taotao", false)):
 		_gate_opened = true
 		_open_gate()
-		_announce("前往熔岩运输站：关闭三个喷气阀，清出运输线。")
+		_announce("前往熔岩运输站：关闭三个喷气阀，清出运输线。按 T 联系陶陶。")
 	if not docked:
 		_alarm_active = true
 		_show_notice("主炉的压力还在往上走。顺着热管往东，陶陶在餐车边。")
@@ -1463,6 +1854,10 @@ func _announce(text: String) -> void:
 
 func _on_line_shown(_index: int, line: Dictionary) -> void:
 	var fx := String(line.get("fx", ""))
+	if fx == "communicator" and not Ch02State.has("magic_communicator_unlocked"):
+		AUDIO.play_2d(self, "bell", -8.0)
+		_show_communicator_gift()
+		return
 	if fx == "alarm":
 		_alarm_active = true
 		# 撞车：先响铃，白汽再翻上来（只挡视线，不挡路）
@@ -1472,7 +1867,6 @@ func _on_line_shown(_index: int, line: Dictionary) -> void:
 		CharacterVoiceManager.play_once("taotao_collapse")
 		_show_dock_steam()
 		# 新流程：这句旁白就是「车撞了」。写旗标，任务卡从「跟陶陶去最后一户」切到清运输线
-		Ch02State.set_flag("ch02.crash", true)
 		if not docked:
 			_show_notice("运输站分流阀损坏。先去关闭三处喷气阀。")
 		return
@@ -1512,7 +1906,7 @@ func _play_rescue_voice() -> void:
 	if not is_instance_valid(_rescue_voice):
 		_rescue_voice = AudioStreamPlayer.new()
 		_rescue_voice.name = "RescueVoice"
-		_rescue_voice.stream = load("res://assets/Audio/ch02_child_help.wav") as AudioStream
+		_rescue_voice.stream = load("res://assets/Audio/Voice/Chapter2Child/rescue_call.mp3") as AudioStream
 		_rescue_voice.volume_db = -1.0
 		add_child(_rescue_voice)
 	if _rescue_voice.stream != null:
@@ -1562,7 +1956,7 @@ func _build_hud() -> void:
 			_panel_style(Color(0.10, 0.07, 0.05, 0.90), ORANGE, 16, 2))
 	root.add_child(_card)
 	var card_label := Label.new()
-	card_label.text = "第二章 · 火山工坊\n生活区"
+	card_label.text = "第二章 · 火山工坊\n最后半格的炉火"
 	card_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	card_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	card_label.add_theme_font_size_override("font_size", 22)
@@ -1832,7 +2226,7 @@ func _on_boss_gate_opened() -> void:
 	if bool(Ch02State.get_flag("ch02.boss_briefed", false)):
 		return
 	Ch02State.set_flag("ch02.boss_briefed", true)
-	_start_dialogue(LinesScript.taotao_boss_brief(), "")
+	_start_dialogue(LinesScript.taotao_boss_brief(), "", "remote")
 
 
 func _on_boss_defeated() -> void:
@@ -1840,13 +2234,12 @@ func _on_boss_defeated() -> void:
 	Ch02State.set_flag("ch02.energy", Ch02State.get_flag("ch02.energy_branch", "stove"))
 	# 取消提前传送和结束卡：玩家必须自己撤出主炉，完成善后再告别。
 	Ch02State.set_flag("ch02.after_choice", true)
-	Ch02State.set_flag("ch02.helped_after", true)
 	_pause_taotao_walk()
 	_stop_taotao_shake()
 	if _taotao != null and terrace_d != null:
-		_taotao.global_position = terrace_d.call("get", "bench_spot")
+		_taotao.global_position = to_global(Vector3(1.1, _living_floor_offset(), 4.6))
 		_taotao.face_target = player
-	_start_dialogue(LinesScript.furnace_escape(), "")
+	_start_dialogue(LinesScript.furnace_escape(), "", "remote")
 
 
 # 旧调用兼容：战后不再弹出离开 / 留下的选择。
@@ -1965,9 +2358,8 @@ func _build_garden() -> void:
 	var garden := preload("res://scenes/chapter2/living/garden.tscn").instantiate() as Node3D
 	# 预制体内容中心大约在原点 + (8, 0, 9)，所以这里写 (5, 0, 6) → 落点 (13, 0, 15)
 	# 下车点在南侧、面向营地，这块正好在右手边，且离石屋(17.4,-6.8)和货台(20,5)都远
-	garden.position = Vector3(-2.0, 0.0, 10.0)
+	garden.position = Vector3(-2.0, _living_floor_offset(), 10.0)
 	garden.name = "Garden"
-	_make_passable(garden)
 	garden.rotation.y = deg_to_rad(30.0)
 	add_child(garden)
 
@@ -2018,7 +2410,7 @@ func _poll_stuck_scene() -> void:
 		return
 	var target: Vector3 = terrace_d.call("junction_position")
 	if player.global_position.distance_to(target) < 7.0:
-		_try_start_stuck()
+		pass # 已移除独立维修平台任务
 
 
 ## 读档还原用：直接把她放回工位。剧情里她走上去的那段走的是
@@ -2218,7 +2610,7 @@ func _restore_taotao_position() -> void:
 	if Ch02State.has("ch02.boss_down"):
 		_pause_taotao_walk()
 		_stop_taotao_shake()
-		_taotao.global_position = terrace_d.call("get", "bench_spot")
+		_taotao.global_position = to_global(Vector3(1.1, _living_floor_offset(), 4.6))
 		return
 	if bool(Ch02State.get_flag("ch02.valve_shift", false)):
 		_pause_taotao_walk()
@@ -2246,20 +2638,103 @@ func _finish_after_card() -> void:
 func _build_cooking_station() -> void:
 	var station := CookingStation.new()
 	station.name = "HubCookingStation"
-	station.station_name = "营地厨台"
+	station.station_name = "火山公共灶台"
+	station.use_recipe_book = true
+	station.interact_range = 2.8
 	station.set_heat(true)
-	station.position = Vector3(-8.4, 0.4, 4.4) if docked else Vector3(-6.8, 0.4, 4.2)
+	station.position = _public_kitchen_center() + Vector3(0, 0.6 + _living_floor_offset(), 0)
+	station.scale = Vector3.ONE * 1.45
+	# 这里原本只有一块空地加两片铜挡板，玩家看不出「灶在哪」。
+	# 让它自己砌一座能认出来的灶，并把灶体落回地面（节点原点在操作台高度）。
+	station.build_prop = true
+	station.prop_offset_y = (_living_floor_offset() - station.position.y) / 1.45
 	add_child(station)
 	_hub_station = station
+	# 灶边只放两只筐：玉米和蛋。第一次在这台灶上开锅，做的就是玉米饼。
+	# 巧克力 / 奶油 / 黄油 / 糖是第一章的料，设计文档 §9.5 写明火山层一个都不出现，
+	# 所以这里不再铺那四样（它们原本被当成「教学用熟悉的料」，直接造成本章食材串味）。
 	var spots := {
-		"chocolate": Vector3(-10.6, 0.7, 3.7),
-		"cream": Vector3(-8.9, 0.7, 3.7),
-		"butter": Vector3(-7.2, 0.7, 3.7),
-		"sugar": Vector3(-5.5, 0.7, 3.7),
+		"corn": _public_kitchen_center() + Vector3(-2.35, 1.05 + _living_floor_offset(), -0.25),
+		"egg": _public_kitchen_center() + Vector3(2.35, 1.05 + _living_floor_offset(), -0.25),
 	}
 	for id in spots:
 		var ingredient := CaveIngredient.new()
+		ingredient.name = "Ingredient_" + String(id)
 		ingredient.ingredient_id = id
 		ingredient.flag_key = "ch02.ing_hub_" + String(id)
 		ingredient.position = spots[id]
 		add_child(ingredient)
+
+var _communicator_gift: Node3D
+
+func _show_communicator_gift() -> void:
+	if is_instance_valid(_communicator_gift):
+		return
+	var actor := get_tree().get_first_node_in_group("taotao_npc") as Node3D
+	if not is_instance_valid(actor):
+		actor = _taotao
+	if not is_instance_valid(actor) or not is_instance_valid(player):
+		return
+	_communicator_gift = preload("res://scenes/chapter2/magic_communicator_prop.tscn").instantiate()
+	add_child(_communicator_gift)
+	var direction := player.global_position - actor.global_position
+	direction.y = 0
+	if direction.length_squared() < 0.01:
+		direction = Vector3.FORWARD
+	_communicator_gift.global_position = actor.global_position + direction.normalized() * 0.82 + Vector3.UP * 1.40
+	_communicator_gift.look_at(player.global_position + Vector3.UP * 1.4, Vector3.UP, true)
+	_communicator_gift.scale = Vector3.ONE * 0.05
+	var tween := create_tween()
+	tween.tween_property(_communicator_gift, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _ensure_magic_call() -> void:
+	if is_instance_valid(magic_call):
+		return
+	magic_call = preload("res://scenes/ui/MagicCallUI.tscn").instantiate()
+	add_child(magic_call)
+	magic_call.call_closed.connect(_on_magic_call_closed)
+
+func open_communicator() -> void:
+	if not Ch02State.has("magic_communicator_unlocked") or Ch02State.has("ch02.rift_crossed") or is_story_ui_open() or get_tree().paused:
+		return
+	_ensure_magic_call()
+	var id := ""
+	var lines: Array = []
+	if Ch02State.has("ch02.farewell_done"):
+		lines = [{"who":"陶陶","text":"路上小心。等你回来，再告诉我终宴大厅里的故事。"}]
+	elif Ch02State.has("ch02.kitchen_record_read") and Ch02State.magic_call_status("ch02_call_evidence") != "completed":
+		id = "ch02_call_evidence"
+		lines = TaoTaoCallLines.get_lines(id)
+	elif not Ch02State.has("ch02.area_transport") and Ch02State.magic_call_status("ch02_call_transport") != "completed":
+		id = "ch02_call_transport"
+		lines = TaoTaoCallLines.get_lines(id)
+	else:
+		var stage := Ch02Objective.stage()
+		lines = [{"who":"陶陶","text":String(stage.lines[0]) if not stage.lines.is_empty() else "路上小心。"}]
+	if not id.is_empty():
+		Ch02State.queue_magic_call(id)
+	magic_call.accept(id, lines, player)
+
+func _on_magic_call_closed(id: String, completed: bool) -> void:
+	if _scripted_call:
+		_scripted_call = false
+		_on_dialogue_finished()
+	elif completed and not id.is_empty():
+		Ch02State.complete_magic_call(id)
+
+
+func _leave_to_residents() -> void:
+	if not is_instance_valid(_taotao) or _taotao_walk_tween != null:
+		return
+	_stop_taotao_shake()
+	_taotao.face_target = null
+	var destination := to_global(Vector3(-5.0, _living_floor_offset(), 5.5))
+	var offset: Vector3 = destination - _taotao.global_position
+	if offset.length() < 0.1:
+		return
+	_taotao_walk_tween = create_tween()
+	var duration := maxf(0.5, offset.length() / TAOTAO_WALK_SPEED)
+	_taotao_walk_tween.tween_property(_taotao, "global_position", destination, duration)
+	_taotao_walk_tween.parallel().tween_property(_taotao, "rotation:y", atan2(-offset.x, -offset.z), 0.35)
+	_taotao_walk_tween.tween_callback(func(): _taotao_walk_tween = null)

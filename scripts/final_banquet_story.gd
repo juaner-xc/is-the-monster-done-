@@ -7,10 +7,6 @@ var manuscript_read := false
 var menu_found := false
 var read_seats: Dictionary = {}
 var restored_memories: Dictionary = {}
-var order: Array[int] = []
-var bread_test := 0
-var heat_test := 0
-var origin_test := 0
 var props: Dictionary = {}
 var station_orbs: Dictionary = {}
 var lab_stone: MeshInstance3D
@@ -19,29 +15,31 @@ var lab_cold: MeshInstance3D
 var lab_potato: MeshInstance3D
 var rift: MeshInstance3D
 var projection: Sprite3D
-const MEMORY_SEATS := [2, 4, 9, 13]
+var lab_step := 0
+var lab_start_count := 0
+var lab_attempt := false
+const MEMORY_SEATS := [0, 2, 9, 13]
 const KEY_NOTES := {
-	2: "初代为闪了腰的师傅做了芝士面包，吃下后竟能搬起那袋面粉。他第一次发现，具体的愿望能够成为魔法的一部分。",
-	4: "姨母想吃软饼，初代喜欢脆饼。魔法无法满足所有人，却可以让两个人各自得到一点。料理不必完美，也能回应愿望。",
-	9: "初代循一碗被退回的豆汤找到魔力裂隙。被丢弃的料理和未完成的愿望聚成异界；那里的孩子仍然喜欢这碗豆汤。",
-	13: "初代将十四年积攒的魔力汇入无名料理。那团光回应了他，他给它取名末席，并披上外套。料理被判定为异端，封存前他只来得及说：末席，等我回来。"
+	0: "初代第一次考核失败。母亲没有问成绩，只为他盛了半碗豆汤。",
+	2: "初代为闪了腰的师傅做了芝士面包，第一次发现具体的愿望能够成为魔法的一部分。",
+	9: "初代循被退回的豆汤发现裂隙。被丢弃的料理、器具与未完成的愿望，在彼端拥有了新的生命。",
+	13: "初代将十四年积攒的魔力汇入无名料理。那团光回应了他。"
 }
-const MEMORY_CHOICES := [
-	["替师傅搬动那一袋面粉", "做出成色均匀的面包", "从此搬得动所有重物"],
-	["让两个人都吃到同一种口感", "让同一块饼各有脆面与软面", "把整块饼烤到同样酥脆"],
-	["为下一场考核练习盛汤", "把裂口的碗送去销毁", "循裂隙送出一碗仍能喝的豆汤"],
-	["让这道料理一直温暖，保有自己的价值", "让它通过所有后来的考核", "让它能做出世上最完美的料理"],
-]
-const MEMORY_ANSWERS := [0, 1, 2, 0]
-const ARCHIVES := ["旧时代的用火及厨师资格条例", "初代关于愿望魔法的研究手稿", "王都新增的愿望魔法评判规则", "革命后通过的新公约"]
-const OBJECTIVES := ["揭开十四席料理", "历史档案推理", "实验一 · 愿望的作用", "实验二 · 不同的愿望", "实验三 · 永远温热的紫薯", "调查异界起源", "揭开革命历史", "黄金食谱的真相"]
 
 func setup(owner) -> void:
 	hall = owner
-	for info in [["history", "历史档案室", Vector3(6.8,0,12)], ["laboratory", "魔法实验台", Vector3(6.8,0,2)], ["origin", "魔力观测装置", Vector3(-8.2,0,9)], ["revolution", "魔法投影灯", Vector3(6.8,0,-12)]]:
-		hall._add_point(info[0],info[1],info[2])
-		build_station(info[0], info[2])
-		
+	hall._add_point("laboratory", "魔法实验台", Vector3(6.8,0,2))
+	build_station("laboratory", Vector3(6.8,0,2))
+	hall._add_point("origin_notes", "初代研究手稿", Vector3(-8.2,0,9))
+	hall._add_point("history", "旧档案", Vector3(-8.2,0,9))
+	build_station("history", Vector3(-8.2,0,9))
+
+func _origin_root() -> Node3D:
+	var root := Node3D.new()
+	hall.add_child(root)
+	root.position = Vector3(-9.1,0,9)
+	return root
+
 func build_station(id: String, pos: Vector3) -> void:
 	var root := Node3D.new()
 	hall.add_child(root)
@@ -89,232 +87,149 @@ func build_station(id: String, pos: Vector3) -> void:
 		projection.hide()
 		root.add_child(projection)
 
-func available() -> Array:
-	var ids: Array = ["records", "memory_box", "guest_seat"]
-	if ready_for_host(): ids.append("final_boss")
-	return ids
 
+func next_unread_course() -> int:
+	for i in MEMORY_SEATS:
+		if not read_seats.has(i): return i
+	return -1
 
 func guide() -> String:
-	for i in MEMORY_SEATS:
-		if not read_seats.has(i): return "banquet_plate_%d" % i
-	if not freight_read: return "records"
-	if not manuscript_read: return "memory_box"
-	return "final_boss"
+	match stage:
+		0: return "banquet_plate_%d" % next_unread_course()
+		1: return "laboratory"
+		2: return "records" if not freight_read else "origin_notes"
+		3: return "pages"
+	return "core"
 
+func available() -> Array:
+	match stage:
+		0: return ["banquet_plate_%d" % next_unread_course()] if next_unread_course() >= 0 else []
+		1: return ["laboratory"]
+		2: return ["records"] if not freight_read else ["origin_notes"]
+		3: return ["pages"]
+	return []
 
 func objective() -> String:
-	if ready_for_host(): return "关键线索齐全 · 回去找末席"
-	var next_title := ""
-	for i in MEMORY_SEATS:
-		if not read_seats.has(i):
-			next_title = "\n下一道：" + String(hall.COURSES[i][0])
-			break
-	return "关键料理 %d/4 · 货运底单 %s · 初代手稿 %s" % [key_count(), "✓" if freight_read else "未读", "✓" if manuscript_read else "未读"] + next_title
-
+	match stage:
+		0: return "揭开四道关键料理 %d/4 · 第 %d 席" % [read_seats.size(), next_unread_course()+1]
+		1:
+			return ["阅读紫薯实验手稿", "用锅制作保温紫薯", "放上紫薯，关闭火炉"][lab_step]
+		2: return "调查旧运输记录" if not freight_read else "调查初代研究手稿"
+		3: return "前往黄金拓印台"
+	return "前往主核心"
 
 func read_course(i: int) -> void:
+	if stage != 0 or i != next_unread_course(): return
 	read_seats[i] = true
-	if i in MEMORY_SEATS: restored_memories[i] = true
-	if read_seats.size() == 14: AchievementBook.unlock("hall_seats")
-	refresh_progress()
+	restored_memories[i] = true
 
+func finish_course() -> void:
+	hall.close_panel()
+	if next_unread_course() < 0:
+		AchievementBook.unlock("hall_seats")
+		hall.VisualFX.burst(hall, hall.course_settings[13].get_node("MenuTag").global_position + Vector3.UP*0.45, Color("ffe3a0"), 0.85)
+		# The final course is the birth of Last Seat. Keep the hall loaded and
+		# deliver the original dialogue only after the flashback has finished.
+		hall.play_last_seat_birth(func():
+			hall._dialogue([
+				["初代", "以后，你就叫末席吧。"],
+				["初代", "愿你永远温暖。愿你不因任何人的评判而失去存在的意义。"],
+				["末席", "这就是我和他的故事。"]
+			], func(): stage = 1; hall.close_panel(); hall._set_phase(hall.Phase.INVESTIGATE)))
+	else:
+		hall._set_phase(hall.Phase.INVESTIGATE)
 
-func resolved_experiments() -> int:
-	# The compact investigation reveals the same three principles without minigames.
-	return mini(key_count(), 3)
-
-func key_count() -> int:
-	var count := 0
-	for i in MEMORY_SEATS:
-		if read_seats.has(i): count += 1
-	return count
-
-func ready_for_host() -> bool:
-	return key_count() == 4 and freight_read and manuscript_read
-
-func refresh_progress() -> void:
-	stage = 2 if ready_for_host() else (1 if key_count() == 4 else 0)
-	if ready_for_host(): AchievementBook.unlock("hall_history")
-	hall._set_phase(hall.Phase.INVESTIGATE)
-
-func read_freight() -> void:
-	freight_read = true
-	refresh_progress()
-
-func read_manuscript() -> void:
-	manuscript_read = true
-	refresh_progress()
-
+func key_count() -> int: return read_seats.size()
+func resolved_experiments() -> int: return 1 if stage >= 2 else 0
+func ready_for_host() -> bool: return stage >= 4
+func refresh_progress() -> void: hall._set_phase(hall.Phase.INVESTIGATE)
+func read_freight() -> void: freight_read = true
+func read_manuscript() -> void: manuscript_read = true
 
 func inspect(id: String) -> void:
 	match id:
-		"history": history()
 		"laboratory": experiment()
-		"origin": origin()
-		"revolution": revolution()
+		"records":
+			hall.show_panel("旧运输记录", "废弃的料理、器具和机械由现实运入裂隙。残留的愿望与魔力使它们获得生命。")
+			hall.button("F  合上记录", func(): freight_read = true; hall.close_panel(); refresh_progress(), true)
+		"origin_notes":
+			hall.show_panel("初代的研究手稿", "初代来到异界，帮助居民建立生活。他公开愿望魔法研究，推动王都废除旧魔法特权。")
+			hall.button("F  继续", func():
+				manuscript_read = true
+				hall._dialogue([["奶蛙","原来这里也是一个世界。"],["奶蛙","他不仅改变了王都，也帮助这里的人生活下去。"]], func():
+					stage = 3
+					AchievementBook.unlock("hall_history")
+					hall.close_panel()
+					refresh_progress()), true)
 		"pages": gold()
 
-func advance() -> void:
-	stage += 1
-	hall._set_phase(hall.Phase.INVESTIGATE)
-	hall.close_panel()
-
-func history(feedback := "") -> void:
-	if restored_memories.size() < MEMORY_SEATS.size():
-		hall.show_panel("复原料理记忆", "对照王都退货签与初代手记，找出四道料理当时回应的愿望。已复原 %d/4" % restored_memories.size())
-		for index in MEMORY_SEATS.size():
-			var dish: Array = hall.COURSES[MEMORY_SEATS[index]]
-			var mark := "✓  " if restored_memories.has(index) else ""
-			hall.button(mark + dish[0], show_memory_puzzle.bind(index, ""))
-		hall.button("返回大厅", hall.close_panel)
-		return
-	var chosen := PackedStringArray()
-	for item in order:
-		chosen.append(ARCHIVES[item])
-	hall.show_panel("被改写的历史", "依次排列四份年代不同的王都档案。\n\n" + " → ".join(chosen) + "\n" + feedback)
-	for i in [2,0,3,1]:
-		if not order.has(i):
-			hall.button(ARCHIVES[i], pick_archive.bind(i))
-	if order.size() == 4:
-		hall.button("核对历史", verify_history, true)
-	hall.button("重新排列", func(): order.clear(); history())
-	hall.button("返回大厅",hall.close_panel)
-
-func show_memory_puzzle(index: int, feedback: String) -> void:
-	var dish: Array = hall.COURSES[MEMORY_SEATS[index]]
-	var notes := "退货签：%s\n\n%s" % [dish[1], dish[4]]
-	if restored_memories.has(index):
-		notes = "复原记录 · " + MEMORY_CHOICES[index][MEMORY_ANSWERS[index]] + "\n\n" + notes
-	hall.show_panel(dish[0], notes + feedback)
-	if not restored_memories.has(index):
-		for choice in MEMORY_CHOICES[index].size():
-			hall.button(MEMORY_CHOICES[index][choice], restore_memory.bind(index, choice))
-	hall.button("返回历史档案室", history, true)
-
-
-func restore_memory(index: int, choice: int) -> void:
-	if choice != MEMORY_ANSWERS[index]:
-		show_memory_puzzle(index, "\n\n再读一遍手记，看看料理当时帮到了谁。")
-		return
-	restored_memories[index] = true
-	hall._update_status()
-	show_memory_puzzle(index, "")
-
-
-func pick_archive(i: int) -> void:
-	order.append(i)
-	history()
-
-func verify_history() -> void:
-	if order != [0,1,2,3]:
-		order.clear()
-		history("档案顺序不符，请重新核对十四席。")
-		return
-	hall.show_panel("被改写的历史", "旧时代的魔法特权 → 初代发现愿望魔法 → 王都新增魔法评判制度 → 初代发现饥饿异界 → 革命与新公约 → 百年后的厨师考核制度\n\n画面中的初代站在榜单前，与游戏开场时的奶蛙几乎一模一样。\n\n初代发现愿望魔法之后，王国很快发现了它的价值。医疗、生产、能源、运输，甚至国家财富，都可以借助愿望魔法得到改善。于是，美食评议会颁布了新的评判规则：魔力容量、愿望实现率、魔法持续时间、料理稳定性、魔法资格。\n\n旧制度以出身评判一个人。新制度逐渐以成绩评判一个人。")
-	AchievementBook.unlock("hall_history")
-	hall.button("F  继续",advance,true)
-
 func experiment() -> void:
-	match stage:
-		2:
-			hall.show_panel("实验一 · 愿望的作用", ["制作两块相同的面包。","食用第一块面包后，奶蛙无法搬动石块。","食用第二块后，奶蛙获得短暂的力量增益，并能够将石块移至机关上。"][bread_test])
-			if bread_test == 0: hall.button("制作并食用普通面包",func(): bread_test=1; experiment(),true)
-			elif bread_test == 1: hall.button("制作并食用愿望面包",func(): bread_test=2; experiment(),true)
-			else: hall.button("搬动石块，启动机关",lab_move_stone,true)
-		3:
-			hall.show_panel("实验二 · 无法同时满足所有人","一个魔法装置需要加热，一个需要冷却。\n已启动 %d/2" % heat_test)
-			hall.button("提高锅气，同时加热两个装置",func(): hall.panel_body.text = "无法同时启动两个装置。")
-			if heat_test == 0: hall.button("制作热料理，启动热装置",mark_hot,true)
-			elif heat_test == 1: hall.button("制作冷料理，启动冷装置",mark_cold,true)
-			else: hall.button("核验",func(): result("不同的愿望，需要不同的答案。"),true)
-		4:
-			hall.show_panel("实验三 · 永远温热的紫薯","按照第六席的手稿制作保温料理。")
-			hall.button("制作保温紫薯",func():
-				ignite(lab_potato,Color("f3a36e"))
-				hall.show_panel("实验三 · 永远温热的紫薯","紫薯保持温热。")
-				hall.button("关闭火炉",func():
-					hall.show_panel("实验记录","第七日。炉火熄灭，料理仍然温热。\n第十五日。未发现魔力自然停止的迹象。\n魔法似乎并不明白，什么时候已经足够。")
-					hall.button("F  继续",func(): result("愿望能够持续存在，即使最初许愿的人已经离开。"),true),true),true)
-	hall.button("返回大厅",hall.close_panel)
-
-func ignite(mesh: MeshInstance3D, col: Color) -> void:
-	var mat := mesh.material_override as StandardMaterial3D
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.2
-
-func lab_move_stone() -> void:
-	var tween: Tween = hall.create_tween()
-	tween.tween_property(lab_stone, "position", Vector3(0.50,1.22,-0.16),0.6)
-	result("料理中的魔力，可以承载具体的愿望。")
-
-func mark_hot() -> void:
-	ignite(lab_hot,Color("ffa257"))
-	heat_test=1
-	experiment()
-
-func mark_cold() -> void:
-	ignite(lab_cold,Color("8bdfff"))
-	heat_test=2
-	experiment()
-
-func origin_insert() -> void:
-	origin_test += 1
-	if origin_test >= 2:
-		ignite(station_orbs["origin"],Color("eed59b"))
-	if origin_test == 3:
-		rift.show()
-		rift.scale = Vector3(0.01,0.01,0.01)
-		hall.create_tween().tween_property(rift,"scale",Vector3(0.05,0.75,0.31),0.6)
-	origin()
-
-func result(line: String) -> void:
-	hall.show_panel("魔法规律", line + "\n\n魔力容量 +1")
-	hall.button("F  继续",advance,true)
-
-func origin() -> void:
-	hall.show_panel("异界是怎样形成的？",["将普通废弃物放入观测台。","普通废弃物不会产生反应。","具有残余魔力的料理释放微弱的光芒。","魔力逐渐聚合，装置内部出现一道微小的空间裂隙。"][origin_test])
-	if origin_test < 3:
-		hall.button(["放入普通废弃物","放入具有残余魔力的料理","放入承载未完成愿望的器具"][origin_test],origin_insert,true)
+	if lab_step == 0:
+		hall.show_panel("紫薯实验手稿", "紫薯与焦糖制成保温料理。关闭炉火后，观察愿望是否仍然生效。")
+		hall.button("F  阅读手稿", func(): lab_step = 1; experiment(); hall._update_status(), true)
+	elif lab_step == 1:
+		hall.show_panel("保温紫薯", "使用平底锅自主料理：翻炒，保持温锅并在熟度进入绿色区间时出锅。实验台提供紫薯与焦糖。")
+		hall.button("F  开始烹饪", start_cook, true)
+		hall.button("稍后再做", hall.close_panel)
 	else:
-		hall.button("核对雪原与火山的运输记录", _compare_freight, true)
-	hall.button("返回大厅", hall.close_panel)
+		hall.show_panel("魔法实验台", "将保温紫薯放上实验台。")
+		hall.button("F  放置料理", func():
+			var inv = RunState.cooking_inventory
+			if inv.dish_count("baked_sweet_potato") < 1:
+				lab_step = 1
+				experiment()
+				return
+			inv.dishes["baked_sweet_potato"] = inv.dish_count("baked_sweet_potato") - 1
+			inv.changed.emit()
+			var mat := lab_potato.material_override as StandardMaterial3D
+			mat.emission_enabled = true
+			mat.emission = Color("f3a36e")
+			mat.emission_energy_multiplier = 2.2
+			hall.show_panel("关闭火炉", "火炉仍在运转。")
+			hall.button("F  关闭火炉", finish_lab, true), true)
 
+func start_cook() -> void:
+	var inv = RunState.cooking_inventory
+	for id in ["sweet_potato","caramel"]:
+		if not inv.has_ingredient(id): inv.add_ingredient(id)
+	lab_start_count = inv.dish_count("baked_sweet_potato")
+	hall.close_panel()
+	hall.travel_menu.start(["baked_sweet_potato","baked_sweet_potato","sweet_potato","caramel"])
+	lab_attempt = hall.player.cooking
 
-func _compare_freight() -> void:
-	var snow := "雪原货单的第07线被涂去了终点。" if RunState.has_item("snow_transport_manifest") else "卸货台保留了一张雪原货单的副本。第07线的终点被涂去了。"
-	var volcano := "奶蛙找出火山仓库里那份退货记录。" if Ch02State.has("ch02.side_warehouse_record") else "运输站的火山转运联仍夹在旧档里。"
-	hall.show_panel("废弃物运输站", snow + "\n" + volcano + "\n\n两份记录指向同一条退货运输线。被丢弃的料理与未完成的愿望沿着它聚集，形成了饥饿异界。")
-	hall.button("查看初代的手稿",func():
-		hall.show_panel("初代的手稿","我本想将这里的一切带回王都，让他们知道，自己丢弃的东西究竟去了哪里。\n\n可我后来想起，他们曾经怎样使用我的魔法。\n\n倘若知道这里有取之不尽的残余魔力，他们还会允许这里的人自由生活吗？\n\n地图不再带回去了。就留在这里吧。")
-		hall.button("F  继续",advance,true),true)
-	hall.button("返回大厅",hall.close_panel)
+func tick() -> void:
+	if lab_attempt and not hall.player.cooking:
+		lab_attempt = false
+		if RunState.cooking_inventory.dish_count("baked_sweet_potato") > lab_start_count:
+			lab_step = 2
+			hall.show_notice("保温紫薯完成 · 回到实验台")
+			hall._update_status()
+		else:
+			hall.show_notice("实验食材可补充，回实验台重试")
 
-func revolution() -> void:
-	projection.show()
-	ignite(station_orbs["revolution"],Color("ffcc80"))
-	hall.show_panel("初代的革命","初代把自己半生积累的魔力注入无名料理。\n\n在餐盘上，魔力开始凝结。它没有形成蛋糕，没有形成面包，也没有形成任何已知的料理。它产生了自己的意识。\n\n他脱下外套，将它披在那团魔力上。\n\n「以后，你就叫末席吧。」\n\n愿你永远温暖，愿你不因任何人的评判而失去存在的意义。\n\n然而，考官将末席判定为异端。封存人员带走了那道尚未完成的料理。\n\n「末席，等我回来。」")
-	hall.button("F  继续",func():
-		hall.show_panel("革命的爆发","初代走出考场时，有数百名见习厨师正在等待。\n\n他想起母亲，想起那位送菜的女孩，也想起自己第一次被退回的豆汤。\n\n十四年间，他试过证明自己，试过改变一张评语，也试过在现有制度中寻找机会。\n\n这一天，他不再等待榜单。\n\n他将全部魔法研究手稿公开。\n\n越来越多的人要求废除魔法特权、改变既有制度。\n\n最终，旧议会被废除。\n\n王都通过新公约，所有人都获得了学习魔法的权利。\n\n但是，许多年后，新的厨师协会仍然建立起考核与等级制度。\n\n人们不再因为奶蛙的出身剥夺他的学习资格，却仍然因为他不能通过考核而嘲笑他。")
-		hall.button("F  继续",advance,true),true)
+func finish_lab() -> void:
+	var lamp: Array = props["laboratory"].find_children("*", "OmniLight3D", true, false)
+	for light in lamp: light.light_energy = 0.12
+	hall.show_panel("实验记录", "火炉已经关闭，紫薯依然温热，魔力指示灯仍然亮着。\n\n初代手稿：魔法似乎并不明白，什么时候已经足够。")
+	hall.button("F  继续", func():
+		hall._dialogue([["奶蛙","如果愿望一直无法停止……最后会变成什么？"]], func():
+			stage = 2
+			hall.close_panel()
+			refresh_progress()), true)
 
 func gold() -> void:
-	var line := "奶蛙把手里那页金边配方压在拓片上。缺口完全吻合。\n\n所有残页，都来自这里。"
-	if not Ch02State.has("player_has_golden_fragment"):
-		# 旧档 / 调试跳章兜底：人没拿着页，只能现场比对
-		line = "通过比对发现，拓片与奶蛙一路收集的食谱残页具有完全相同的缺口。\n\n所有残页，都来自这里。"
-	hall.show_panel("黄金食谱的真相", line)
-	hall.button("F  继续",func():
+	# The press is inside a cramped room. The host speaks from the hall rather
+	# than teleporting into the player's interaction/camera volume.
+	hall.show_panel("黄金拓印台", "拓片的缺口与黄金残页完全吻合。所有黄金残页都来自这里。\n\n大厅深处传来末席的声音。")
+	hall.button("F  继续", func():
 		hall._dialogue([
-			["末席","终于发现了？"],
-			["奶蛙","所以，根本没有完整的黄金食谱。"],
-			["末席","配方是真的，力量也是真的。我只是告诉他们，这些东西来自一本能够满足所有愿望的食谱。"],
-			["奶蛙","为什么？"],
-			["末席","我想看看，人类到底有没有变。"],
-			["末席","他当年说，总有一天，人们不会因为一道菜被判失败，就把它丢掉。"],
-			["末席","一百年过去了。"],
-			["末席","你为什么又为了寻找完美料理，来到这里？"]
-		],func():
-			hall.boss.reveal_magic_body()
-			hall._dialogue([["末席","他改变了你们的世界，却把我留在了这里。"]],hall._offer)),true)
+			["奶蛙","所以，这些残页都是从这里流出去的？"],
+			["末席","没错。"],
+			["奶蛙","那么，完整的黄金食谱真的存在？"],
+			["末席","当然。你已经走到了这里，难道还要怀疑吗？"],
+			["奶蛙","那最后一页在哪里？"],
+			["末席","在我手里。不过，想得到它，你还需要答应我一件事。跟我来吧。"]
+		], func():
+			stage = 4
+			hall.close_panel()
+			hall._set_phase(hall.Phase.OFFER), 0, true), true)

@@ -19,7 +19,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var desired := Input.MOUSE_MODE_VISIBLE if cinematic_locked or get_tree().paused or not window_focused else Input.MOUSE_MODE_CAPTURED
+	var settings_cursor := bool(get_meta("settings_cursor", false)) and Input.is_physical_key_pressed(KEY_ALT)
+	var desired := Input.MOUSE_MODE_VISIBLE if cinematic_locked or get_tree().paused or not window_focused or settings_cursor else Input.MOUSE_MODE_CAPTURED
 	if Input.mouse_mode != desired:
 		Input.mouse_mode = desired
 
@@ -30,7 +31,7 @@ func _notification(what: int) -> void:
 		window_focused = true
 
 func _unhandled_input(event: InputEvent) -> void:
-	if cinematic_locked or is_instance_valid(_scene_framing) or get_tree().paused or not window_focused:
+	if cinematic_locked or has_meta("dounai_flight") or is_instance_valid(_scene_framing) or get_tree().paused or not window_focused:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x * sensitivity
@@ -70,8 +71,10 @@ func follow(target: CharacterBody3D, delta: float, shake: Vector3) -> void:
 	var desired := focus + Vector3(0, 0, follow_distance).rotated(Vector3.RIGHT, follow_pitch).rotated(Vector3.UP, yaw)
 	if indoors:
 		desired = shelter.constrain_ground_camera(desired, focus)
-	var query := PhysicsRayQueryParameters3D.create(focus, desired, 1, [target.get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit: Dictionary = {}
+	if not target.has_meta("dounai_flight"):
+		var query := PhysicsRayQueryParameters3D.create(focus, desired, 1, [target.get_rid()])
+		hit = get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty():
 		desired = hit.position + hit.normal * 0.25
 	global_position = desired if not initialized or not hit.is_empty() else global_position.lerp(desired, 1.0 - exp(-12.0 * delta))

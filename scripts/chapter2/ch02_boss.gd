@@ -5,7 +5,7 @@ extends StaticBody3D
 ## 规模严格控制：一个固定炉体、三种招式、两个场边阀门。
 ##   1) 地面喷高温蒸汽   —— 看预警躲开（运输站教过）
 ##   2) 开炉喷射焦块      —— 横向躲 / 借掩体挡（仓库没做，先留招式）
-##   3) 过载蓄力          —— 到场边按 F 关阀中断，制造输出窗口
+##   3) 过载蓄力          —— 冰沙弹凝结侧阀中断，制造输出窗口
 ##
 ## 玩家目前还没有生命值，所以招式只做「压迫感 + 失败惩罚」：
 ## 过载没被中断，Boss 会回一大截血，而不是秒杀玩家。
@@ -13,6 +13,7 @@ extends StaticBody3D
 signal defeated
 
 const ENEMY_GROUP := "enemies"
+const EMBER := preload("res://scripts/chapter2/ch02_ember_vfx.gd")
 const HEAT := preload("res://scripts/chapter2/ch02_heat_haze.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
@@ -26,6 +27,9 @@ enum State { IDLE, VENT_TELEGRAPH, VENT, FAN_TELEGRAPH, FAN, OVERLOAD, STAGGER, 
 @export var overload_heal := 100.0
 @export var stagger_time := 4.0
 
+## 过载窗口里，带 overload_bonus tag 的菜额外增伤（原先是写死查熔岩硬糖）
+const OVERLOAD_BONUS := 1.5
+
 var hp := 380.0
 ## 近战判定会给 Boss 加一点攻击距离（与第一章一致）
 var is_boss := true
@@ -36,12 +40,18 @@ var _arena_center := Vector3.ZERO
 var _vent_points: Array = []
 var _valves: Array = []
 var _valves_used := 0
+var _pressure_warning: Node3D
 var _core: MeshInstance3D
 var _bar: MeshInstance3D
+## 灼烧：烤肉串这类料理挂上来的持续伤害，0.5 秒一跳（与两套杂兵同口径）
+var _burn_left := 0.0
+var _burn_tick := 0.0
+var _burn_dps := 0.0
 
 
 func _ready() -> void:
 	add_to_group(ENEMY_GROUP)
+	add_to_group("ch02_ember_boss")
 	hp = max_hp
 	_build()
 
@@ -53,6 +63,8 @@ func setup_arena(center: Vector3, vent_points: Array) -> void:
 
 func register_valve(valve: Node) -> void:
 	_valves.append(valve)
+	if valve.has_method("enable_ember_boss_fx"):
+		valve.call("enable_ember_boss_fx")
 
 
 ## 过载窗口开着没有。炉压取火口靠这个判断能不能借火。
@@ -72,10 +84,7 @@ func get_furnace_heat() -> float:
 func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 	if state == State.DEAD:
 		return
-	var dealt := amount * (2.0 if state == State.STAGGER else 1.0)
-	# 料理联动：炉子憋着一口气的时候，兜里那颗硬糖才咬得最狠
-	if state == State.OVERLOAD and _player_buff("dish_lava_candy") > 0.0:
-		dealt *= 1.5
+	var dealt := amount * damage_window_mult()
 	hp = maxf(0.0, hp - dealt)
 	if _bar != null:
 		_bar.scale.x = maxf(0.02, hp / max_hp)
@@ -84,9 +93,49 @@ func take_damage(amount: float, _knockback := Vector3.ZERO) -> void:
 		_die()
 
 
+## 这一下能打进去多少倍（方案 §3.6）。硬直 ×2 是炉子自己给的窗口；
+## 过载窗口开着、且玩家身上有带 overload_bonus tag 的菜，再 ×1.5。
+## 灼烧每跳也走 take_damage，所以硬直期间烤着的肉串一样吃这个倍率。
+func damage_window_mult() -> float:
+	var mult := 2.0 if state == State.STAGGER else 1.0
+	if state == State.OVERLOAD and _player_has_tag("overload_bonus"):
+		mult *= float(OVERLOAD_BONUS)
+	return mult
+
+
+## 灼烧：dps 点每秒，seconds 秒。重复挂取更高一档，不叠层（与两套杂兵同规则）。
+func apply_burn(dps: float, seconds: float) -> void:
+	if state == State.DEAD:
+		return
+	_burn_dps = maxf(_burn_dps, dps)
+	_burn_left = maxf(_burn_left, seconds)
+	# 第一跳延后半秒，别让「这一下挨了多少」里混进一跳灼烧
+	_burn_tick = maxf(_burn_tick, 0.5)
+
+
+func is_burning() -> bool:
+	return _burn_left > 0.0
+
+
+func _tick_burn(delta: float) -> void:
+	if _burn_left <= 0.0:
+		return
+	_burn_left = maxf(0.0, _burn_left - delta)
+	_burn_tick -= delta
+	if _burn_left <= 0.0:
+		_burn_dps = 0.0
+		return
+	if _burn_tick > 0.0:
+		return
+	_burn_tick = 0.5
+	take_damage(_burn_dps * 0.5)
+
+
 func restore_defeated() -> void:
+	_clear_pressure_warning()
 	hp = 0.0
 	state = State.DEAD
+	_disable_valve_targets()
 	remove_from_group(ENEMY_GROUP)
 	set_process(false)
 	if _bar != null:
@@ -106,6 +155,14 @@ func _player_buff(id: String) -> float:
 	return 0.0
 
 
+## 玩家身上有没有带某个 tag 的菜在生效（overload_bonus 这类窗口增伤用）
+func _player_has_tag(tag: String) -> bool:
+	var target := get_tree().get_first_node_in_group("player")
+	if target == null or not target.has_method("has_active_tag"):
+		return false
+	return bool(target.call("has_active_tag", tag))
+
+
 ## Boss 用的接口：玩家用冰沙弹打会调到这里
 func apply_slow(_strength: float, _duration: float) -> void:
 	pass
@@ -115,15 +172,19 @@ func is_phase_two() -> bool:
 	return state != State.DEAD and hp <= max_hp * 0.5
 
 
-## 阀门被按下：任意一个中断蓄力，两个都给更长的硬直
+## 冰沙弹凝结后，侧阀在本次战斗中保持关闭；蓄力会被中断。
 func on_valve_turned() -> void:
-	if state != State.OVERLOAD:
+	if state == State.DEAD:
 		return
 	_valves_used += 1
-	if _valves_used >= 2:
-		_enter_stagger(stagger_time + 3.0)
-	else:
-		_enter_stagger(stagger_time)
+	if state == State.OVERLOAD:
+		_enter_stagger(_sealed_stagger_time())
+	elif state == State.STAGGER:
+		_timer = maxf(_timer, _sealed_stagger_time())
+
+
+func _sealed_stagger_time() -> float:
+	return stagger_time + 3.0 if _valves_used >= 2 else stagger_time
 
 
 func translate_arena(offset: Vector3) -> void:
@@ -137,6 +198,8 @@ func is_engaged_at(at: Vector3) -> bool:
 
 
 func _process(delta: float) -> void:
+	# 灼烧在「玩家没进场」时也要烧：肉串是玩家自己烤上去的，不能靠站位决定掉不掉血
+	_tick_burn(delta)
 	var target := get_tree().get_first_node_in_group("player") as Node3D
 	if target == null or not is_engaged_at(target.global_position):
 		return
@@ -172,21 +235,27 @@ func _process(delta: float) -> void:
 				state = State.IDLE
 				_timer = 2.2
 		State.OVERLOAD:
+			if is_instance_valid(_pressure_warning):
+				var fill := _pressure_warning.get_node("FillRing") as Node3D
+				var spread := clampf(1.0 - _timer / maxf(overload_charge, 0.01), 0.05, 1.0)
+				fill.scale = Vector3(spread, 1.0, spread)
 			if _timer <= 0.0:
 				# 没被中断：炉子把压力吞回去，回一大截血
 				hp = minf(max_hp, hp + overload_heal)
+				_clear_pressure_warning()
+				if _core != null:
+					(_core.material_override as StandardMaterial3D).emission_energy_multiplier = 2.2
+				EMBER.pressure_hit(self, _arena_center, 17.5)
+				if target.has_method("request_shake"):
+					target.call("request_shake", 0.12, 0.18)
 				_burst(_arena_center, 26.0)
 				state = State.IDLE
 				_timer = 2.0
-				_valves_used = 0
-				_reset_valves()
 				_set_valve_window(false)
 		State.STAGGER:
 			if _timer <= 0.0:
 				state = State.IDLE
 				_timer = 2.0
-				_valves_used = 0
-				_reset_valves()
 				_set_valve_window(false)
 
 
@@ -243,7 +312,7 @@ func _spit_fan() -> void:
 	if projectile_scene == null:
 		return
 	# 料理联动：嘴里的乳酱糊住一层，喷过来的热流滑掉三成
-	var spray_damage := 8.0 * (0.7 if _player_buff("dish_smooth_sauce") > 0.0 else 1.0)
+	var spray_damage := 8.0
 	for i in 5:
 		var spread := deg_to_rad(-24.0 + 12.0 * float(i))
 		var shot := projectile_scene.instantiate()
@@ -251,6 +320,7 @@ func _spit_fan() -> void:
 		shot.configure(global_position + Vector3(0, 2.2, 0) + direction * 2.2,
 				direction.rotated(Vector3.UP, spread), spray_damage, 9.0, Color("c2501e"))
 		shot.add_to_group("boss_projectiles")
+		shot.call("enable_ember_lava")
 	if _core != null:
 		var material := _core.material_override as StandardMaterial3D
 		if material != null:
@@ -269,11 +339,16 @@ func _erupt_vents() -> void:
 
 
 func _start_overload() -> void:
+	# 提前凝结的阀门同样有效，主炉不能再完成回吸回血。
+	if _valves_used > 0:
+		_enter_stagger(_sealed_stagger_time())
+		return
 	state = State.OVERLOAD
 	AUDIO.play_3d(self, "boss_roar", global_position + Vector3(0.0, 2.0, 0.0), -3.0, 70.0)
+	AUDIO.play_3d(self, "pipe_suck", global_position + Vector3(0.0, 2.0, 0.0), -10.0, 40.0)
 	_timer = overload_charge
-	_valves_used = 0
-	_reset_valves()
+	_clear_pressure_warning()
+	_pressure_warning = EMBER.pressure_warning(self, _arena_center, 17.5, overload_charge)
 	_set_valve_window(true)
 	if _core != null:
 		var material := _core.material_override as StandardMaterial3D
@@ -282,7 +357,7 @@ func _start_overload() -> void:
 			tween.tween_property(material, "emission_energy_multiplier", 6.0, overload_charge)
 
 
-## 窗口期：只有抽热的时候侧阀才扳得动，其它时候按 F 不该有反应
+## 蓄力窗口只控制阀轮空转动画，不限制冰沙弹命中。
 func _set_valve_window(open: bool) -> void:
 	for valve in _valves:
 		if is_instance_valid(valve):
@@ -290,6 +365,7 @@ func _set_valve_window(open: bool) -> void:
 
 
 func _enter_stagger(duration: float) -> void:
+	_clear_pressure_warning()
 	state = State.STAGGER
 	_set_valve_window(false)
 	_timer = duration
@@ -298,6 +374,13 @@ func _enter_stagger(duration: float) -> void:
 		if material != null:
 			material.emission_energy_multiplier = 0.6
 	_core.rotation.z = 0.12
+
+
+func _disable_valve_targets() -> void:
+	_set_valve_window(false)
+	for valve in _valves:
+		if is_instance_valid(valve) and valve.has_method("disable_boss_valve"):
+			valve.call("disable_boss_valve")
 
 
 func _reset_valves() -> void:
@@ -348,7 +431,9 @@ func _flash() -> void:
 
 
 func _die() -> void:
+	_clear_pressure_warning()
 	state = State.DEAD
+	_disable_valve_targets()
 	# 炉体塌下去的那一下：闷响压住，别做成爆炸
 	AUDIO.play_3d(self, "clank", global_position + Vector3(0.0, 1.5, 0.0), -3.0, 80.0)
 	_burst(global_position + Vector3(0, 2.0, 0), 6.0)
@@ -425,6 +510,7 @@ func _build() -> void:
 
 
 func reset_after_player_death() -> void:
+	_clear_pressure_warning()
 	if state == State.DEAD:
 		return
 	hp = max_hp
@@ -438,3 +524,9 @@ func reset_after_player_death() -> void:
 		_bar.scale.x = 1.0
 	if _core != null:
 		_core.rotation.z = 0.0
+
+
+func _clear_pressure_warning() -> void:
+	if is_instance_valid(_pressure_warning):
+		_pressure_warning.queue_free()
+	_pressure_warning = null

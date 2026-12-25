@@ -3,6 +3,8 @@ extends Node3D
 const REST := Vector3(0.032, 0.432, 0.005)
 var _ice: Node3D
 var _heat: Node3D
+var _pizza: Node3D
+var _tortilla: Node3D
 var _shown := ""
 var _phase := 0.0
 var _appear := 0.0
@@ -12,7 +14,7 @@ func _ready() -> void:
 	hide()
 
 func show_ammo(id: String, delta: float) -> void:
-	if id != "ice_shot" and id != FoodData.HEAT_SHOT:
+	if id not in ["ice_shot", FoodData.HEAT_SHOT, "dish_pizza", "dish_corn_tortilla"]:
 		_shown = ""
 		hide()
 		return
@@ -23,10 +25,18 @@ func show_ammo(id: String, delta: float) -> void:
 			_ice = _build_ice()
 		if id == FoodData.HEAT_SHOT and _heat == null:
 			_heat = _build_heat()
+		if id == "dish_pizza" and _pizza == null:
+			_pizza = _build_pizza()
+		if id == "dish_corn_tortilla" and _tortilla == null:
+			_tortilla = _build_tortilla()
 		if _ice != null:
 			_ice.visible = id == "ice_shot"
 		if _heat != null:
 			_heat.visible = id == FoodData.HEAT_SHOT
+		if _pizza != null:
+			_pizza.visible = id == "dish_pizza"
+		if _tortilla != null:
+			_tortilla.visible = id == "dish_corn_tortilla"
 		show()
 	_appear = minf(1.0, _appear + delta * 8.0)
 	_phase += delta
@@ -80,6 +90,42 @@ func _build_heat() -> Node3D:
 	ring.ring_segments = 6
 	_mesh(root, ring, Vector3.ZERO, Color("ffd68e"), 0.45).rotation.x = 0.72
 	return root
+
+func _build_pizza() -> Node3D:
+	var root := Node3D.new()
+	root.name = "PizzaPrototype"
+	add_child(root)
+	var crust := CylinderMesh.new()
+	crust.top_radius = 0.105
+	crust.bottom_radius = 0.098
+	crust.height = 0.034
+	_mesh(root, crust, Vector3.ZERO, Color("d88a36"), 0.2)
+	var cheese := CylinderMesh.new()
+	cheese.top_radius = 0.091
+	cheese.bottom_radius = 0.091
+	cheese.height = 0.012
+	_mesh(root, cheese, Vector3.UP * 0.019, Color("ffdc69"), 0.45)
+	var topping := CylinderMesh.new()
+	topping.top_radius = 0.018
+	topping.bottom_radius = 0.018
+	topping.height = 0.009
+	for i in 5:
+		var angle := TAU * float(i) / 5.0
+		_mesh(root, topping, Vector3(cos(angle) * 0.055, 0.031, sin(angle) * 0.055), Color("c85230"), 0.15)
+	return root
+
+
+func _build_tortilla() -> Node3D:
+	var root := Node3D.new()
+	root.name = "TortillaPrototype"
+	add_child(root)
+	var disk := CylinderMesh.new()
+	disk.top_radius = 0.09
+	disk.bottom_radius = 0.09
+	disk.height = 0.015
+	_mesh(root, disk, Vector3.ZERO, Color("edc66b"), 0.35)
+	return root
+
 
 func _mesh(parent: Node3D, shape: Mesh, at: Vector3, color: Color, glow := 0.0) -> MeshInstance3D:
 	var model := MeshInstance3D.new()

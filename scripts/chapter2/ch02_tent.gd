@@ -15,6 +15,8 @@ const CHOICE_SCRIPT := preload("res://scripts/chapter2/ch02_choice_ui.gd")
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
 const VALVE_SCRIPT := preload("res://scripts/chapter2/ch02_valve.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
+const SOUP_MAGIC_FX := preload("res://scripts/chapter2/ch02_soup_magic_fx.gd")
+const MANUSCRIPT_UI := preload("res://scripts/chapter2/ch02_manuscript_ui.gd")
 
 const CLOTH := Color("5f3789")
 const CLOTH_DARK := Color("42245e")
@@ -62,6 +64,11 @@ var _markers: Array = []
 var _needle: Node3D
 var _gauge_root: Node3D
 var _soup_surface: Node3D
+var _pot_lid: Node3D
+var _pot_lid_home: Vector3
+var _soup_fx: Node3D
+var _soup_camera: Camera3D
+var _previous_camera: Camera3D
 var _steam: CPUParticles3D
 var _sight_mat: StandardMaterial3D
 var _sight_core: MeshInstance3D
@@ -73,6 +80,14 @@ var _door_block: StaticBody3D
 ## 日记与抽屉的交互点：看完要把提示改成「看过了」，否则同一个 F 提示永远不变
 var _diary_spot: Node3D
 var _drawer_spot: Node3D
+## 旧木桌上的初代魔法师料理手稿：3D 物件 + 交互点 + 打开的界面
+var _old_manuscript: Node3D
+var _manuscript_spot: Node3D
+var _manuscript_glow: StandardMaterial3D
+var _manuscript_motes: CPUParticles3D
+var _manuscript_glow_base := 1.1
+var _manuscript_ui: Node
+var _manuscript_notice_pending := false
 
 var _m_cloth: StandardMaterial3D
 var _m_wing: StandardMaterial3D
@@ -89,6 +104,7 @@ var _m_trim: StandardMaterial3D
 
 func setup(hub_node: Node3D, host_node: Node, at: Vector3) -> void:
 	hub = hub_node
+	Ch02State.soup_phase = 0
 	host = host_node
 	global_position = at
 	_build_materials()
@@ -803,21 +819,27 @@ func _build_magic_table() -> void:
 
 	# 锅：铜身、木盖、两只耳
 	var pot_at := Vector3(table_x - 0.04, top_y, 0.12)
-	_part(_cyl_mesh(0.42, 0.36, 0.38, 20), pot_at + Vector3(0.0, 0.19, 0.0), _m_brass, "MagicPot")
+	var pot_mesh := _cyl_mesh(0.42, 0.36, 0.38, 32)
+	pot_mesh.cap_top = false
+	_part(pot_mesh, pot_at + Vector3(0.0, 0.19, 0.0), _m_brass, "MagicPot")
 	_part(_cyl_mesh(0.44, 0.44, 0.05, 20), pot_at + Vector3(0.0, 0.03, 0.0), _m_iron, "MagicPotBase")
 	for side in [-1.0, 1.0]:
 		var handle := _part(_torus_mesh(0.1, 0.14), pot_at + Vector3(side * 0.4, 0.26, 0.0), _m_iron, "MagicPotHandle")
 		handle.rotation.y = PI * 0.5
-	var lid := _part(_cyl_mesh(0.44, 0.44, 0.05, 20), pot_at + Vector3(0.0, 0.4, 0.0), _m_wood, "MagicPotLid")
-	lid.rotation.z = 0.03
-	_part(_sphere_mesh(0.07), pot_at + Vector3(0.0, 0.45, 0.0), _m_brass, "MagicPotKnob")
+	_pot_lid = Node3D.new()
+	_pot_lid.name = "MagicPotLidAssembly"
+	_pot_lid_home = pot_at + Vector3(0.0, 0.4, 0.0)
+	_pot_lid.position = _pot_lid_home
+	add_child(_pot_lid)
+	_part(_cyl_mesh(0.44, 0.44, 0.05, 32), Vector3.ZERO, _m_wood, "MagicPotLid", _pot_lid)
+	_part(_sphere_mesh(0.07), Vector3(0.0, 0.05, 0.0), _m_brass, "MagicPotKnob", _pot_lid)
 
 	# 汤面：会转的那一层
 	_soup_surface = Node3D.new()
 	_soup_surface.name = "SoupSurface"
 	_soup_surface.position = pot_at + Vector3(0.0, 0.33, 0.0)
 	add_child(_soup_surface)
-	_part(_cyl_mesh(0.37, 0.37, 0.015, 20), Vector3.ZERO,
+	_part(_cyl_mesh(0.407, 0.407, 0.015, 32), Vector3.ZERO,
 		_plain(Color("a9793f"), 0.35, 0.1), "SoupLiquid", _soup_surface)
 	for i in 5:
 		var speck := _part(_sphere_mesh(0.045),
@@ -911,6 +933,61 @@ func _build_magic_table() -> void:
 	var ladle := _part(_cyl_mesh(0.016, 0.016, 0.46, 6), Vector3(table_x - 0.36, top_y + 0.26, -0.35), _m_wood, "MagicLadle")
 	ladle.rotation.z = 0.9
 	ladle.rotation.x = 0.2
+
+	# 旧木桌上的初代魔法师料理手稿：一本摊在台面左前空位的泛黄旧册子。
+	# 深紫封皮 + 泛黄纸页 + 手写墨迹 + 紫丝带，角上一点紫符，周围飘着少量紫色魔法粒子。
+	_old_manuscript = Node3D.new()
+	_old_manuscript.name = "OldManuscript"
+	_old_manuscript.position = Vector3(table_x - 0.27, top_y + 0.005, -0.64)
+	_old_manuscript.rotation.y = 0.24
+	add_child(_old_manuscript)
+	_part(_box_mesh(Vector3(0.4, 0.03, 0.5)), Vector3(0.0, 0.015, 0.0),
+		_plain(Color("3a2542"), 0.78, 0.0), "ManuscriptCover", _old_manuscript)
+	_part(_box_mesh(Vector3(0.36, 0.06, 0.46)), Vector3(0.0, 0.06, 0.0),
+		_plain(Color("dcc896"), 0.94, 0.0), "ManuscriptPages", _old_manuscript)
+	_part(_box_mesh(Vector3(0.33, 0.008, 0.42)), Vector3(-0.008, 0.094, 0.0),
+		_plain(Color("efe0b2"), 0.92, 0.0), "ManuscriptTopPage", _old_manuscript)
+	# 手写墨迹：长短不一的几行
+	for row in 5:
+		var ink_w := 0.05 + 0.022 * float(row % 3)
+		_part(_box_mesh(Vector3(ink_w, 0.004, 0.014)),
+			Vector3(-0.09 + ink_w * 0.5, 0.1, -0.15 + 0.062 * float(row)),
+			_plain(Color("6b5038"), 0.9, 0.0), "ManuscriptInk", _old_manuscript)
+	# 书签紫丝带（压在页面上、垂出书口）与角上的紫色符印
+	_part(_box_mesh(Vector3(0.035, 0.006, 0.5)), Vector3(0.105, 0.101, 0.015),
+		_plain(Color("7b4bb8"), 0.62, 0.0), "ManuscriptRibbon", _old_manuscript)
+	_manuscript_glow = _glow(Color(0.66, 0.42, 1.0), _manuscript_glow_base)
+	_part(_box_mesh(Vector3(0.05, 0.006, 0.08)), Vector3(-0.12, 0.101, -0.14),
+		_manuscript_glow, "ManuscriptSigil", _old_manuscript)
+	# 适量紫色魔法粒子：从纸页上方缓缓浮起
+	_manuscript_motes = CPUParticles3D.new()
+	_manuscript_motes.name = "ManuscriptMotes"
+	_manuscript_motes.amount = 14
+	_manuscript_motes.lifetime = 2.8
+	_manuscript_motes.preprocess = 1.2
+	_manuscript_motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_manuscript_motes.emission_sphere_radius = 0.2
+	_manuscript_motes.direction = Vector3(0.0, 1.0, 0.0)
+	_manuscript_motes.spread = 24.0
+	_manuscript_motes.initial_velocity_min = 0.04
+	_manuscript_motes.initial_velocity_max = 0.14
+	_manuscript_motes.gravity = Vector3(0.0, 0.09, 0.0)
+	_manuscript_motes.scale_amount_min = 0.035
+	_manuscript_motes.scale_amount_max = 0.075
+	_manuscript_motes.color = Color(0.8, 0.62, 1.0, 0.85)
+	_manuscript_motes.position = Vector3(0.0, 0.16, 0.0)
+	var mote_quad := QuadMesh.new()
+	mote_quad.size = Vector2(0.09, 0.09)
+	var mote_mat := StandardMaterial3D.new()
+	mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mote_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mote_mat.vertex_color_use_as_albedo = true
+	mote_mat.albedo_texture = _make_mote_texture()
+	mote_mat.albedo_color = Color(0.9, 0.78, 1.0, 0.9)
+	mote_quad.material = mote_mat
+	_manuscript_motes.mesh = mote_quad
+	_old_manuscript.add_child(_manuscript_motes)
 
 	# 墙上的搁板：一排罐子
 	_part(_box_mesh(Vector3(0.34, 0.06, 1.5)), Vector3(HW - 0.2, FLOOR + 1.72, 0.1), _m_wood, "WallShelf")
@@ -1062,26 +1139,14 @@ func _build_lighting() -> void:
 
 # ------------------------------------------------------------------ 交互点
 func _build_spots() -> void:
-	_add_spot("TentDoorSpot", Vector3(0.0, FLOOR + 1.2, HD + 0.1), 3.0,
-		"按 [F] 掀开帐篷门帘", _on_door)
-	_add_spot("TentCookSpot", Vector3(3.0, FLOOR + 1.15, 0.15), 2.5,
-		"按 [F] 用魔法台把那锅汤烧开", _on_cook)
-	_diary_spot = _add_spot("TentDiarySpot", Vector3(1.72, FLOOR + 0.95, -2.8), 2.2,
-		"按 [F] 翻开摊开的日记", _on_diary)
-	_drawer_spot = _add_spot("TentDrawerSpot", Vector3(2.92, FLOOR + 0.68, 0.86), 1.9,
-		"按 [F] 拉开魔法台下的浅抽屉", _on_drawer)
-	_add_spot("TentBootsSpot", Vector3(-3.75, FLOOR + 0.45, -1.55), 2.0,
-		"按 [F] 看看床边那双靴子", _on_boots)
-	_add_spot("TentShelfSpot", Vector3(-3.9, FLOOR + 1.1, 1.15), 2.1,
-		"按 [F] 翻一下书架", _on_shelf)
-	_add_spot("TentApronSpot", Vector3(-3.9, FLOOR + 1.4, 2.75), 1.9,
-		"按 [F] 摸一下那块擦手布", _on_apron)
-	# 提示点：没读过的日记、还没翻的抽屉、可以开火的锅
+	_add_spot("TentDoorSpot", Vector3(0.0, FLOOR + 1.2, HD + 0.1), 3.0, "按 [F] 掀开帐篷门帘", _on_door)
+	_add_spot("TentCookSpot", Vector3(3.0, FLOOR + 1.15, 0.15), 2.5, "按 [F] 启动魔法汤实验", _on_cook)
+	_diary_spot = _add_spot("TentDiarySpot", Vector3(1.72, FLOOR + 0.95, -2.8), 2.8, "按 [F] 阅读魔法研究手稿", _on_diary)
+	_manuscript_spot = _add_spot("TentManuscriptSpot", Vector3(3.36, FLOOR + 1.02, -0.62), 1.9, "按 [F] 调查旧料理手稿", _on_manuscript)
 	_add_marker(Vector3(1.72, FLOOR + 1.06, -3.22), Color(0.95, 0.78, 0.42))
 	_add_marker(Vector3(2.9, FLOOR + 1.34, 0.86), Color(0.95, 0.72, 0.35))
 	_add_marker(Vector3(3.12, FLOOR + 1.3, 0.12), Color(1.0, 0.62, 0.32))
-
-
+	_add_marker(Vector3(3.36, FLOOR + 1.3, -0.62), Color(0.74, 0.52, 1.0))
 
 ## 日记与抽屉只该「看过一次」：看完把提示改成回执，
 ## 否则同一个 F 提示永远不变，玩家会以为还有没读到的东西，反复按同一段。
@@ -1089,19 +1154,22 @@ func _sync_spot_prompts() -> void:
 	var read := bool(Ch02State.get_flag("ch02.diary_read", false))
 	var found := bool(Ch02State.get_flag("ch02.recipe_found", false))
 	if _diary_spot != null and is_instance_valid(_diary_spot):
-		_diary_spot.set("prompt", "按 [F] 再翻一遍日记（看过了）" if read
-				else "按 [F] 翻开摊开的日记")
+		_diary_spot.set("prompt", "按 [F] 重阅魔法研究手稿" if read
+				else "按 [F] 阅读魔法研究手稿")
 	if _drawer_spot != null and is_instance_valid(_drawer_spot):
 		_drawer_spot.set("prompt", "按 [F] 看看抽屉里的食谱（看过了）" if found
 				else "按 [F] 拉开魔法台下的浅抽屉")
+	if _manuscript_spot != null and is_instance_valid(_manuscript_spot):
+		_manuscript_spot.set("prompt", "按 [F] 重阅旧料理手稿" if Ch02State.manuscript_found()
+				else "按 [F] 调查旧料理手稿")
 
 
 func _add_spot(node_name: String, at: Vector3, reach: float, prompt: String, handler: Callable) -> Node3D:
 	var spot := Node3D.new()
 	spot.name = node_name
 	spot.position = at
-	spot.set("interact_range", reach)
 	spot.set_script(_spot_script())
+	spot.set("interact_range", reach)
 	spot.set("prompt", prompt)
 	spot.set("handler", handler)
 	add_child(spot)
@@ -1154,10 +1222,10 @@ func _add_marker(at: Vector3, color: Color) -> void:
 
 func _refresh_markers() -> void:
 	var read := bool(Ch02State.get_flag("ch02.diary_read", false))
-	var found := bool(Ch02State.get_flag("ch02.recipe_found", false))
 	_set_marker(0, not read)
-	_set_marker(1, not found)
+	_set_marker(1, false)
 	_set_marker(2, read and _soup_stage < 1)
+	_set_marker(3, not Ch02State.manuscript_found())
 
 
 func _set_marker(index: int, visible_now: bool) -> void:
@@ -1170,8 +1238,8 @@ func _set_marker(index: int, visible_now: bool) -> void:
 
 # ------------------------------------------------------------------ 演出
 func _on_door() -> void:
-	if not Ch02State.has("ch02.energy_branch_set"):
-		_announce("先在备用小厨房完成能源分流，再来试菜。")
+	if not Ch02Objective.kitchen_ready() or not Ch02Objective.cooking_ready():
+		_announce("先在备用小灶完成一次料理。")
 		return
 	if bool(Ch02State.get_flag("ch02.tent_seen", false)):
 		_announce("帐篷里那盏保温灯还亮着。")
@@ -1179,7 +1247,7 @@ func _on_door() -> void:
 	Ch02State.set_flag("ch02.tent_seen", true)
 	# 掀帘：挂在左门柱上的整幅布往屋里甩开
 	_swing_flap()
-	_say(LINES.taotao_tent_hint())
+	_announce("书桌上有研究记录，旧木桌上还有一本料理手稿。")
 
 
 ## 掀帘：布甩开 + 门洞放行（这两件事必须一起做，否则会出现"帘开了人还是进不去"）
@@ -1194,18 +1262,35 @@ func _swing_flap() -> void:
 
 
 func _on_diary() -> void:
-	if not Ch02State.has("ch02.energy_branch_set"):
-		_announce("先在备用小厨房完成能源分流，再来试菜。")
+	if _busy or not Ch02State.has("ch02.tent_seen"):
 		return
+	if Ch02State.has("ch02.diary_read"):
+		_announce("研究记录：听到回吸声就关闭侧阀，随后撤火保温。")
+		return
+	# The manuscript and fragment are discovered together; the actual reward
+	# stays on the existing completed-soup path.
+	if _drawer != null:
+		var tween := create_tween()
+		tween.tween_property(_drawer, "position:x", _drawer_home.x - 0.46, 0.45)
+	if _recipe_book != null:
+		_recipe_book.visible = true
+	_say(LINES.tent_discovery(), _finish_research)
+
+
+func _finish_research() -> void:
 	Ch02State.set_flag("ch02.diary_read", true)
+	Ch02State.set_flag("ch02.recipe_found", true)
+	Ch02State.set_flag("player_has_golden_fragment", true)
+	if not RunState.has_item("ch02_golden_recipe_page"):
+		RunState.give_item("ch02_golden_recipe_page")
+		RunState.save_progress()
 	_refresh_markers()
 	_sync_spot_prompts()
-	_say(LINES.diary_pages())
 
 
 func _on_drawer() -> void:
-	if not Ch02State.has("ch02.energy_branch_set"):
-		_announce("先在备用小厨房完成能源分流，再来试菜。")
+	if not Ch02Objective.kitchen_ready() or not Ch02Objective.cooking_ready():
+		_announce("先在备用小灶完成一次料理。")
 		return
 	if not Ch02State.get_flag("ch02.recipe_found", false):
 		Ch02State.set_flag("ch02.recipe_found", true)
@@ -1218,6 +1303,50 @@ func _on_drawer() -> void:
 		if _recipe_book != null:
 			_recipe_book.visible = true
 	_say(LINES.recipe_pages())
+
+
+## 初代魔法师的料理手稿（旧木桌上的新交互物）：
+## 首次调查打开复古魔法食谱界面走完整翻阅 + 解锁演出；再次调查只展示已解锁内容。
+func _on_manuscript() -> void:
+	if _busy or not Ch02State.has("ch02.tent_seen"):
+		return
+	if _manuscript_ui != null and is_instance_valid(_manuscript_ui):
+		return
+	var first_time := not Ch02State.manuscript_found() or not Ch02State.has(String(Ch02State.MAGIC_RECIPE_FLAGS["kebab"])) or not Ch02State.has(String(Ch02State.MAGIC_RECIPE_FLAGS["curry_rice"]))
+	_manuscript_ui = MANUSCRIPT_UI.new()
+	_manuscript_ui.name = "ManuscriptUI"
+	add_child(_manuscript_ui)
+	_manuscript_ui.unlocked.connect(_on_manuscript_unlocked)
+	_manuscript_ui.closed.connect(_on_manuscript_closed)
+	_manuscript_ui.call("open", first_time)
+
+
+## 首次解锁：三道旗标原子提交到 RunState，
+## 刷新提示与光效，并把两条 HUD 通知按顺序排进通知队列。
+func _on_manuscript_unlocked() -> void:
+	if not Ch02State.unlock_manuscript():
+		_manuscript_notice_pending = false
+		return
+	_manuscript_notice_pending = true
+	_refresh_markers()
+	_sync_spot_prompts()
+	_sync_manuscript_visuals()
+
+
+func _emit_manuscript_notices() -> void:
+	_announce("发现两道失传料理！魔法烤肉串、魔法咖喱饭已加入食谱图鉴。")
+	_announce("新食谱已解锁！前往备用小厨房，尝试制作新的料理。")
+
+
+func _on_manuscript_closed() -> void:
+	_manuscript_ui = null
+	_sync_spot_prompts()
+	_sync_manuscript_visuals()
+	if _manuscript_notice_pending:
+		_manuscript_notice_pending = false
+		_emit_manuscript_notices()
+	elif not Ch02State.manuscript_found():
+		_announce("手稿收录未保存，请重新调查。")
 
 
 func _on_boots() -> void:
@@ -1234,61 +1363,50 @@ func _on_apron() -> void:
 
 
 func _on_cook() -> void:
-	if not Ch02State.has("ch02.energy_branch_set"):
-		_announce("先在备用小厨房完成能源分流，再来试菜。")
+	if _busy or not Ch02State.has("ch02.tent_seen"):
 		return
-	if not bool(Ch02State.get_flag("ch02.tent_seen", false)):
-		_say(LINES.soup_gauge())
+	if not Ch02State.has("ch02.diary_read"):
+		_announce("先阅读书桌上的魔法研究手稿。")
 		return
-	if not bool(Ch02State.get_flag("ch02.diary_read", false)):
-		_announce("锅边还摊着那本日记。先看一眼，再动火。")
+	if Ch02State.has("ch02.soup_done"):
+		_announce("魔法汤已经完成。去主炉控制区。")
 		return
-	if not Ch02State.has("ch02.recipe_found"):
-		_announce("日记里缺了火候。看看魔法台下的浅抽屉。")
-		return
-	match _soup_stage:
-		0:
-			_soup_stage = 1
-			_refresh_markers()
-			_apply_soup_stage()
-			_say(LINES.soup_gauge(), _ask_boil_more)
-		1:
-			_ask_boil_more()
-		2:
-			if bool(Ch02State.get_flag("ch02.soup_saved", false)):
-				_finish_soup()
-			else:
-				_announce("管子还在往回吸。先去把侧阀关上。")
-		3:
-			_finish_soup()
-		_:
-			_announce("锅空了，汤已经装进随身的小锅。")
+	if _soup_stage == 0 or _soup_stage == 1:
+		_choose_soup_ingredients()
+	elif _soup_stage == 2:
+		_announce("管子正在回吸，立即关闭侧阀！")
+	else:
+		_finish_soup()
 
-
-## 表针停在第一格：就这样出锅，还是再烧半格
-func _ask_boil_more() -> void:
-	var ui = CHOICE_SCRIPT.new()
-	ui.name = "SoupChoice"
+# The research desk supplies ordinary practice samples. No rare quest item is consumed.
+func _choose_soup_ingredients() -> void:
+	var ui := CHOICE_SCRIPT.new()
+	ui.name = "SoupIngredientChoice"
 	add_child(ui)
-	ui.chosen.connect(_on_soup_choice)
-	ui.call("present", "表针停在第一格。现在出锅吗？", [
-		{"id": "serve", "name": "就这样出锅",
-			"left_title": "这一锅", "battle": "汤已经成型，可以直接端走。",
-			"right_title": "错过的事", "world": "那一格之后的火候，你永远不会知道。"},
-		{"id": "more", "name": "再烧半格",
-			"left_title": "这一锅", "battle": "再多半格火，味道应该更足。",
-			"right_title": "风险", "world": "日记夹页里写过：听见管里往回吸，就关侧阀。"},
+	ui.chosen.connect(func(id: String):
+		ui.queue_free()
+		Ch02State.set_flag("ch02.soup_ingredients", id)
+		_soup_stage = 1
+		Ch02State.soup_phase = 1
+		_apply_soup_stage()
+		_refresh_markers()
+		_say([{"who": "", "text": "奶蛙将试验食材放进魔法台，开始加热汤底。"}, {"who": "", "text": "表针慢慢升温，汤面开始转动。观察温度，听到回吸声就关侧阀。"}], func(): _on_soup_choice("more")))
+	ui.present("选择魔法汤的试验食材", [
+		{"id": "corn_egg", "name": "火山玉米 · 岩鸡蛋", "left_title": "试验材料", "battle": "工坊留下的温和汤底。", "right_title": "操作", "world": "放入魔法台，观察表针。"},
+		{"id": "rice_curry", "name": "大米 · 咖喱粉", "left_title": "试验材料", "battle": "旧研究者留下的香料汤底。", "right_title": "操作", "world": "放入魔法台，观察表针。"}
 	])
-
 
 func _on_soup_choice(id: String) -> void:
 	if id == "serve":
 		_soup_stage = 3
+		Ch02State.soup_phase = 3
 		_apply_soup_stage()
 		_finish_soup()
 		return
 	# 再烧半格：管道倒吸，保温灯暗下去，侧阀必须马上关
 	_soup_stage = 2
+	Ch02State.soup_phase = 2
+	Ch02State.set_flag("ch02.soup_phase_saved", 2)
 	_backdraft = true
 	_apply_soup_stage()
 	_burst_steam()
@@ -1303,38 +1421,93 @@ func _on_soup_choice(id: String) -> void:
 func _on_side_valve_turned() -> void:
 	Ch02State.set_flag("ch02.soup_saved", true)
 	_soup_stage = 3
+	Ch02State.soup_phase = 3
+	Ch02State.set_flag("ch02.soup_phase_saved", 3)
 	_backdraft = false
 	if _valve != null:
 		_valve.window_open = false
 	_apply_soup_stage()
-	_say(LINES.soup_saved(), _finish_soup)
+	_say(LINES.soup_saved())
 
 
 func _finish_soup() -> void:
-	Ch02State.set_flag("ch02.soup_done", true)
+	if Ch02State.has("ch02.soup_done"):
+		return
 	_soup_stage = 4
 	_backdraft = false
 	# 锅盖磕两下：一团热气顶起来又落回去
-	AUDIO.play_3d(self, "lid_knock", to_global(Vector3(0.0, FLOOR + 1.0, 0.0)), -6.0, 20.0)
+	AUDIO.play_3d(self, "lid_knock", _soup_surface.global_position, -6.0, 20.0)
 	_refresh_markers()
 	_apply_soup_stage()
 	if _valve != null:
 		_valve.window_open = false
+	_magic_stream()
+	_say(LINES.soup_done(), _complete_soup)
+	_begin_soup_camera()
+	if is_instance_valid(_dialogue):
+		_dialogue.line_shown.connect(func(index: int, _line: Dictionary) -> void:
+			if index >= 3:
+				_end_soup_reveal())
+
+
+func _complete_soup() -> void:
+	_end_soup_reveal()
+	if Ch02State.has("ch02.soup_done"):
+		return
+	Ch02State.soup_phase = 4
+	Ch02State.set_flag("ch02.soup_phase_saved", 4)
+	Ch02State.set_flag("ch02.recipe_found", true)
+	Ch02State.set_flag("player_has_golden_fragment", true)
+	RunState.give_item("ch02_magic_research")
+	RunState.give_item("ch02_warming_lamp")
+	if not RunState.has_item("ch02_golden_recipe_page"):
+		RunState.give_item("ch02_golden_recipe_page")
+	Ch02State.set_flag("ch02.soup_done", true)
 	_grant_tent_soup()
-	var glow := OmniLight3D.new()
-	glow.position = Vector3(3.62, FLOOR + 1.65, 0.12)
-	glow.light_color = Color("ffce60")
-	glow.omni_range = 7.0
-	glow.light_energy = 0.0
-	add_child(glow)
-	var pulse := glow.create_tween()
-	pulse.tween_property(glow, "light_energy", 5.0, 1.0)
-	pulse.tween_property(glow, "light_energy", 0.0, 4.0)
-	pulse.tween_callback(glow.queue_free)
-	_say(LINES.soup_done())
+	_refresh_markers()
+	RunState.save_progress()
 
 
 ## 这锅汤是料理线的起点：盛一碗给他，记进料理手记（只发一次）
+func _magic_stream() -> void:
+	if is_instance_valid(_soup_fx) or not is_instance_valid(_soup_surface):
+		return
+	if is_instance_valid(_pot_lid):
+		var motion := _pot_lid.create_tween()
+		motion.tween_property(_pot_lid, "position", _pot_lid_home + Vector3(0.0, 0.15, 0.43), 0.38).set_ease(Tween.EASE_OUT)
+		motion.tween_property(_pot_lid, "position", _pot_lid_home + Vector3(0.0, 0.0, 0.76), 0.55).set_trans(Tween.TRANS_CUBIC)
+		motion.parallel().tween_property(_pot_lid, "rotation:x", deg_to_rad(76.0), 0.55)
+	_soup_fx = SOUP_MAGIC_FX.new()
+	_soup_fx.name = "GoldenSoupMagic"
+	_soup_fx.position = _soup_surface.position + Vector3.UP * 0.04
+	add_child(_soup_fx)
+
+
+func _begin_soup_camera() -> void:
+	if is_instance_valid(_soup_camera) or not is_instance_valid(_soup_surface):
+		return
+	_previous_camera = get_viewport().get_camera_3d()
+	_soup_camera = Camera3D.new()
+	_soup_camera.name = "SoupRevealCamera"
+	_soup_camera.fov = 58.0
+	_soup_camera.near = 0.05
+	add_child(_soup_camera)
+	# Inside the tent, above the player, looking down at the actual pot.
+	_soup_camera.position = _soup_surface.position + Vector3(-1.67, 1.22, -0.35)
+	_soup_camera.look_at(_soup_surface.global_position + Vector3.UP * 0.43, Vector3.UP)
+	_soup_camera.make_current()
+
+
+func _end_soup_reveal() -> void:
+	if is_instance_valid(_soup_fx):
+		_soup_fx.call("finish")
+	if is_instance_valid(_soup_camera):
+		if _soup_camera.is_current() and is_instance_valid(_previous_camera):
+			_previous_camera.make_current()
+		_soup_camera.queue_free()
+		_soup_camera = null
+	_previous_camera = null
+
 func _grant_tent_soup(quiet := false) -> void:
 	if Ch02State.has("ch02.soup_bowl"):
 		return
@@ -1372,10 +1545,28 @@ func _apply_soup_stage() -> void:
 		_:
 			_set_needle(0.5, 0.6)
 			_set_steam(false)
-			_set_lamp(2.2)
+			_set_lamp(1.6)
 
 
 func _sync_visuals() -> void:
+	if Ch02State.has("ch02.soup_done"):
+		_soup_stage = 4
+		Ch02State.soup_phase = 4
+		if is_instance_valid(_pot_lid):
+			_pot_lid.position = _pot_lid_home + Vector3(0.0, 0.0, 0.76)
+			_pot_lid.rotation.x = deg_to_rad(76.0)
+	elif Ch02State.has("ch02.soup_saved"):
+		_soup_stage = 3
+		Ch02State.soup_phase = 3
+		if is_instance_valid(_valve):
+			_valve.restore_closed()
+			_valve.window_open = false
+	elif int(Ch02State.get_flag("ch02.soup_phase_saved", 0)) == 2:
+		_soup_stage = 2
+		Ch02State.soup_phase = 2
+		_backdraft = true
+		if is_instance_valid(_valve):
+			_valve.window_open = true
 	_apply_soup_stage()
 	if bool(Ch02State.get_flag("ch02.tent_seen", false)):
 		if _flap != null:
@@ -1388,8 +1579,18 @@ func _sync_visuals() -> void:
 			_drawer.position.x = _drawer_home.x - 0.46
 		if _recipe_book != null:
 			_recipe_book.visible = true
+	_sync_manuscript_visuals()
 	_refresh_markers()
 	_sync_spot_prompts()
+
+
+func _sync_manuscript_visuals() -> void:
+	var found := Ch02State.manuscript_found()
+	_manuscript_glow_base = 0.72 if found else 1.15
+	if _manuscript_glow != null:
+		_manuscript_glow.emission_energy_multiplier = _manuscript_glow_base
+	if _manuscript_motes != null and is_instance_valid(_manuscript_motes):
+		_manuscript_motes.emitting = true
 
 
 func _set_needle(angle: float, seconds: float) -> void:
@@ -1423,7 +1624,7 @@ func _set_lamp(energy: float) -> void:
 	if _lamp_mesh != null:
 		_lamp_mesh.material_override = _glow(
 			Color(1.0, 0.62, 0.3) if energy > 1.0 else Color(0.5, 0.32, 0.2),
-			2.6 if energy > 1.0 else 0.35)
+			(0.65 if _soup_stage >= 4 else 2.6) if energy > 1.0 else 0.35)
 
 
 func _burst_steam() -> void:
@@ -1436,6 +1637,20 @@ func _burst_steam() -> void:
 	get_tree().create_timer(2.4).timeout.connect(func() -> void:
 		if is_instance_valid(burst):
 			burst.queue_free())
+
+
+func _make_mote_texture() -> GradientTexture2D:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1))
+	grad.set_color(1, Color(1, 1, 1, 0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 32
+	tex.height = 32
+	return tex
 
 
 func _make_steam(at: Vector3, amount: int, size: float) -> CPUParticles3D:
@@ -1490,6 +1705,9 @@ func _process(delta: float) -> void:
 	# 保温灯的呼吸
 	if _lamp_light != null:
 		_lamp_light.light_energy = _lamp_energy * (0.97 + 0.03 * sin(_time * 6.3))
+	# 手稿角上紫符的呼吸微光
+	if _manuscript_glow != null:
+		_manuscript_glow.emission_energy_multiplier = _manuscript_glow_base * (0.9 + 0.12 * sin(_time * 2.6))
 
 
 # ------------------------------------------------------------------ 工具

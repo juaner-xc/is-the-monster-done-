@@ -1,0 +1,104 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/magic_call_ui.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/chapter2/portraits/taotao_magic_call.png" id="2"]
+
+[node name="MagicCallUI" type="CanvasLayer"]
+layer = 170
+process_mode = 3
+script = ExtResource("1")
+
+[node name="DimBackground" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.05, 0.025, 0.015, 0.72)
+mouse_filter = 2
+
+[node name="CallWindow" type="PanelContainer" parent="."]
+anchors_preset = 8
+anchor_left = 0.15
+anchor_top = 0.19
+anchor_right = 0.85
+anchor_bottom = 0.81
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="OrnateFrame" type="VBoxContainer" parent="CallWindow"]
+theme_override_constants/separation = 18
+
+[node name="Header" type="HBoxContainer" parent="CallWindow/OrnateFrame"]
+theme_override_constants/separation = 20
+
+[node name="Title" type="Label" parent="CallWindow/OrnateFrame/Header"]
+size_flags_horizontal = 3
+text = "◇  旧式魔法通讯仪"
+theme_override_font_sizes/font_size = 25
+
+[node name="Status" type="Label" parent="CallWindow/OrnateFrame/Header"]
+text = "◆  水晶连接稳定"
+theme_override_font_sizes/font_size = 17
+
+[node name="Content" type="HBoxContainer" parent="CallWindow/OrnateFrame"]
+size_flags_vertical = 3
+theme_override_constants/separation = 24
+
+[node name="TaoTaoPortrait" type="TextureRect" parent="CallWindow/OrnateFrame/Content"]
+custom_minimum_size = Vector2(260, 260)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.8
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="DialoguePanel" type="PanelContainer" parent="CallWindow/OrnateFrame/Content"]
+size_flags_horizontal = 3
+size_flags_vertical = 3
+size_flags_stretch_ratio = 1.2
+
+[node name="Dialogue" type="VBoxContainer" parent="CallWindow/OrnateFrame/Content/DialoguePanel"]
+theme_override_constants/separation = 14
+
+[node name="CharacterName" type="Label" parent="CallWindow/OrnateFrame/Content/DialoguePanel/Dialogue"]
+text = "陶陶"
+theme_override_font_sizes/font_size = 24
+
+[node name="DialogueText" type="Label" parent="CallWindow/OrnateFrame/Content/DialoguePanel/Dialogue"]
+size_flags_vertical = 3
+autowrap_mode = 3
+vertical_alignment = 1
+theme_override_font_sizes/font_size = 25
+text = ""
+
+[node name="Footer" type="HBoxContainer" parent="CallWindow/OrnateFrame"]
+theme_override_constants/separation = 14
+
+[node name="ContinueHint" type="Label" parent="CallWindow/OrnateFrame/Footer"]
+size_flags_horizontal = 3
+text = "F / 空格 / 左键  继续"
+theme_override_font_sizes/font_size = 17
+
+[node name="HangupButton" type="Button" parent="CallWindow/OrnateFrame/Footer"]
+text = "挂断  Esc"
+custom_minimum_size = Vector2(142, 44)
+focus_mode = 0
+
+[node name="Incoming" type="PanelContainer" parent="."]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -230.0
+offset_top = 28.0
+offset_right = 230.0
+offset_bottom = 105.0
+mouse_filter = 2
+
+[node name="Text" type="Label" parent="Incoming"]
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "◇  陶陶正在联系你  ◇
+F 接听"
+theme_override_font_sizes/font_size = 20
+mouse_filter = 2

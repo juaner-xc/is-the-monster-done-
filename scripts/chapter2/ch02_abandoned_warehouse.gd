@@ -177,32 +177,6 @@ func _light(at: Vector3, color: Color, energy: float, radius: float) -> void:
 	l.shadow_enabled = false
 	add_child(l)
 
-func _sign(at: Vector3, title: String, subtitle: String, yaw: float) -> void:
-	var root := Node3D.new()
-	root.position = at
-	root.rotation.y = yaw
-	add_child(root)
-	_box(root, Vector3(0, 0.67, 0), Vector3(0.17, 1.34, 0.17), _iron, "Post")
-	_box(root, Vector3(0, 1.55, 0), Vector3(3.25, 1.08, 0.14), _dark_wood, "Board")
-	for y in [1.04, 2.06]:
-		_box(root, Vector3(0, y, 0.02), Vector3(3.28, 0.08, 0.19), _iron, "Trim")
-	var l := Label3D.new()
-	l.text = title
-	l.font_size = 44
-	l.pixel_size = 0.0105
-	l.modulate = Color("e7bd80")
-	l.outline_size = 4
-	l.position = Vector3(0, 1.74, 0.09)
-	root.add_child(l)
-	var s := Label3D.new()
-	s.text = subtitle
-	s.font_size = 28
-	s.pixel_size = 0.0085
-	s.modulate = Color("c4ad8d")
-	s.outline_size = 3
-	s.position = Vector3(0, 1.30, 0.09)
-	root.add_child(s)
-
 func _lantern(at: Vector3) -> void:
 	_box(self, at + Vector3(0, 0.46, 0), Vector3(0.17, 0.92, 0.17), _iron, "LampPost")
 	_box(self, at + Vector3(0, 1.14, 0), Vector3(0.38, 0.44, 0.38), _amber, "LampGlass")
@@ -217,34 +191,34 @@ func _build_approach() -> void:
 	for z in [-1.85, 1.85]:
 		_box(self, Vector3(2.48, 0.23, z), Vector3(1.1, 0.35, 0.78), _stone, "BrokenGatePier")
 	_lantern(Vector3(0.0, 0.14, -2.2))
-	_sign(Vector3(2.1, 0.12, -2.0), "旧退货仓库", "右键冰沙弹 / 面团 / 栈道", PI * 0.5)
 	# 入口中断的两股旧窄轨，提示货运曾经跨过熔岩沟。
 	for z in [-0.58, 0.58]:
 		_box(self, Vector3(0.4, 0.17, z), Vector3(4.8, 0.09, 0.08), _iron, "OldRail")
 	for x in [-1.2, -0.2, 0.8, 1.8, 2.8]:
 		_box(self, Vector3(x, 0.138, 0), Vector3(0.15, 0.10, 1.7), _dark_wood, "RailTie")
-	if not Ch02State.has(SYRUP_SUPPLY_FLAG):
-		var supply := InspectPoint.new()
-		supply.name = "CookingSupplies"
-		supply.position = Vector3(0.4, 0.45, 1.72)
-		supply.title = "取用断轨旁的料理补给"
-		add_child(supply)
-		_box(supply, Vector3.ZERO, Vector3(0.74, 0.44, 0.48), _dark_wood, "SupplyCrate")
-		for x in [-0.25, 0.25]:
-			_box(supply, Vector3(x, 0.22, 0.0), Vector3(0.08, 0.035, 0.50), _brass, "CrateBand")
-		supply.action = func(_who: Node):
-			if Ch02State.has(SYRUP_SUPPLY_FLAG):
-				return
-			Ch02State.set_flag(SYRUP_SUPPLY_FLAG, true)
-			var stock := RunState.cooking_inventory
-			stock.add_dish("dish_caramel_oil", 4)
+	var supply := InspectPoint.new()
+	supply.name = "CookingSupplies"
+	supply.position = Vector3(0.4, 0.45, 1.72)
+	supply.title = "取用断轨旁的机关糖浆"
+	add_child(supply)
+	_box(supply, Vector3.ZERO, Vector3(0.74, 0.44, 0.48), _dark_wood, "SupplyCrate")
+	for x in [-0.25, 0.25]:
+		_box(supply, Vector3(x, 0.22, 0.0), Vector3(0.08, 0.035, 0.50), _brass, "CrateBand")
+	supply.action = func(_who: Node):
+		if Ch02State.has(SYRUP_SUPPLY_FLAG) and RunState.cooking_inventory.dish_count(FoodData.SYRUP_TOOL) > 0:
+			_notice("机关糖浆尚有库存。")
+			return
+		var first := not Ch02State.has(SYRUP_SUPPLY_FLAG)
+		Ch02State.set_flag(SYRUP_SUPPLY_FLAG, true)
+		var stock := RunState.cooking_inventory
+		stock.add_dish(FoodData.SYRUP_TOOL, 4)
+		if first:
 			stock.add_dish("ice_shot", 4)
 			stock.add_dish("fire_ring", 2)
-			RunState.save_progress()
-			# 开箱：铁扣弹开的短响，位置取箱体世界坐标（queue_free 前算好）
-			AUDIO.play_3d(self, "clank", supply.global_position, -12.0, 16.0)
-			supply.queue_free()
-			_notice("料理补给已入包 · Tab 装备焦香糖油，右键泼向断轨")
+		RunState.save_progress()
+		# 开箱：铁扣弹开的短响，位置取箱体世界坐标（queue_free 前算好）
+		AUDIO.play_3d(self, "clank", supply.global_position, -12.0, 16.0)
+		_notice("机关糖浆已入包 · Tab 装备糖浆，左键泼向断轨")
 
 func _build_channel() -> void:
 	# 与洞窟原熔岩池共用流动着色材质；低于可行走台面。
@@ -401,7 +375,6 @@ func _build_dough_route() -> void:
 			model.position = -Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z) * model.scale
 		holder.scale = Vector3(0.39, 0.22, 0.39)
 		_dough_visuals.append(holder)
-	_sign(Vector3(0.6, 0.11, 5.25), "发酵面团", "靠近右键 · 爆炒火圈", PI * 0.5)
 	# 面团路线独享的高位卸货窗，落到仓库门廊后可直接取物。
 	_deck(Vector3(-11.7, 0, 4.7), 2.6, 2.9, 1.82, "HighLoadingLedge")
 	_deck(Vector3(-13.5, 0, 4.7), 2.0, 2.9, 1.28, "HighStep2")
@@ -482,7 +455,6 @@ func _build_bypass() -> void:
 		_rock(self, Vector3(x, -0.1, 12.3), Vector3(1.6, 1.0, 1.4), _basalt, i)
 	_lantern(Vector3(-0.1, 0.1, 10.0))
 	_lantern(Vector3(-12.8, 0.14, 10.3))
-	_sign(Vector3(1.45, 0.1, 8.25), "旧栈道", "沿岩壁绕行", PI * 0.5)
 
 func _build_warehouse() -> void:
 	_deck(Vector3(-19.0, 0, 0), 16.0, 13.0, 0.25, "WarehouseFoundation")
@@ -522,7 +494,6 @@ func _build_warehouse() -> void:
 	for i in 3:
 		var x := -25.0 + float(i) * 2.15
 		_box(self, Vector3(x, 5.02, 3.35), Vector3(2.18, 0.13, 6.3), _iron, "BrokenRoof", false, Vector3(0.15, 0, 0))
-	_wall_title()
 	_lantern(Vector3(-12.0, 0.28, -2.5))
 	_lantern(Vector3(-25.3, 0.28, -4.5))
 	_light(Vector3(-20.0, 3.4, 0), Color(0.94, 0.61, 0.36), 2.7, 14.0)
@@ -549,17 +520,6 @@ func _build_warehouse() -> void:
 	tag.outline_size = 4
 	add_child(tag)
 
-func _wall_title() -> void:
-	var title := Label3D.new()
-	title.text = "旧 退 货 仓"
-	title.font_size = 57
-	title.pixel_size = 0.013
-	title.modulate = Color("d4a66c")
-	title.outline_size = 6
-	title.position = Vector3(-10.8, 5.55, 0)
-	title.rotation.y = PI * 0.5
-	add_child(title)
-
 func _shelf(at: Vector3) -> void:
 	for x in [-2.2, 2.2]:
 		for z in [-0.45, 0.45]:
@@ -578,16 +538,8 @@ func _crate(at: Vector3, size: float, yaw: float) -> void:
 	_box(root, Vector3(0, size * 0.51, 0), Vector3(size * 0.14, 0.04, size), _iron, "Band")
 
 func _build_rewards() -> void:
-	for spec in [["snow_cream", Vector3(-18, 0.55, -2.9)], ["winter_honey", Vector3(-22.3, 0.55, 3.2)], ["chocolate", Vector3(-20.4, 0.55, -3.3)]]:
-		var ingredient := CaveIngredient.new()
-		ingredient.name = "WarehouseIngredient_" + str(spec[0])
-		ingredient.ingredient_id = str(spec[0])
-		ingredient.flag_key = "ch02.side_warehouse_ingredient_" + str(spec[0])
-		ingredient.position = spec[1]
-		add_child(ingredient)
-		ingredient.picked_up.connect(func(id: String):
-			AUDIO.play_3d(self, "plate_clink", ingredient.global_position, -11.0, 14.0)
-			_notice("拾取 " + FoodData.ingredient_name(id)))
+	# 这里原本摆着雪绒奶油、冬藏蜜糖、巧克力三份「旧仓存货」——都是第一章的料。
+	# 按设计文档 §9.5，火山层不该出现它们，所以只留卷宗类奖励（黄金食谱残页 / 运输记录）。
 	var paper := _glow(Color("dfc78f"), Color("9a672f"), 0.23)
 	var gold := _glow(Color("f5cb65"), Color("ebae37"), 0.65)
 	_make_document(Vector3(-24.4, 0.98, -0.5), "拾取金箔残页", GOLD_FLAG, gold, [
@@ -663,8 +615,11 @@ func _process(delta: float) -> void:
 		loader.setup(player, 78.0, 2.4, "cargo_loader")
 		loader.set_home()
 		# 搬运机倒下时铁壳砸地；用信号里的死亡坐标，不依赖节点还活着
-		loader.killed.connect(func(_exp: int, at: Vector3, _boss: bool) -> void:
-			AUDIO.play_3d(self, "clank", at, -8.0, 30.0))
+		loader.killed.connect(func(exp: int, at: Vector3, _boss: bool) -> void:
+			AUDIO.play_3d(self, "clank", at, -8.0, 30.0)
+			var magic := get_tree().get_first_node_in_group("chapter_two_magic_hud")
+			if is_instance_valid(magic):
+				magic.award_enemy_magic(maxi(12, exp)))
 	if _ice_left > 0.0:
 		_ice_left = maxf(0.0, _ice_left - delta)
 		if _ice_left <= 0.0:
@@ -719,7 +674,6 @@ func _build_hidden_loading_tunnel() -> void:
 	_box(self, Vector3(-28.0, 6.10, 14.7), Vector3(12.1, 0.52, 5.0), _basalt, "TunnelCeiling", true)
 	_box(self, Vector3(-22.3, 4.45, 14.7), Vector3(0.7, 2.6, 4.4), _stone, "FountainLintel", true)
 	_lantern(Vector3(-20.7, 0.18, 12.1))
-	_sign(Vector3(-21.0, 0.18, 16.6), "旧卸货通道", "冰沙弹冷却喷泉", PI * 0.5)
 
 	_fountain = _box(self, Vector3(-22.8, 1.64, 14.7), Vector3(0.62, 3.05, 4.12), MAT.lava_fall(), "LavaFountain", true) as StaticBody3D
 	# 从地槽升起的一排喷柱。碰撞挡住整片门洞，避免从喷柱之间穿过。
@@ -797,7 +751,6 @@ func _build_frozen_lift() -> void:
 	_box(self, brake, Vector3(0.68, 1.25, 0.48), _iron, "LiftBrake")
 	for i in 5:
 		_rock(_lift_ice, Vector3(0.11 + 0.14 * (i % 2), -0.44 + i * 0.23, 0.03), Vector3(0.61, 0.46, 0.71), _ice, i * 0.38)
-	_sign(Vector3(-25.10, 0.2, 16.72), "冻结的货梯", "靠近右键 · 爆炒火圈", PI * 0.5)
 	_lift_brake_heat = HeatTarget.new()
 	_lift_brake_heat.name = "LiftHeatTarget"
 	_lift_brake_heat.position = brake
@@ -820,15 +773,8 @@ func _build_frozen_lift() -> void:
 	_lift_call.remove_from_group("interactable")
 	_lantern(Vector3(-33.25, 3.8, 15.9))
 
-	var supplies := CaveIngredient.new()
-	supplies.name = "UpperShelfButter"
-	supplies.ingredient_id = "butter"
-	supplies.flag_key = "ch02.hidden_lift_butter"
-	supplies.position = Vector3(-32.5, 4.13, 14.7)
-	add_child(supplies)
-	supplies.picked_up.connect(func(id: String):
-		AUDIO.play_3d(self, "plate_clink", supplies.global_position, -11.0, 14.0)
-		_notice("拾取 " + FoodData.ingredient_name(id)))
+	# 上层货架原本藏着一块黄油（第一章食材），已按 §9.5 移出；
+	# 这层改成纯探索奖励，物件本身（货架、灯、升降台）不动。
 
 func _thaw_lift() -> void:
 	_lift_ice.hide()

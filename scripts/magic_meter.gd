@@ -4,6 +4,9 @@ var _level: Label
 var _count: Label
 var _bar: ProgressBar
 var _snow_row := false
+var _gain_tween: Tween
+var _current := 0
+var _needed := 35
 
 
 func _ready() -> void:
@@ -43,10 +46,26 @@ func _ready() -> void:
 
 
 func update_magic(current: int, needed: int, level: int) -> void:
+	_current = current
+	_needed = needed
 	_level.text = ("✧  魔力 %d 级" if _snow_row else "✧  魔力  Lv.%d") % level
 	_count.text = "%d / %d" % [mini(current, needed), needed]
 	_bar.max_value = needed
 	_bar.value = current
+
+
+func flash_gain(amount: int) -> void:
+	if _gain_tween != null and _gain_tween.is_valid():
+		_gain_tween.kill()
+	_count.text = "+%d 魔力" % amount
+	_count.modulate = Color("f7dd96")
+	_bar.modulate = Color("f7dd96")
+	_gain_tween = create_tween()
+	_gain_tween.tween_interval(0.65)
+	_gain_tween.tween_property(_bar, "modulate", Color.WHITE, 0.25)
+	_gain_tween.tween_callback(func() -> void:
+		_count.modulate = Color.WHITE
+		_count.text = "%d / %d" % [mini(_current, _needed), _needed])
 
 
 func use_snow_row() -> void:

@@ -8,7 +8,12 @@ const FLAME = preload("res://shaders/final_magic_flame.gdshader")
 const FLAME_TEX = preload("res://assets/vfx/projectile01/Flame01.png")
 const FLARE = preload("res://assets/vfx/projectile02/Flare02.png")
 const SMOKE = preload("res://assets/vfx/steam/smoke_05.png") # Kenney CC0
-const IMPACT = preload("res://scripts/impact_ring_3d.gd")
+# Godot 4 Free VFX (MIT) — local EDGEFLUX and PYROLUX addons.
+const EDGE_HIT = preload("res://addons/edgeflux_fx/nodes_3d/edgeflux_hit_3d.gd")
+const EDGE_SLASH = preload("res://addons/edgeflux_fx/nodes_3d/edgeflux_slash_3d.gd")
+const EDGE_PALETTE = preload("res://addons/edgeflux_fx/core/edgeflux_palette.gd")
+const PYRO_BLAST = preload("res://addons/pyrolux_fx/nodes_3d/pyrolux_explosion_3d.gd")
+const PYRO_PALETTE = preload("res://addons/pyrolux_fx/core/pyrolux_palette.gd")
 const BOLT = preload("res://addons/arcflux_fx/nodes_3d/arcflux_bolt_3d.gd")
 const PALETTE = preload("res://addons/arcflux_fx/core/arcflux_palette.gd")
 const ICE = preload("res://addons/glacilux_fx/nodes_3d/glacilux_impact_3d.gd")
@@ -132,28 +137,108 @@ static func ice(parent: Node3D, at: Vector3) -> void:
 	parent.add_child(effect)
 	effect.burst_at(at)
 
+static func _edge_palette(tint: Color) -> Resource:
+	var pal := EDGE_PALETTE.new()
+	pal.core_color = tint.lightened(0.55)
+	pal.glow_color = tint
+	pal.tail_color = tint.darkened(0.55)
+	pal.spark_color = tint.lightened(0.3)
+	pal.light_color = tint
+	pal.core_energy = 2.2
+	pal.glow_energy = 1.3
+	return pal
+
+# The effects are world-space, visual-only and automatically free after playback.
+static func hit_spark(parent: Node3D, at: Vector3, tint: Color, size_ := 1.2, normal := Vector3.UP) -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(parent.get_meta("_banquet_hit_fx_time", -9999)) < 120: return
+	parent.set_meta("_banquet_hit_fx_time", now)
+	var hit := EDGE_HIT.new()
+	hit.name = "BanquetVFXHit"
+	hit.top_level = true
+	hit.light_enabled = false
+	hit.autoplay = false
+	hit.free_when_finished = true
+	hit.style = 3 # MAGIC
+	hit.size = size_
+	hit.spark_count = 18
+	hit.palette = _edge_palette(tint)
+	parent.add_child(hit)
+	hit.hit(at, normal)
+
+static func arc_slash(parent: Node3D, at: Vector3, yaw: float, radius: float, tint: Color, spin := false) -> void:
+	var slash := EDGE_SLASH.new()
+	slash.name = "BanquetVFXSlash"
+	slash.top_level = true
+	slash.light_enabled = false
+	slash.autoplay = false
+	slash.free_when_finished = true
+	slash.shape = 2 if spin else 0 # SPIN / CRESCENT
+	slash.radius = radius
+	slash.arc_degrees = 155.0
+	slash.duration = 0.38
+	slash.band = maxf(0.55, radius * 0.32)
+	slash.thickness = 1.25
+	slash.trail_length = 0.95
+	slash.edge_width = 0.12
+	slash.streaks = 0.75
+	slash.dissolve = 0.45
+	slash.palette = _edge_palette(tint)
+	parent.add_child(slash)
+	slash.global_position = at
+	slash.global_rotation.y = yaw
+	slash.slash()
+
+static func _explosion(parent: Node3D, at: Vector3, tint: Color, radius: float) -> void:
+	# Limit simultaneous explosions for Compatibility / integrated GPUs.
+	var active := 0
+	for child in parent.get_children():
+		if child.has_meta("_banquet_blast"): active += 1
+	if active >= 4: return
+	var pal := PYRO_PALETTE.new()
+	pal.cool = tint.darkened(0.48)
+	pal.hot = tint
+	pal.core = tint.lightened(0.7)
+	pal.smoke = Color(tint.darkened(0.76), 0.65)
+	pal.light = tint
+	pal.emission = 1.7
+	var boom := PYRO_BLAST.new()
+	boom.name = "BanquetVFXBlast"
+	boom.set_meta("_banquet_blast", true)
+	boom.top_level = true
+	boom.light_enabled = false
+	boom.autoplay = false
+	boom.free_when_done = true
+	boom.style = 0 # GROUND
+	boom.radius = clampf(radius * 0.75, 0.6, 3.2)
+	boom.fireball = 16
+	boom.smoke = 6
+	boom.smoke_time = 0.65
+	boom.smoke_opacity = 0.35
+	boom.sparks = 12
+	boom.debris = 0
+	boom.dust = false
+	boom.shockwave = true
+	boom.scorch = false
+	boom.burn_time = 0.22
+	boom.palette = pal
+	parent.add_child(boom)
+	boom.explode_at(at)
+
 static func burst(parent: Node3D, at: Vector3, tint: Color, radius: float) -> void:
+	# Keep the existing sigil as a readable indication of the impact area.
+	# Only replace the old geometric impact ring and flash, not gameplay.
 	var root := Node3D.new()
+	root.name = "BanquetImpactSigil"
 	parent.add_child(root)
-	root.top_level=true
-	root.global_position=at
-	var mark := sigil(root,maxf(radius,0.7),tint,Vector3(0,-0.02,0))
-	var g := glow(root,Vector3.UP*0.5,radius*1.7,Color(tint,0.75))
-	motes(root,Vector3.UP*0.4,tint,0.18,26,true)
-	var shock := IMPACT.new()
-	shock.radius=0.5
-	shock.expand=radius/0.5
-	shock.color=tint
-	shock.echo_ring=0.4
-	root.add_child(shock)
-	shock.burst(at)
+	root.top_level = true
+	root.global_position = at
+	var mark := sigil(root, maxf(radius, 0.7), tint, Vector3(0, -0.02, 0))
+	_explosion(parent, at, tint, radius)
 	var anim := root.create_tween().set_parallel(true)
-	anim.tween_property(mark,"scale",Vector3.ONE*1.28,0.52)
-	anim.tween_property(mark.material_override,"shader_parameter/strength",0.0,0.65)
-	anim.tween_property(g,"scale",Vector3.ONE*1.7,0.38)
-	anim.tween_property(g.material_override,"albedo_color:a",0.0,0.45)
-	anim.chain().tween_interval(1.0)
-	anim.tween_callback(root.queue_free)
+	anim.tween_property(mark, "scale", Vector3.ONE * 1.12, 0.52)
+	anim.tween_property(mark.material_override, "shader_parameter/strength", 0.0, 0.65)
+	anim.chain().tween_callback(root.queue_free)
 
 static func aura(parent: Node3D) -> Node3D:
 	var root := Node3D.new()

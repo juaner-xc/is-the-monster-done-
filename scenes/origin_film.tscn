@@ -1,5 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 [ext_resource type="Script" path="res://scripts/origin_film.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/Audio/Voice/Naiwa/rift_my_pot.res" id="2_voice"]
 [node name="OriginFilm" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -8,3 +9,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
+
+[node name="PotVoice" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("2_voice")
+volume_db = 0.0

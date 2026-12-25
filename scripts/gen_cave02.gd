@@ -1704,58 +1704,6 @@ func _build_scene(rng: RandomNumberGenerator) -> Node3D:
 		_save_mesh(_build_pan(), "kitchenware_pan"),
 		_save_mesh(_build_crate(21), "kitchenware_crate"),
 		_save_mesh(_build_barrel(), "kitchenware_barrel")]
-	# 熔岩灶台：当前阶段只作场景装置（视觉 + 碰撞），不挂交互脚本、不做料理
-	var station_pos := Vector3(4.5, _terrain_height(4.5, -3.5), -3.5)
-	var station := Node3D.new()
-	station.name = "Stove_CookingStation"
-	# 略微下沉，让基石坐进地面而不是浮在坡上
-	station.position = station_pos - Vector3(0.0, 0.08 * STOVE_SCALE, 0.0)
-	station.rotation.y = -0.6
-	station.scale = Vector3.ONE * STOVE_SCALE
-	kitchen.add_child(station)
-	var station_mesh := MeshInstance3D.new()
-	station_mesh.name = "StoveBody"
-	station_mesh.mesh = stove_mesh
-	station_mesh.material_override = _mats["mat_stone"]
-	station.add_child(station_mesh)
-	var station_body := _static_body("StoveCollision")
-	station.add_child(station_body)
-	var station_shape := BoxShape3D.new()
-	station_shape.size = Vector3(1.3, 1.1, 1.0)
-	var station_cs := CollisionShape3D.new()
-	station_cs.name = "StoveShape"
-	station_cs.shape = station_shape
-	station_cs.position = Vector3(0.0, 0.55, 0.0)
-	station_body.add_child(station_cs)
-	var station_pot := MeshInstance3D.new()
-	station_pot.name = "Pot"
-	station_pot.mesh = utensil_meshes[0] as ArrayMesh
-	station_pot.material_override = _mats["mat_metal"]
-	station_pot.position = Vector3(0.0, 0.88, 0.1)
-	station.add_child(station_pot)
-	var station_iron := MeshInstance3D.new()
-	station_iron.name = "IronGrate"
-	station_iron.mesh = stove_iron_mesh
-	station_iron.material_override = _mats["mat_metal"]
-	station.add_child(station_iron)
-	var station_ember := MeshInstance3D.new()
-	station_ember.name = "Ember"
-	station_ember.mesh = stove_ember_mesh
-	station_ember.material_override = _mats["mat_ember"]
-	station.add_child(station_ember)
-	# 炉口的暖光：范围小、无阴影，只把灶台前一小圈地面和石面照亮
-	var stove_fire := OmniLight3D.new()
-	stove_fire.name = "StoveFire"
-	stove_fire.light_color = Color(1.0, 0.68, 0.40)
-	stove_fire.light_energy = 1.4
-	stove_fire.omni_range = 5.0
-	stove_fire.omni_attenuation = 1.6
-	stove_fire.shadow_enabled = false
-	stove_fire.position = Vector3(0.0, 0.34, 0.70)
-	station.add_child(stove_fire)
-	# 灶台 1.5 倍后含柴堆的占地半径约 1.7，石头按"中心距 > 自身半径 + 1.7"才不会插进来
-	used.append([station_pos, 1.7 * STOVE_SCALE])
-
 	var broken := Node3D.new()
 	broken.name = "Stove_Broken_01"
 	var bp := _free_spot(rng, 14.0, 40.0, used, 4.0)

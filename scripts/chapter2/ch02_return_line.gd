@@ -143,14 +143,10 @@ func setup(notice: Callable) -> void:
 
 
 func _process(_delta: float) -> void:
-	var open := Ch02State.has("ch02.boss_down")
-	visible = open
+	visible = Ch02State.has("ch02.boss_down")
 	for target in [_cart_point, _switch_point]:
-		if open and not target.is_in_group("interactable"):
-			target.add_to_group("interactable")
-		elif not open and target.is_in_group("interactable"):
+		if target.is_in_group("interactable"):
 			target.remove_from_group("interactable")
-
 
 func _cart_prompt() -> String:
 	return "按 [F] 检查返程空车" if not Ch02State.has("player_has_golden_fragment") else "按 [F] 查看空车的槽印"

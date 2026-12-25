@@ -8,8 +8,10 @@ extends "res://scripts/chapter2/ch02_terrace_base.gd"
 ##     · 接入备用小灶  → 灶台亮起、居民搬锅过来（建立火山供餐）
 ## 结果必须**在场景里看得见**，不能只弹个窗。
 
+const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 const CHOICE_UI := "res://scripts/chapter2/ch02_choice_ui.gd"
+const SUPPLY_CACHE := preload("res://scripts/chapter2/ch02_supply_cache.gd")
 const HEARTH_OFFSETS := [-8.0, 0.0, 8.0]
 
 var _flames: Array[Node3D] = []
@@ -74,17 +76,54 @@ func _build() -> void:
 	_build_palace_windows()
 	_build_decor()
 	_build_arcade_pass()
-	_build_split_device()
-	_build_lunch_point()
-	_build_clean_point()
-	_build_fuel_point()
+	_build_story_record()
 	_build_lighting()
-	_build_choice_ui()
 	_build_photo_ui()
 	_apply_state()
 
 
 # ------------------------------------------------------------------ 地面
+var _story_record: Node3D
+
+func _build_story_record() -> void:
+	var gear := preload("res://scripts/chapter2/ch02_return_line.gd")
+	_story_record = gear.point(self, "KitchenStoryRecord", center + Vector3(0.0, 0.95, 4.8),
+		func() -> String: return "按 [F] 查看 W-C073 货单与研究记录" if not Ch02State.has("ch02.kitchen_record_read") else "按 [F] 重阅 W-C073 货单",
+		_read_story_record)
+	_story_record.interact_range = 3.2
+	gear.box(_story_record, Vector3(1.35, 0.1, 0.85), Vector3(0,-0.12,0), MAT.wood())
+	gear.box(_story_record, Vector3(0.12, 0.85, 0.12), Vector3(-0.48,-0.57,0), MAT.dark_wood())
+	gear.box(_story_record, Vector3(0.12, 0.85, 0.12), Vector3(0.48,-0.57,0), MAT.dark_wood())
+	gear.paper(_story_record, Vector3(0,0,0), true)
+	var label := Label3D.new()
+	label.text = "W-C073 · 研究记录"
+	label.position.y = 0.6
+	label.font_size = 34
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_story_record.add_child(label)
+
+func _read_story_record() -> void:
+	if not Ch02State.has("ch02.area_transport"):
+		announce("先帮陶陶恢复运输站。")
+		return
+	if not Ch02Objective.warehouse_ready():
+		announce("先到原料仓库调查 W-C073、旧签收文件，并拾取一种食材。")
+		return
+	var hub := get_tree().get_first_node_in_group("ch02_story_hub")
+	if hub == null or hub.call("is_story_ui_open"):
+		return
+	if Ch02State.has("ch02.kitchen_record_read"):
+		hub.call("_start_dialogue", Ch02Lines.kitchen_discovery(), "", "remote")
+		return
+	if not RunState.has_item("ch02_wc073_manifest"):
+		RunState.give_item("ch02_wc073_manifest")
+	RunState.save_progress()
+	Ch02State.set_flag("player_has_transport_record", true)
+	Ch02State.set_flag("ch02.golden_learned", true)
+	_apply_state()
+	hub.call("_start_dialogue", Ch02Lines.kitchen_discovery(), "ch02.kitchen_record_read", "remote")
+
+
 func _build_floor() -> void:
 	# 湿石地面：颜色压到深灰，粗糙度降下来，火光才会在地上拉出长反光。
 	var floor_size := Vector3(26.0, 0.4, 16.0) if compact_floor else Vector3(28.0, 0.4, 20.0)
@@ -569,10 +608,50 @@ func _build_prep_row() -> void:
 	# 料理台就架在右边这口灶眼上：全程唯一一处「拿料就能做」的灶。
 	_build_cooking_station(hob_x + 0.30, z0)
 	# 台前地上两只筐：居民先把料搁在这儿，等人来备餐
-	_add_ingredient_spot("sugar", Vector3(x0 + 3.0, center.y + 0.7, z0 + 1.15),
-			"ch02.ing_kitchen_sugar")
-	_add_ingredient_spot("cream", Vector3(x0 + 4.6, center.y + 0.7, z0 + 1.15),
-			"ch02.ing_kitchen_cream")
+	# （原先这里放的是糖和奶油，属于第一章食材，已按设计文档 §9.5 移出火山层）
+	# 火山篇的主食筐：米、蛋、玉米、咖喱粉摆在灶台前沿，可做玉米饼或咖喱饭。
+	# 其余食材按路线散在仓库、运输站货斗与陶陶餐车，见 ch02_terrace_b.gd 与 volcano_cave.gd。
+	# 陶封备料坛：米和咖喱粉封在坛里，坛口是火山灰釉，手指抠不开。
+	# 灶膛还有气的时候，空锅左键的一记爆炒火圈能把它烤裂——把战斗料理真正用在探索上。
+	# 米、咖喱粉仍是原来的节点和落点，开坛后才回到灶前；蛋和玉米照旧摆在筐里。
+	var jar := SUPPLY_CACHE.new()
+	jar.name = "KitchenSealedJar"
+	jar.cache_id = "ch02.cache_kitchen_jar"
+	jar.title = "陶封坛"
+	jar.visual_kind = "jar"
+	jar.interact_range = 2.45
+	jar.burn_to_open = true
+	jar.opened_flag = "ch02.cache_kitchen_jar"
+	jar.fire_prompt = "空锅爆炒 · 烤开陶坛"
+	jar.locked_lines = [
+		{"who": "", "text": "坛口封着灰釉。空锅爆炒，用火圈烤开。"},
+	]
+	jar.open_lines = [
+		{"who": "", "text": "陶封裂开，米香混着咖喱香，一起涌出来。坛底沉着米和咖喱粉。"},
+		{"who": "", "text": "油纸背面：「备用的，别告诉查账的。」"},
+	]
+	jar.reward_dishes = {"dish_pizza": 2}
+	jar.notice_text = "已取出：米、咖喱粉、披萨×2"
+	jar.position = Vector3(x0 + 1.0, center.y, z0 + 3.45)
+	add_child(jar)
+	jar.add_ingredient("rice", "ch02.ing_stove_rice",
+			Vector3(x0 + 2.0, center.y + 0.7, z0 + 2.85))
+	jar.add_ingredient("curry", "ch02.ing_stove_curry",
+			Vector3(x0 + 7.1, center.y + 0.7, z0 + 2.85))
+
+	var staples := ["egg", "corn"]
+	for i in staples.size():
+		var raw: String = staples[i]
+		_add_ingredient_spot(raw, Vector3(x0 + 3.7 + 1.7 * float(i), center.y + 0.7, z0 + 2.85),
+				"ch02.ing_stove_" + raw)
+	# 灶边再加一份面包与奶酪：披萨是「面包 + 奶酪」，而这两样原本只在仓库台地 B。
+	# 远程弹药必须能在有灶的地方做出来，否则玩家得跑 40 米拿料再折回来，远程路线等于断了。
+	# 这两样允许在两处出现（仓库冷藏箱 + 厨房灶边），其余食材仍然各一处。
+	for i in 2:
+		var extra: String = String(["bread", "cheese"][i])
+		_add_ingredient_spot(extra,
+				Vector3(x0 + 3.0 + 1.5 * float(i), center.y + 0.7, z0 + 3.65),
+				"ch02.ing_stove_" + extra)
 
 	# 台面陈设：案板、蔬菜、陶罐、香料罐
 	_deco_box(Vector3(0.95, 0.05, 0.55), Vector3(x0 + 2.95, center.y + 1.03, z0 + 0.10),
@@ -620,7 +699,13 @@ func _build_cooking_station(x: float, z: float) -> void:
 	_cooking_station = CookingStation.new()
 	_cooking_station.name = "KitchenCookingStation"
 	_cooking_station.station_name = "备用小灶"
+	_cooking_station.use_recipe_book = true
 	_cooking_station.interact_range = 3.2
+	# 这台是架在上面已经搭好的右灶眼上的：不要自己再砌一座灶、再冒一份蒸汽，
+	# 只留悬浮标签——「两台灶眼哪台能按 F」靠它区分。
+	_cooking_station.build_prop = false
+	_cooking_station.show_steam = false
+	_cooking_station.show_ring = false
 	_cooking_station.position = Vector3(x, center.y + 1.05, z)
 	add_child(_cooking_station)
 
@@ -1187,7 +1272,7 @@ func _add_herb_bundle(pos: Vector3, s: float) -> void:
 			mi.name = "Herb"
 
 
-func _add_pipe(from: Vector3, to: Vector3, r: float, mat: Material) -> void:
+func _add_pipe(from: Vector3, to: Vector3, r: float, mat: Material, parent: Node = null) -> void:
 	var d := to - from
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -1198,7 +1283,7 @@ func _add_pipe(from: Vector3, to: Vector3, r: float, mat: Material) -> void:
 	mi.position = (from + to) * 0.5
 	mi.material_override = mat
 	mi.quaternion = Quaternion(Vector3.UP, d.normalized())
-	add_child(mi)
+	(parent if parent != null else self).add_child(mi)
 
 
 func _add_banner(x: float, y: float, z: float, w: float, h: float, col: Color) -> void:
@@ -1259,11 +1344,16 @@ func _build_decor() -> void:
 	_deco_box(Vector3(8.4, 0.025, 2.6), Vector3(center.x + 8.3, center.y + 0.05, center.z), rug)
 	_deco_box(Vector3(8.4, 0.03, 3.1), Vector3(center.x, center.y + 0.055, center.z + 2.55), rug)
 	# 桌面吊灯：细铁环 + 八根辐条 + 黄铜烛杯，从屋顶垂链下来
+	# 全部零件挂在 Chandelier 节点下：它是「从屋顶吊下来的一件东西」，
+	# 和「头顶横着一块板」不是一回事，自检按这个名字把它排除掉。
 	var ring_y := center.y + 3.70
 	var gold := Ch02Materials.brass()
 	var iron := Ch02Materials.iron(Color(0.13, 0.12, 0.11))
 	var cx0 := center.x
 	var cz0 := center.z + 0.35
+	var chandelier := Node3D.new()
+	chandelier.name = "Chandelier"
+	add_child(chandelier)
 	var ring := MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 1.46
@@ -1273,29 +1363,32 @@ func _build_decor() -> void:
 	ring.mesh = tm
 	ring.position = Vector3(cx0, ring_y, cz0)
 	ring.material_override = iron
-	add_child(ring)
-	_deco_cyl(0.20, 0.26, 0.22, Vector3(cx0, ring_y, cz0), gold)
-	_deco_sphere(0.16, Vector3(cx0, ring_y - 0.20, cz0), gold, Vector3(1.0, 0.8, 1.0))
-	_deco_cyl(0.02, 0.10, 0.30, Vector3(cx0, ring_y - 0.42, cz0), gold)
-	_deco_sphere(0.07, Vector3(cx0, ring_y - 0.58, cz0), gold)
+	chandelier.add_child(ring)
+	_deco_cyl(0.20, 0.26, 0.22, Vector3(cx0, ring_y, cz0), gold, Vector3.ZERO, chandelier)
+	_deco_sphere(0.16, Vector3(cx0, ring_y - 0.20, cz0), gold, Vector3(1.0, 0.8, 1.0), chandelier)
+	_deco_cyl(0.02, 0.10, 0.30, Vector3(cx0, ring_y - 0.42, cz0), gold, Vector3.ZERO, chandelier)
+	_deco_sphere(0.07, Vector3(cx0, ring_y - 0.58, cz0), gold, Vector3.ONE, chandelier)
 	for i in 8:
 			var a := TAU * float(i) / 8.0
 			var ex := cx0 + cos(a) * 1.48
 			var ez := cz0 + sin(a) * 1.48
 			_add_pipe(Vector3(cx0 + cos(a) * 0.22, ring_y, cz0 + sin(a) * 0.22),
-				Vector3(ex, ring_y, ez), 0.018, iron)
-			_deco_sphere(0.05, Vector3(cx0 + cos(a) * 0.95, ring_y + 0.03, cz0 + sin(a) * 0.95), gold)
-			_deco_cyl(0.10, 0.08, 0.05, Vector3(ex, ring_y + 0.06, ez), gold)
-			_deco_cyl(0.04, 0.05, 0.24, Vector3(ex, ring_y + 0.20, ez), _mat(Color(0.88, 0.84, 0.72), 0.5))
+				Vector3(ex, ring_y, ez), 0.018, iron, chandelier)
+			_deco_sphere(0.05, Vector3(cx0 + cos(a) * 0.95, ring_y + 0.03, cz0 + sin(a) * 0.95), gold,
+				Vector3.ONE, chandelier)
+			_deco_cyl(0.10, 0.08, 0.05, Vector3(ex, ring_y + 0.06, ez), gold, Vector3.ZERO, chandelier)
+			_deco_cyl(0.04, 0.05, 0.24, Vector3(ex, ring_y + 0.20, ez),
+				_mat(Color(0.88, 0.84, 0.72), 0.5), Vector3.ZERO, chandelier)
 			_deco_cyl(0.006, 0.03, 0.12, Vector3(ex, ring_y + 0.36, ez),
-				_emit(Color(1.0, 0.66, 0.28), 3.6, Color(1.0, 0.6, 0.2)))
+				_emit(Color(1.0, 0.66, 0.28), 3.6, Color(1.0, 0.6, 0.2)), Vector3.ZERO, chandelier)
 	# 三条吊链挂到屋顶
 	var ceiling_y := center.y + 8.30
 	for i in 3:
 			var a2 := TAU * float(i) / 3.0 + 0.52
 			_add_pipe(Vector3(cx0 + cos(a2) * 1.05, ring_y + 0.02, cz0 + sin(a2) * 1.05),
-				Vector3(cx0 + cos(a2) * 0.18, ceiling_y, cz0 + sin(a2) * 0.18), 0.012, iron)
-	_deco_cyl(0.16, 0.22, 0.06, Vector3(cx0, ceiling_y, cz0), gold)
+				Vector3(cx0 + cos(a2) * 0.18, ceiling_y, cz0 + sin(a2) * 0.18), 0.012, iron,
+				chandelier)
+	_deco_cyl(0.16, 0.22, 0.06, Vector3(cx0, ceiling_y, cz0), gold, Vector3.ZERO, chandelier)
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(center.x, ring_y + 0.35, center.z + 0.35)
 	lamp.light_color = Color(1.0, 0.72, 0.44)
@@ -1691,7 +1784,7 @@ func _on_branch_chosen(id: String) -> void:
 
 ## 状态必须落在场景里：火焰开关、居民搬锅
 func _apply_state() -> void:
-	var supply := Ch02State.has("volc_workshop_supply_ready") or Ch02State.has("ch02.fuel_delivered")
+	var supply := Ch02State.has("ch02.area_transport") or Ch02State.has("volc_workshop_supply_ready") or Ch02State.has("ch02.fuel_delivered")
 	for flame in _flames:
 			flame.visible = supply
 	if _cooking_station != null:

@@ -24,6 +24,7 @@ const TOWN_ENTRANCE := Vector3(-2, 0, 73)
 const SNOWFIELD_WIND_DB := -17.0
 const TOWN_WIND_DB := -43.0
 const WIND_FADE_DB_PER_SECOND := 34.0
+const SPRING_PATH := preload("res://scripts/spring_stone_path.gd").ROUTE
 const MAIN_PATH: Array[Vector3] = [
 	Vector3(15.6, 0, 15), Vector3(22, 0, 17), Vector3(30, 0, 15), Vector3(31, 0, 5), KEY,
 	Vector3(48, 0, -47), Vector3(72, 0, -65), Vector3(78, 0, -96),
@@ -80,7 +81,7 @@ func _ready() -> void:
 		if key_site != null:
 			var key_at: Vector3 = key_site.castle_key_target()
 			streamer.no_spawn_zones.append(Vector3(key_at.x, key_at.z, 5.0))
-		for path in [MAIN_PATH, PASS_PATH, TOWN_PATH, DINING_TOWN_PATH]:
+		for path in [MAIN_PATH, PASS_PATH, TOWN_PATH, DINING_TOWN_PATH, SPRING_PATH]:
 			for i in range(path.size() - 1):
 				var a: Vector3 = path[i]
 				var b: Vector3 = path[i + 1]
@@ -149,6 +150,10 @@ func _process(delta: float) -> void:
 	_map_board_prompt.text = "F · 查看雪原地图" if RunState.has_snow_hall_route_clue() else "F · 比对旧运输路线图"
 	_update_curio_caches(p)
 	in_town = is_town_position(p)
+	# A valid physical arrival (including a deer ride) also fulfils the town objective.
+	if in_town and RunState.windward_stage == 1 and not RunState.has_item("_dounai_cook_pending") and not RunState.has_reached_dounai_town() and not _game.player.has_meta("dounai_flight") and _game.player.is_on_floor() and not get_tree().paused and not _game.startup_initializing:
+		RunState.mark_dounai_town_arrived()
+		_game.hud.show_notice("已抵达圣诞小镇 · 前往雪夜奇物当铺购买热弹")
 	var wind_target := TOWN_WIND_DB if in_town or _game.cinematic_entry or _game.shelter_active else SNOWFIELD_WIND_DB
 	_snowstorm.volume_db = move_toward(_snowstorm.volume_db, wind_target, WIND_FADE_DB_PER_SECOND * delta)
 	if in_town and not _game.player.has_meta("snow_town_safe"):
@@ -224,7 +229,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if p.distance_to(_map_board.global_position) < MAP_BOARD_REACH:
 		if not RunState.magic_recipe_received:
 			_game.hud.show_notice("先到冰堡找豆奶，问问旧运输线。")
-		elif not RunState.has_snow_hall_route_clue():
+		elif not RunState.has_item("_snow_hall_route_matched"):
 			_hall_puzzle.compare()
 		else:
 			_game.open_snow_route_map()

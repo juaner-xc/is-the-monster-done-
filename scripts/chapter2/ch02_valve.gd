@@ -1,9 +1,11 @@
 class_name Ch02Valve
 extends Node3D
 ## 通用阀门：运输站的喷气阀、Boss 战的两个场边阀都用它。
-## 只负责「被按 F 关闭」和发信号，具体后果交给场景。
+## 普通阀按 F；Boss 侧阀由冰沙弹直接凝结关闭。
 
 const MAT := preload("res://scripts/chapter2/ch02_materials.gd")
+const EMBER := preload("res://scripts/chapter2/ch02_ember_vfx.gd")
+const ICE_TARGET := preload("res://scripts/chapter2/ch02_valve_ice_target.gd")
 const AUDIO := preload("res://scripts/chapter2/ch02_audio.gd")
 
 signal turned
@@ -11,15 +13,25 @@ signal turned
 @export var interact_range := 2.8
 @export var label := "喷气阀"
 @export var accent := Color("e2701f")
-## 只有「窗口期」才能关：千席宴炉的侧阀只在它抽热的时候才扳得动
+## 普通剧情阀可设置互动窗口；Boss 冰沙弹阀不受此限制。
 @export var gated := false
 
-var window_open := false
+var window_open := false:
+	set(value):
+		window_open = value
+		_sync_ice_target()
 var closed := false
 ## 窗口外按下时把提示交给场景（Boss 场用它说「它还没开始抽热」）
 var hint_target: Node
 var block_reason: Callable
 var rim_tint := Color.TRANSPARENT
+var _ice_body: StaticBody3D
+var _frost: Node3D
+var _frost_tween: Tween
+var frozen := false
+var _ember_boss_valve := false
+var _ice_active := true
+var _ice_hint: Label3D
 var _wheel: Node3D
 var _spin_tween: Tween
 var _light: OmniLight3D
@@ -38,9 +50,12 @@ var _light_base_energy := 1.0
 func _ready() -> void:
 	add_to_group("interactable")
 	_build()
+	set_process(false)
 
 
 func get_prompt() -> String:
+	if _ember_boss_valve:
+		return "%s：已关闭" % label if closed else "用冰沙弹凝结 %s" % label
 	if gated and not window_open:
 		return "%s：现在还扳不动" % label
 	if closed:
@@ -49,26 +64,33 @@ func get_prompt() -> String:
 		var reason := String(block_reason.call(get_tree().get_first_node_in_group("player")))
 		if not reason.is_empty():
 			return reason
-	return "按 [F] 关闭 %s" % label
+	return "按 [F] 关闭 %s（冰晶已凝结）" % label if frozen else "按 [F] 关闭 %s" % label
 
 
 func interact(who: Node) -> void:
+	if _ember_boss_valve:
+		return
 	if closed:
 		return
 	if gated and not window_open:
 		if is_instance_valid(hint_target) and hint_target.has_method("_announce"):
-			hint_target.call("_announce", "它还没开始抽热。等管子往回响，再关侧阀。")
+			hint_target.call("_announce", "它还没开始抽热。等管子里往回吸，再关侧阀。")
 		return
 	if block_reason.is_valid() and not String(block_reason.call(who)).is_empty():
 		return
+	if frozen:
+		_break_frost()
 	restore_closed()
 	_spin()
 	AUDIO.play_3d(self, "valve_turn", global_position, -9.0, 18.0)
 	turned.emit()
 
 
-func restore_closed() -> void:
+func restore_closed(keep_frost := false) -> void:
+	if not keep_frost:
+		_clear_frost()
 	closed = true
+	_sync_ice_target()
 	if _light != null:
 		_light.light_color = Color(0.35, 1.0, 0.5)
 		_light.light_energy = 0.9
@@ -83,7 +105,9 @@ func restore_closed() -> void:
 ## 新一轮开始前把视觉状态也复位：灯回到橙色、转轮回到初始角度。
 ## `closed` 由调用方清；这里只管「看起来是不是还关着」。
 func reset_visual() -> void:
+	_clear_frost()
 	closed = false
+	_sync_ice_target()
 	if _spin_tween != null and _spin_tween.is_valid():
 		_spin_tween.kill()
 		_spin_tween = null
@@ -125,7 +149,8 @@ func _spin() -> void:
 	if _spin_tween != null and _spin_tween.is_valid():
 		_spin_tween.kill()
 	_spin_tween = create_tween()
-	_spin_tween.tween_property(_wheel, "rotation:z", _wheel_base_z + PI, 0.45) \
+	var end_angle := _wheel.rotation.z + PI if _ember_boss_valve else _wheel_base_z + PI
+	_spin_tween.tween_property(_wheel, "rotation:z", end_angle, 0.45) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
@@ -305,3 +330,113 @@ func _metal() -> StandardMaterial3D:
 	material.roughness = 0.55
 	material.metallic = 0.4
 	return material
+
+
+func enable_ember_boss_fx() -> void:
+	if _ember_boss_valve:
+		return
+	_ember_boss_valve = true
+	remove_from_group("interactable")
+	_ice_hint = Label3D.new()
+	_ice_hint.position = Vector3(0, 2.15, 0)
+	_ice_hint.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_ice_hint.font_size = 48
+	_ice_hint.pixel_size = 0.008
+	_ice_hint.outline_size = 8
+	add_child(_ice_hint)
+	_add_ice_target()
+	_sync_ice_target()
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	if window_open and not closed and not frozen and is_instance_valid(_wheel):
+		_wheel.rotation.z = fposmod(_wheel.rotation.z + delta * 0.60, TAU)
+
+
+func _sync_ice_target() -> void:
+	if is_instance_valid(_ice_body):
+		_ice_body.set_deferred("collision_layer", 32 if _ice_active and not closed else 0)
+	if is_instance_valid(_ice_hint):
+		_ice_hint.visible = _ice_active
+		_ice_hint.text = "%s · 已关闭" % label if closed else "%s · 冰沙弹凝结" % label
+		_ice_hint.modulate = Color("9ef8b7") if closed else Color("b6e8ff")
+
+
+func disable_boss_valve() -> void:
+	_ice_active = false
+	_sync_ice_target()
+
+
+func _add_ice_target() -> void:
+	var body := ICE_TARGET.new() as StaticBody3D
+	body.name = "IceOnlyTarget"
+	body.collision_layer = 32 if _ice_active and not closed else 0
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.85, 1.9, 1.05)
+	shape.shape = box
+	shape.position.y = 0.91
+	body.add_child(shape)
+	add_child(body)
+	_ice_body = body
+
+
+func receive_ice_hit(_at: Vector3) -> void:
+	if not _ember_boss_valve or not _ice_active or closed or frozen or not is_instance_valid(_wheel):
+		return
+	frozen = true
+	if _spin_tween != null and _spin_tween.is_valid():
+		_spin_tween.kill()
+	_frost = Node3D.new()
+	_frost.name = "FrozenWheel"
+	_wheel.add_child(_frost)
+	var ice := StandardMaterial3D.new()
+	ice.albedo_color = Color(0.48, 0.80, 1.0)
+	ice.emission_enabled = true
+	ice.emission = Color(0.23, 0.63, 0.95)
+	ice.emission_energy_multiplier = 0.38
+	ice.roughness = 0.38
+	for i in 15:
+		var angle := TAU * i / 15.0
+		var shard := MeshInstance3D.new()
+		var crystal := CylinderMesh.new()
+		crystal.top_radius = 0.025
+		crystal.bottom_radius = 0.13 + 0.035 * sin(i * 3.1)
+		crystal.height = 0.29 + 0.12 * cos(i * 2.3)
+		crystal.radial_segments = 5
+		shard.mesh = crystal
+		shard.material_override = ice
+		_frost.add_child(shard)
+		shard.position = Vector3(cos(angle) * 0.65, sin(angle) * 0.65, 0.06)
+		shard.rotation.z = angle - PI * 0.5
+		shard.rotation.x = 0.30 * sin(i * 2.1)
+		shard.scale = Vector3.ONE * 0.02
+	_frost_tween = create_tween().set_parallel(true)
+	for i in _frost.get_child_count():
+		_frost_tween.tween_property(_frost.get_child(i), "scale", Vector3.ONE, 0.25).set_delay(i * 0.025).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# 命中就关闭，保留冰晶和自动转轮动画，不等待 F 或蓄力。
+	restore_closed(true)
+	_spin()
+	AUDIO.play_3d(self, "valve_turn", global_position, -9.0, 18.0)
+	turned.emit()
+	if is_instance_valid(hint_target) and hint_target.has_method("_announce"):
+		hint_target.call("_announce", "%s 已凝结关闭！" % label)
+
+
+func _break_frost() -> void:
+	var root := get_tree().current_scene as Node3D
+	if root != null and is_instance_valid(_wheel):
+		EMBER.ice_hit(root, _wheel.global_position, 0.72)
+	_clear_frost()
+
+
+func _clear_frost() -> void:
+	frozen = false
+	if _frost_tween != null and _frost_tween.is_valid():
+		_frost_tween.kill()
+	_frost_tween = null
+	if is_instance_valid(_frost):
+		_frost.queue_free()
+	_frost = null

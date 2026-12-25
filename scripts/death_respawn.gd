@@ -456,8 +456,11 @@ func activate(player: CharacterBody3D, title: String, at: Vector3, notify := tru
 		return
 	checkpoint_name = title
 	checkpoint = at
+	if RunState.chapter_id == "second" and host.scene_file_path == "res://scenes/chapter2/volcano_cave.tscn":
+		RunState.second_checkpoint = {"name": title, "position": at}
+	var saved := RunState.save_progress()
 	if notify:
-		_toast.text = "旅途记录已更新 · " + title
+		_toast.text = ("旅途记录已更新 · " if saved == OK else "存档失败 · ") + title
 		_toast.modulate.a = 1
 		_toast.show()
 		if _toast_tween != null and _toast_tween.is_valid():

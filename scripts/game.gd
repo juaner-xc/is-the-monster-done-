@@ -35,6 +35,22 @@ const MAX_WILDERNESS_ENEMIES := 8
 const WILDERNESS_SPAWN_INTERVAL := 9.0
 const WILDERNESS_SPAWN_SPACING := 18.0
 const WILDERNESS_DESPAWN_DISTANCE := 90.0
+# Chapter-one density is separate from the timed battle mode.
+const SNOW_WILD_CAP := 10
+const SNOW_WILD_INTERVAL := 6.5
+const SNOW_ROAD_TRIGGER := 25.0
+# Encounter anchors follow MAIN_PATH, TOWN_PATH and PASS_PATH, away from NPCs.
+# The last two packs are only available once the mountain route opens.
+const SNOW_ROAD_PACKS := [
+	["road_dining_hall", Vector3(30, 0, -16), ["slime", "swelling_dough"], ["flour", "fruit"], false],
+	["road_supply_trail", Vector3(46, 0, -47), ["toast", "swelling_dough"], ["chili", "flour"], false],
+	["road_hall_turn", Vector3(78, 0, -96), ["swelling_dough", "toast", "mushroom"], ["flour", "oil", "mushroom"], false],
+	["road_town_north", Vector3(62, 0, -12), ["cargo_loader", "slime"], ["oil", "ice"], false],
+	["road_town_trail", Vector3(47, 0, 16), ["toast", "swelling_dough"], ["chili", "cream"], false],
+	["road_windward", Vector3(-27, 0, -20), ["slime", "mushroom"], ["ice", "mushroom"], false],
+	["road_pass_east", Vector3(34, 0, -120), ["cargo_loader", "toast", "swelling_dough"], ["oil", "chili", "flour"], true],
+	["road_pass_west", Vector3(-12, 0, -125), ["mushroom", "swelling_dough"], ["mushroom", "cream"], true],
+]
 const SNOWFIELD_SPAWN_EDGE := 390.0 # 地图雪地从 -400 到 400 米。
 const TERRAIN_SIZE := 220.0
 const TERRAIN_RESOLUTION := 110
@@ -205,8 +221,9 @@ func _process(delta: float) -> void:
 				var heading := atan2(-local_dir.x, -local_dir.z)
 				player.rotation.y = lerp_angle(player.rotation.y, heading, 1.0 - exp(-14.0 * delta))
 	_update_camera(delta)
+	_update_spring_rest_dialogue(delta)
 	_update_quest_hint()
-	if snow_town.in_town:
+	if snow_town.in_town or (is_instance_valid(player) and player.has_meta("dounai_flight")):
 		return
 	if cinematic_entry or get_tree().paused or finished or aftermath_active or shelter_active or player.has_meta("opening_combat"):
 		return
@@ -232,13 +249,15 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if DeathRespawn.active: return
+	if is_instance_valid(player) and player.has_meta("dounai_flight"):
+		return
 	if shelter_dialogue_active or recipe_compose_active:
 		return
 	if is_instance_valid(aftermath_ui) and aftermath_ui.is_open():
 		return
 	if cinematic_entry or recipe_arrival_active:
 		return
-	if kitchen.page != "": return
+	if kitchen.page != "" or player.cooking: return
 
 	if event.is_action_pressed("interact") and not event.is_echo() and is_instance_valid(snow_hot_spring) and not player.has_meta("steam_pan_trial"):
 		if snow_hot_spring.interact_relic():
@@ -287,8 +306,8 @@ func _build_map_ui() -> void:
 	map_mini.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	map_mini.offset_left = -286.0
 	map_mini.offset_right = -26.0
-	map_mini.offset_top = 22.0
-	map_mini.offset_bottom = 308.0
+	map_mini.offset_top = 70.0
+	map_mini.offset_bottom = 356.0
 	refresh_snow_minimap()
 	layer.add_child(map_mini)
 	map_large = SnowMapView.new()
@@ -333,6 +352,8 @@ func _close_recipe_book() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if DeathRespawn.active: return
+	if is_instance_valid(player) and player.has_meta("dounai_flight") and not event.is_action_pressed("pause"):
+		return
 	if shelter_dialogue_active or recipe_compose_active:
 		return
 	if is_instance_valid(aftermath_ui) and aftermath_ui.is_open():
@@ -356,13 +377,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				or (is_holiday_interaction_available() and holiday_presents.open_nearest(player.global_position, hud)):
 			get_viewport().set_input_as_handled()
 			return
-	if event.is_action_pressed("pause") and not finished and not hud.is_upgrade_open():
-		if event is InputEventKey and event.echo:
-			return
-		get_viewport().set_input_as_handled()
-		if get_tree().paused and hud.cancel_return_confirmation():
-			return
-		_set_game_paused(not get_tree().paused)
 
 
 func is_holiday_interaction_available() -> bool:
@@ -373,7 +387,7 @@ func can_use_snow_side_activity() -> bool:
 	return is_instance_valid(player) and is_instance_valid(hud) \
 		and not get_tree().paused and not finished and not _riding and not cinematic_entry \
 		and not recipe_arrival_active and not recipe_compose_active and not shelter_dialogue_active and not map_open \
-		and kitchen.page == "" \
+		and kitchen.page == "" and not player.cooking \
 		and not hud.is_upgrade_open() and not recipe_book.is_open() \
 		and not (is_instance_valid(aftermath_ui) and aftermath_ui.is_open())
 
@@ -386,6 +400,9 @@ func _set_game_paused(paused: bool) -> void:
 
 func _return_to_title() -> void:
 	if returning_to_title:
+		return
+	if RunState.save_progress() != OK:
+		hud.pause_description.text = "存档失败，请重试后再离开。"
 		return
 	returning_to_title = true
 	# Leaving an unfinished battle must not reset the permanent adventure save.
@@ -435,7 +452,7 @@ func _start_run() -> void:
 		add_child(sample)
 		sample.global_position = Vector3(location.x, _terrain_height(location.x, location.z) + 0.08, location.z)
 		sample.setup(player, preload("res://scripts/cooking_syrup.gd").SNOW_CACHE_FLAG,
-			"捡到焦香糖油和配方。罐底刻着一片雪花，旁边画着两只脚印。",
+			"取得机关糖浆。罐底刻着一片雪花，旁边画着两只脚印。",
 			hud.show_notice, func() -> bool:
 				return not is_snow_objective_obscured() and not player.has_meta("opening_combat"))
 	_build_map_ui()
@@ -452,7 +469,7 @@ func _start_run() -> void:
 		hud.show_notice("雪原遭遇：%s" % encounter_names.get(RunState.selected_type, "普通战斗"))
 
 	spawn_timer = Timer.new()
-	spawn_timer.wait_time = WILDERNESS_SPAWN_INTERVAL
+	spawn_timer.wait_time = SNOW_WILD_INTERVAL if RunState.chapter_mode else WILDERNESS_SPAWN_INTERVAL
 	spawn_timer.autostart = not cinematic_entry
 	spawn_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	spawn_timer.timeout.connect(_on_spawn_timer)
@@ -466,6 +483,8 @@ func _start_run() -> void:
 		$SnowWorld/House.begin_opening(self)
 	elif not cinematic_entry:
 		_spawn_enemy("slime")
+	if not opening and RunState.chapter_mode and RunState.snow_opening_seen and RunState.spring_story_stage == RunState.SpringStory.KENDEQI and not RunState.magic_recipe_received:
+		$SnowWorld/House.resume_route_conversation(self)
 	if cinematic_entry:
 		hud.hide()
 
@@ -631,7 +650,8 @@ func _return_to_route_map() -> void:
 		RunState.complete_selected()
 		if RunState.chapter_mode and RunState.chapter_id == "snow" and RunState.select_chapter("second"):
 			RunState.save_progress()
-			get_tree().change_scene_to_file("res://scenes/chapter2/volcano_cave.tscn")
+			CinematicFlow.pending_scene = "res://scenes/chapter2/volcano_cave.tscn"
+			get_tree().change_scene_to_file("res://scenes/chapter2_film.tscn")
 			return
 	else:
 		RunState.fail_selected()
@@ -651,6 +671,13 @@ func _update_story_encounters() -> void:
 	if not RunState.chapter_mode or not _can_spawn_wilderness_enemies():
 		return
 	var p := Vector2(player.global_position.x, player.global_position.z)
+	if snow_world_active and RunState.snow_opening_seen:
+		for pack in SNOW_ROAD_PACKS:
+			if pack[4] and not RunState.snow_route_unlocked:
+				continue
+			var anchor: Vector3 = pack[1]
+			if p.distance_to(Vector2(anchor.x, anchor.z)) < SNOW_ROAD_TRIGGER:
+				_start_story_encounter(pack[0], anchor, pack[2], pack[3], "")
 	if RunState.has_snow_hall_route_clue() and RunState.has_item("snow_transport_manifest") and not RunState.has_item("_snow_puzzle_supply_done"):
 		if p.distance_to(Vector2(SnowRoute.KEY.x, SnowRoute.KEY.z)) < 20.0:
 			start_supply_ambush(SnowRoute.KEY + Vector3(3.2, 0, 4.8))
@@ -663,7 +690,7 @@ func _update_story_encounters() -> void:
 func start_supply_ambush(center: Vector3) -> void:
 	if not RunState.has_snow_hall_route_clue() or RunState.has_item("_snow_puzzle_supply_done"):
 		return
-	_start_story_encounter("key", center + Vector3(4.5, 0, 1.0), ["mushroom"], ["frost_spore"], "开箱声引来了喷孢蘑菇！蓄孢时用冰沙弹打断，趁它失衡再近身挥锅。")
+	_start_story_encounter("key", center + Vector3(4.5, 0, 1.0), ["mushroom"], ["mushroom"], "开箱声引来了喷孢蘑菇！蓄孢时用冰沙弹打断，趁它失衡再近身挥锅。")
 
 
 func _start_story_encounter(id: String, center: Vector3, kinds: Array, rewards: Array, message: String) -> void:
@@ -675,11 +702,15 @@ func _start_story_encounter(id: String, center: Vector3, kinds: Array, rewards: 
 		var foe := ENEMY_SCENE.instantiate()
 		foe.position = at
 		add_child(foe)
-		foe.setup(player, Balance.STORY_KEY_HP if id == "key" else Balance.STORY_HP, 2.5, kinds[i])
+		var hp := Balance.STORY_KEY_HP if id == "key" else Balance.STORY_HP
+		if id == "road_dining_hall" or id == "road_windward":
+			hp = Balance.WILD_HP_BASE
+		foe.setup(player, hp, 2.5, kinds[i])
 		foe.set_home()
 		foe.killed.connect(_on_enemy_killed)
 		foe.killed.connect(_on_story_enemy_killed.bind(id, String(rewards[i])))
-	hud.show_notice(message)
+	if not message.is_empty():
+		hud.show_notice(message)
 
 func reset_interrupted_story_encounters() -> void:
 	for id in _chapter_encounters.keys():
@@ -718,7 +749,7 @@ func _on_story_enemy_killed(_xp: int, at: Vector3, _boss: bool, id: String, ingr
 			"town": hud.show_notice("小镇外的路畅通了 · 广场与居民都很安全")
 
 func _on_spawn_timer() -> void:
-	if not _can_spawn_wilderness_enemies():
+	if startup_initializing or not _can_spawn_wilderness_enemies():
 		return
 	var active_count := 0
 	for enemy in get_tree().get_nodes_in_group("wilderness_enemies"):
@@ -726,7 +757,7 @@ func _on_spawn_timer() -> void:
 			enemy.queue_free()
 		elif not enemy.is_queued_for_deletion():
 			active_count += 1
-	if active_count >= MAX_WILDERNESS_ENEMIES:
+	if active_count >= (SNOW_WILD_CAP if RunState.chapter_mode else MAX_WILDERNESS_ENEMIES):
 		return
 	if current_wave >= 2 and elite_cooldown <= 0.0:
 		if _spawn_enemy("elite_cooker"):
@@ -745,7 +776,9 @@ func _on_spawn_timer() -> void:
 func _can_spawn_wilderness_enemies() -> bool:
 	if not is_instance_valid(player) or get_tree().paused or finished or aftermath_active or shelter_active:
 		return false
-	if cinematic_entry or recipe_arrival_active or player.has_meta("opening_combat"):
+	if cinematic_entry or recipe_arrival_active or shelter_dialogue_active or recipe_compose_active or player.has_meta("opening_combat"):
+		return false
+	if DeathRespawn.active or _riding or player.has_meta("snow_shelter") or player.has_meta("dounai_flight") or player.has_meta("render_driven_motion") or player.has_meta("steam_pan_trial"):
 		return false
 	if is_instance_valid(furnace_encounter) and (furnace_encounter.observed or furnace_encounter.started):
 		return false
@@ -757,23 +790,45 @@ func _wilderness_spawn_position() -> Vector3:
 	var enemies := get_tree().get_nodes_in_group("wilderness_enemies")
 	for attempt in 16:
 		var direction := Vector2.RIGHT.rotated(rng.randf_range(0.0, TAU))
-		var offset := direction * rng.randf_range(24.0, 42.0)
+		var offset := direction * (rng.randf_range(15.0, 26.0) if RunState.chapter_mode else rng.randf_range(24.0, 42.0))
 		var candidate := Vector3(at.x + offset.x, 0.0, at.z + offset.y)
 		if absf(candidate.x) > SNOWFIELD_SPAWN_EDGE or absf(candidate.z) > SNOWFIELD_SPAWN_EDGE:
 			continue
 		if snow_town.is_town_position(candidate, 4.0) or candidate.distance_to(SnowRoute.DINING_HALL) < 12.0:
+			continue
+		if RunState.chapter_mode and snow_world_active and not _snow_wild_spawn_allowed(candidate):
 			continue
 		candidate.y = _terrain_height(candidate.x, candidate.z) + 0.2
 		var spaced := true
 		for enemy in enemies:
 			if enemy.is_queued_for_deletion():
 				continue
-			if minf(candidate.distance_to(enemy.home_position), candidate.distance_to(enemy.global_position)) < WILDERNESS_SPAWN_SPACING:
+			if minf(candidate.distance_to(enemy.home_position), candidate.distance_to(enemy.global_position)) < (12.0 if RunState.chapter_mode else WILDERNESS_SPAWN_SPACING):
 				spaced = false
 				break
 		if spaced:
 			return candidate
 	return Vector3.INF
+
+
+# Keep random enemies away from chapter services, lake, checkpoints and authored packs.
+func _snow_wild_spawn_allowed(candidate: Vector3) -> bool:
+	var p := Vector2(candidate.x, candidate.z)
+	var safe_zones := [
+		[Vector2(10.65, 0), 26.0], [Vector2(110, -137), 28.0],
+		[Vector2(57, -76), 18.0], [Vector2(91, 25), 24.0],
+		[Vector2(-55, -20), 23.0], [Vector2(129.5, -49.7), 46.0],
+		[Vector2(22, -40), 12.0], [Vector2(21, 32), 12.0],
+		[Vector2(-39, -168), 37.0],
+	]
+	for zone in safe_zones:
+		if p.distance_to(zone[0]) < float(zone[1]):
+			return false
+	for pack in SNOW_ROAD_PACKS:
+		var anchor: Vector3 = pack[1]
+		if p.distance_to(Vector2(anchor.x, anchor.z)) < 15.0:
+			return false
+	return true
 
 
 func _spawn_enemy(kind: String) -> bool:
@@ -913,7 +968,7 @@ func _on_upgrade_chosen(id: String) -> void:
 	get_tree().paused = false
 
 func is_hall_investigation_active() -> bool:
-	return RunState.magic_recipe_received and RunState.windward_stage >= 4 and not RunState.has_snow_hall_route_clue()
+	return false # Old hall comparison is optional; first flight opens the pass.
 
 
 func is_snow_objective_obscured() -> bool:
@@ -924,6 +979,26 @@ func is_snow_objective_obscured() -> bool:
 	)
 
 
+var _spring_rest_delay := 0.0
+
+func _update_spring_rest_dialogue(delta: float) -> void:
+	if not RunState.chapter_mode or RunState.spring_story_stage != RunState.SpringStory.REST or not can_use_snow_side_activity() or player.health <= 0.0 or DeathRespawn.active:
+		return
+	_spring_rest_delay -= delta
+	if _spring_rest_delay > 0.0:
+		return
+	match RunState.spring_rest_line:
+		0:
+			if RunState.mark_spring_rest_line(1):
+				hud.show_notice("呼……总算暖和起来了。", "奶蛙")
+				_spring_rest_delay = 2.8
+		1:
+			if RunState.mark_spring_rest_line(2):
+				hud.show_notice("咦？两个雪人中间好像挂着只袜子？", "奶蛙")
+				_spring_rest_delay = 2.8
+		2:
+			RunState.advance_spring_story(RunState.SpringStory.TREE)
+
 func _update_quest_hint() -> void:
 	if not RunState.chapter_mode or RunState.chapter_id != "snow":
 		return
@@ -933,22 +1008,48 @@ func _update_quest_hint() -> void:
 		return
 
 	var opening: Node = get_node("SnowWorld/House").opening
-	hud.show_snow_action(opening.action_hint() if opening != null else [])
+	var mounted_deer: bool = player.get("_curio_mode") == "clockwork_deer"
+	var hint: PackedStringArray = opening.action_hint() if opening != null else []
+	if mounted_deer:
+		hint = ["WASD", "移动   Space 跳跃   X 下鹿"]
+	elif is_instance_valid(sleigh_ride) and sleigh_ride.is_mounted():
+		hint = ["", "自动飞行 · 到达后自动下车"] if sleigh_ride.is_flying_to_town() else ["WASD", "驾驶雪橇   F 下车"]
+	hud.show_snow_action(hint)
+	if RunState.snow_opening_seen and RunState.spring_story_stage in [RunState.SpringStory.SPRING, RunState.SpringStory.REST, RunState.SpringStory.TREE]:
+		match RunState.spring_story_stage:
+			RunState.SpringStory.SPRING:
+				hud.show_snow_objective("前往温泉", "去雪原深处的温泉休息一下，恢复生命值。")
+				if player.health >= player.max_health and snow_hot_spring.is_in_healing_water(player):
+					hud.show_snow_action(["", "目前生命值已满 · 受伤后再来泡温泉"])
+			RunState.SpringStory.REST:
+				hud.show_snow_objective("前往温泉", "在温泉休息片刻")
+			RunState.SpringStory.TREE:
+				hud.show_snow_objective("拿雪人之间的袜子", "两个雪人之间挂着一只红绒袜，过去拿下来看看吧。")
+		return
+	if is_instance_valid(sleigh_ride) and sleigh_ride.is_flying_to_town():
+		hud.show_snow_objective("前往圣诞小镇", sleigh_ride.flight_status())
+		return
 	var castle_master := get_node_or_null("SnowWorld/IceCastleMaster")
 	if RunState.ice_castle_keys_returned and not RunState.magic_recipe_received:
 		var goal := "跟豆奶进冰堡，问问回家的路"
 		if castle_master != null and castle_master.awaiting_portrait_dialogue():
 			goal = "和画像旁的豆奶聊聊"
 		hud.show_snow_objective("冰堡旧藏", goal)
+	elif RunState.has_item("_dounai_cook_pending"):
+		if RunState.has_item("_dounai_first_cooked"):
+			hud.show_snow_objective("首次料理", "与豆奶交谈，准备前往圣诞小镇")
+		else:
+			hud.show_snow_objective("首次料理", "前往豆奶门口灶台，按 R 试做冰沙弹")
 	elif RunState.windward_stage in [1, 2, 3]:
 		match RunState.windward_stage:
 			1:
-				hud.show_snow_objective("圣诞小镇", "在雪夜奇物当铺购买特殊燃料（热弹）" if snow_town.in_town else "前往圣诞小镇")
+				var goal := "到冰堡门口乘坐豆奶的飞行雪橇" if RunState.needs_dounai_town_shuttle() else ("在雪夜奇物当铺购买特殊燃料（热弹）" if snow_town.is_town_position(player.global_position) else "前往圣诞小镇，在雪夜奇物当铺购买热弹")
+				hud.show_snow_objective("圣诞小镇", goal)
 			2:
 				hud.show_snow_objective("旧飞行设备", "前往迎风试飞高台，爬上绳梯查看旧设备")
 			3:
 				var trial := get_tree().get_first_node_in_group("steam_pan_trial")
-				var goal := "Tab 装填热弹，瞄准积雪发射"
+				var goal := "Tab 装填热弹，右键瞄准高台积雪，左键发射"
 				if player.has_meta("steam_pan_trial"):
 					goal = "按空格上升，试飞离开高台"
 				elif trial != null and trial.pressure >= trial.MIN_PRESSURE:
@@ -966,7 +1067,7 @@ func _update_quest_hint() -> void:
 			goal = "回到货箱，取出随车运输记录"
 		elif RunState.has_item("snow_transport_manifest"):
 			goal = "用冰沙弹打断蓄孢，趁机近身挥锅"
-			if chapter_key_guard_active():
+			if chapter_key_guard_active() and not mounted_deer:
 				hud.show_snow_action((["右键 + 左键", "瞄准蓄孢的蘑菇，发射冰沙弹"] if player.staff_ammo == "ice_shot" else ["Tab", "在料理背包装填冰沙弹"]) if player.staff_mode
 					else ["滚轮 ↑", "切换法杖，打断蘑菇蓄孢"])
 		elif RunState.has_item("snow_old_crate_key"):
@@ -979,7 +1080,10 @@ func _update_quest_hint() -> void:
 		if not goal.is_empty():
 			hud.show_snow_objective(opening.objective_title(), goal)
 		elif RunState.snow_opening_seen:
-			hud.show_snow_objective("回家的路", "去冰堡找豆奶问路")
+			if RunState.has_item("_dounai_key_search") and not RunState.has_item("ice_castle_keys"):
+				hud.show_snow_objective("豆奶的钥匙", "前往翻倒的旧运输车，找回掉在车轮下的钥匙")
+			else:
+				hud.show_snow_objective("回家的路", "继续找豆奶，向她打听回去的旧运输路线。")
 		else:
 			hud.show_snow_objective("", "")
 
@@ -989,29 +1093,27 @@ func _show_snow_route_objective() -> void:
 		hud.show_snow_objective("山口的炉铃", "击败堵住山口的暴食烤炉")
 	elif int(_chapter_encounters.get("pass", 0)) > 0:
 		hud.show_snow_objective("山口的炉铃", "清理山口旧运输道上的失控货物")
-	elif RunState.match_girl_stage == 1:
-		hud.show_snow_objective("给门房捎盒火柴", "到圣诞小镇找卖火柴的小姑娘")
-	elif RunState.match_girl_stage == 2:
-		hud.show_snow_objective("给门房捎盒火柴", "把火柴带回礼堂门房")
 	else:
-		var lights_task: String = snow_town.lights_task_text() if snow_town.in_town else ""
-		if not lights_task.is_empty():
-			hud.show_snow_objective("今年还能亮灯吗", lights_task)
-		else:
-			hud.show_snow_objective("山口的炉铃", "沿旧运输线前往山口（M 查看地图）")
+		hud.show_snow_objective("山口的炉铃", "飞往山口，击败暴食烤炉（M 查看地图）")
 
 
-func open_recipe_cook(at_lakeside_stove := false, at_hot_spring := false) -> void:
+func open_recipe_cook(at_lakeside_stove := false, at_hot_spring := false, dounai_first := false) -> void:
 	if recipe_compose_active or (not at_hot_spring and not (RunState.magic_recipe_received or RunState.snow_pass_recipe_taught)):
 		return
 	recipe_compose_active = true
 	recipe_cook_ui = preload("res://scripts/recipe_cook_ui.gd").new()
 	recipe_cook_ui.choose_dish_directly = at_lakeside_stove
+	recipe_cook_ui.shared_heat = player.pan_heat
 	recipe_cook_ui.at_hot_spring = at_hot_spring
+	recipe_cook_ui.dounai_first_cook = dounai_first
 	add_child(recipe_cook_ui)
 	recipe_cook_ui.closed.connect(func():
 		recipe_compose_active = false
-		recipe_cook_ui = null)
+		recipe_cook_ui = null
+		if dounai_first:
+			var master := get_node_or_null("SnowWorld/IceCastleMaster")
+			if is_instance_valid(master):
+				master.first_cooking_finished.call_deferred())
 	recipe_cook_ui.open()
 
 
@@ -1119,6 +1221,8 @@ func _build_world() -> void:
 	sleigh_ride.name = "IceCastleSleighRide"
 	sleigh_ride.position = Vector3(110.0, 0.0, -128.8)
 	sleigh_ride.rotation.y = PI
+	# 降落在镇口前的空地，不把长雪橇停在狭窄巷道里面。
+	sleigh_ride.town_landing = SnowRoute.TOWN_ENTRANCE + Vector3(0, 0, -5)
 	snow_world.add_child(sleigh_ride)
 	if cinematic_entry:
 		await get_tree().process_frame
@@ -1294,6 +1398,8 @@ func _spawn_fireflies() -> void:
 
 
 func _update_fireflies(delta: float) -> void:
+	if is_instance_valid(player) and player.has_meta("dounai_flight"):
+		return
 	if fireflies_all.is_empty() or day_night == null:
 		return
 	var rain = day_night.get("_rain")
@@ -1382,7 +1488,7 @@ func _on_ride_pressed() -> void:
 		_ride_button.text = "按 [Enter] 乘坐摩天轮"
 	else:
 		if not RunState.has_item("ferris_ticket"):
-			hud.show_notice("摩天轮暂未解锁：扭蛋机有概率摇到摩天轮门票", "摩天轮")
+			hud.show_notice("摩天轮暂未解锁：和耄耋玩雪球滚桶、三只桶全打响能拿门票", "摩天轮")
 			return
 		ferris_wheel.ride(player)
 		_riding = true
@@ -1685,6 +1791,8 @@ func _setup_death_checkpoints() -> void:
 	DeathRespawn.add_checkpoint("迎风试飞高台", Vector3(-55, 13.2, -20), 5.0)
 
 func prepare_checkpoint_respawn() -> void:
+	if is_instance_valid(sleigh_ride):
+		sleigh_ride.cancel_for_respawn()
 	if _riding and is_instance_valid(ferris_wheel):
 		ferris_wheel.stop_ride()
 		_riding = false

@@ -158,7 +158,7 @@ func _process(delta):
 	_update_pose(delta)
 
 func is_guarding() -> bool:
-	return is_instance_valid(brain) and brain.state in ["wake", "reset", "heat_warn", "heat", "parts_warn", "parts_throw"]
+	return is_instance_valid(brain) and not brain.phase_three_started and brain.state in ["wake", "reset", "heat_warn", "heat", "parts_warn", "parts_throw"]
 
 func _update_pose(delta):
 	var state = brain.state

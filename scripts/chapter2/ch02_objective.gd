@@ -31,66 +31,64 @@ static func note_kill() -> void:
 	Ch02State.set_flag(KILLS, mini(kills() + 1, TOTAL_KILLS))
 
 
-## 当前阶段：{id, title, where, lines: Array[String]}
+## 当前阶段：{id, title, where, lines: Array[String], step}
 ## where 是方位提示（地图是手绘的、不按比例，只给方向不给米数）；
 ## lines 里可以直接写计数，HUD 每次刷新都会重新求值。
 static func stage() -> Dictionary:
 	if _f("ch02.rift_crossed"):
-		return _stage("done", "第二章完成", [])
+		return _stage("done", "第二章完成", [], "", "done")
 	if _f("ch02.boss_down"):
-		if not _f("ch02.fuel_delivered"):
-			return _stage("fuel", "撤离主炉 · 救援居民", ["避开落石，沿原路返回备用小厨房", "接上应急燃料"], "主路西侧 · 备用小厨房")
 		if not _f("ch02.farewell_done"):
-			return _stage("farewell", "临别的饭盒", ["与陶陶告别"], "中央广场 · 陶陶")
-		if not _f("player_has_golden_fragment"):
-			return _stage("return_cart", "寻找食谱的后半页", ["检查升降台旁的旧空车"], "千席宴炉场边 · 升降台")
-		if not _f("ch02.return_line_verified"):
-			return _stage("return_switch", "寻找食谱的后半页", ["扳动道岔，观察车轮走向"], "升降台旁 · 返程轨")
-		if _f("ch02.rift_checked"):
-			return _stage("rift", "前往终宴大厅", ["穿过那道岩缝"], "升降台后方 · 岩壁")
-		return _stage("rift", "旧线的尽头", ["调查升降台后方留下的手稿"], "升降台后方 · 岩壁")
-
-	# 食谱与那锅汤都是主线：控制台按这两件事上锁，任务卡也要把缺项写全。
-	if _f("ch02.soup_done") and _f("ch02.recipe_found"):
-		return _stage("boss", "金色魔力逆流", ["关掉千席宴炉，阻止主炉抽走热量"], "主路最北端 · 北口控制台")
-	# 能源分流先过，再提示帐篷。
-	if _f("ch02.energy_branch_set"):
-		if _f("ch02.tent_seen"):
-			var lines: Array = []
-			if not _f("ch02.diary_read") and not _f("ch02.soup_done"):
-				lines.append("翻看桌上的试菜日记")
-			if not _f("ch02.recipe_found"):
-				lines.append("拉开魔法台下的浅抽屉，取出黄金残页")
-			if not _f("ch02.soup_done"):
-				lines.append("用魔法台把汤做出来")
-			return _stage("soup", "试菜帐篷里的那锅汤", lines, "帐篷里 · 魔法台")
-		return _stage("tent", "另一个办法", ["去紫帐篷找追寻者留下的研究手稿"],
-			"主炉控制区北口外 · 紫帐篷")
+			if not _f("ch02.recovery_checked"):
+				return _stage("recovery", "查看工坊的恢复情况", ["返回生活区，与供热管道旁的居民交谈"], "生活区 · 供热管道", "recovery")
+			return _stage("farewell", "查看工坊的恢复情况", ["与陶陶交谈，准备告别"], "生活区 · 陶陶", "farewell")
+		if not _f("ch02.elevator_used") and not _f("ch02.rift_checked"):
+			return _stage("elevator", "前往终宴大厅", ["乘坐升降台，前往岩壁裂隙"], "千席宴炉后方 · 升降台", "elevator")
+		if not _f("ch02.rift_checked"):
+			return _stage("rift", "前往终宴大厅", ["前往千席宴炉后方，调查魔力裂隙"], "千席宴炉后方 · 岩壁", "rift_check")
+		return _stage("rift", "前往终宴大厅", ["穿过魔力裂隙"], "千席宴炉后方 · 岩壁", "rift")
+	if _f("ch02.soup_done"):
+		if not _f("ch02.console"):
+			return _stage("boss", "阻止千席宴炉失控", ["跟随金色魔力，按 F 启动主炉控制台"], "北端 · 主炉控制台", "console")
+		return _stage("boss", "阻止千席宴炉失控", ["用冰沙弹凝结侧阀，击败千席宴炉"], "北端 · 千席宴炉", "boss")
+	if kitchen_ready():
+		if not cooking_ready():
+			return _stage("cook", "寻找遗留的研究记录", ["在备用小灶成功制作一道料理"], "备用小厨房 · 灶台", "cook")
+		if not _f("ch02.tent_seen"):
+			return _stage("tent", "寻找遗留的研究记录", ["前往主炉控制区外的紫色魔法师帐篷"], "主炉控制区外", "tent")
+		if not _f("ch02.diary_read"):
+			return _stage("soup", "寻找遗留的研究记录", ["按 F 阅读帐篷书桌上的魔法研究手稿"], "帐篷 · 书桌", "diary")
+		if Ch02State.soup_phase == 2:
+			return _stage("soup", "完成魔法汤实验", ["管道正在回吸，按 F 关闭床脚旁的侧阀"], "帐篷 · 侧阀", "soup_valve")
+		if Ch02State.soup_phase == 3:
+			return _stage("soup", "完成魔法汤实验", ["撤火并稳定保温，完成魔法汤"], "帐篷 · 魔法台", "soup_finish")
+		return _stage("soup", "完成魔法汤实验", ["按 F 启动魔法台上的魔法汤实验"], "帐篷 · 魔法台", "soup_start")
 	if _f("ch02.area_transport"):
 		if not _f("ch02.station_cart_checked"):
-			return _stage("station_cart", "空车返程", ["检查刚刚驶入站台的空车"], "熔岩运输站 · 站台")
-		if not _f("player_has_transport_record"):
-			return _stage("warehouse", "空车返程", ["翻看货架上的返程发件簿"], "主路东侧 · 原料仓库")
-		if not _f("ch02.golden_learned"):
-			return _stage("seekers", "另一个办法", ["调查发件簿夹着的来访登记"], "主路东侧 · 原料仓库")
-		if not _f("ch02.has_energy"):
-			return _stage("warehouse", "另一个办法", ["先取稀缺能源，再去紫帐篷找手稿"], "主路东侧 · 原料仓库")
-		return _stage("kitchen", "稀缺能源只有一份", ["决定给自己的锅还是居民的小灶供能"], "主路西侧 · 备用小厨房")
-	if _f("ch02.crash"):
-		if not _f("ch02.wrench_taken"):
-			return _stage("meet", "停摆的运输站", ["按 F 拾取餐车外侧发光的检修扳手"], "营地中央 · 餐车前方工具箱")
-		return _stage("clear", "停摆的运输站", [
-			"关闭喷气阀  %d/%d" % [valves_closed(), TOTAL_VALVES],
-			"清掉运输线敌人  %d/%d" % [kills(), TOTAL_KILLS],
-		], "北面运输站 · 沿指示灯往北")
-	return _stage("meet", "寻找回家的路", ["向餐车边的陶陶打听返程路线"], "营地中央 · 餐车边")
+			return _stage("station_cart", "调查异常货物", ["调查运输车旁 W-C073 货单"], "北面运输站 · 空车", "station_cart")
+		if not warehouse_ready():
+			if _f("ch02.warehouse_signature_read"):
+				return _stage("warehouse", "调查异常货物", ["拾取仓库中的一种新食材"], "原料仓库 · 原料箱", "ingredients")
+			var step := "signature" if _f("ch02.warehouse_manifest_read") else "manifest"
+			return _stage("warehouse", "调查异常货物", ["调查旧签收文件" if step == "signature" else "调查 W-C073 货物架"], "原料仓库", step)
+		return _stage("kitchen", "寻找遗留的研究记录", ["前往备用小厨房，调查灶台旁记录"], "备用小厨房", "kitchen")
+	if _f("met_taotao") or _f("ch02.crash"):
+		# 1 号阀需要先击败守卫。其他阀门和怪物仍允许自由处理；只按剩余目标逐步提示。
+		if not _f("ch02.line_enemy_0_down") and kills() < TOTAL_KILLS and valves_closed() < TOTAL_VALVES:
+			return _stage("clear", "恢复运输线路", ["前往运输站，击败 1 号喷气阀旁的守卫", "T 联系陶陶"], "北面运输站", "guard")
+		if valves_closed() < TOTAL_VALVES:
+			return _stage("clear", "恢复运输线路", ["关闭喷气阀（%d/%d）" % [valves_closed(), TOTAL_VALVES]], "北面运输站", "valves")
+		if kills() < TOTAL_KILLS:
+			return _stage("clear", "恢复运输线路", ["清理运输线怪物（%d/%d）" % [kills(), TOTAL_KILLS]], "北面运输站", "enemies")
+		return _stage("clear", "恢复运输线路", ["等待运输设备恢复运行"], "北面运输站", "restore")
+	return _stage("meet", "帮助陶陶恢复运输站", ["前往生活区餐车边，与陶陶交谈"], "生活区 · 餐车边", "meet")
 
 
-static func _stage(id: String, title: String, lines: Array, where := "") -> Dictionary:
-	return {"id": id, "title": title, "lines": lines, "where": where}
+static func _stage(id: String, title: String, lines: Array, where := "", step := "") -> Dictionary:
+	return {"id": id, "title": title, "lines": lines, "where": where, "step": step}
 
 
-## 支线：和主线并列显示在任务卡下半区，主线永远在第一位，两者互不顶掉。
+## 可选支线，不占用当前主线任务卡。
 ## 字段与 stage() 相同；没有支线时返回空字典。
 static func side() -> Dictionary:
 	# 支线仍可自由探索，不再抢占主线任务卡。
@@ -105,9 +103,29 @@ static func cooking_side_open() -> bool:
 	return not cooking_side_done()
 
 
-## 做出任意一道甜点就算完成；冰沙弹/火圈是战斗道具，不顶这一条。
+## 做出任意一道火山家常菜就算完成；冰沙弹/火圈是战斗道具，不顶这一条。
+## 原先这里查的是四道第一章甜点（熔岩甜羹 / 焦香糖油 / 熔岩硬糖 / 柔滑乳酱），
+## 那些料已按 §9.5 移出火山层——再查它们等于把支线锁死。
 static func cooking_side_done() -> bool:
-	for id in ["dish_lava_pudding", "dish_caramel_oil", "dish_lava_candy", "dish_smooth_sauce"]:
-		if RunState.cooking_inventory.dish_count(id) > 0:
+	for recipe in FoodData.volcano_recipes():
+		if RunState.cooking_inventory.dish_count(String(recipe.get("dish", ""))) > 0:
+			return true
+	return false
+
+
+# Existing saves with later milestones remain valid.
+static func warehouse_ready() -> bool:
+	return (_f("ch02.warehouse_signature_read") and warehouse_ingredient_found()) or _f("ch02.kitchen_record_read") or _f("ch02.energy_branch_set") or _f("ch02.soup_done")
+
+static func kitchen_ready() -> bool:
+	return _f("ch02.kitchen_record_read") or _f("ch02.energy_branch_set")
+
+static func cooking_ready() -> bool:
+	return _f("ch02.story_cooked") or _f("ch02.tent_seen") or _f("ch02.soup_done") or _f("ch02.energy_branch_set")
+
+
+static func warehouse_ingredient_found() -> bool:
+	for ingredient in ["bread", "rice", "curry", "cheese"]:
+		if _f("ch02.ing_warehouse_" + ingredient):
 			return true
 	return false

@@ -398,7 +398,7 @@ func _grove_path_clear(p: Vector2, routes: Dictionary) -> bool:
 		return false
 	if p.distance_to(Vector2(110,-155)) < 23.0:
 		return false
-	for key in ["MAIN_PATH","PASS_PATH","TOWN_PATH","DINING_TOWN_PATH"]:
+	for key in ["MAIN_PATH","PASS_PATH","TOWN_PATH","DINING_TOWN_PATH","SPRING_PATH"]:
 		var path: Array = routes.get(key,[])
 		for i in range(path.size()-1):
 			var a: Vector3 = path[i]
@@ -459,7 +459,7 @@ func _mixed_site_clear(p: Vector2, routes: Dictionary) -> bool:
 	for zone in MIXED_CLEAR_LANDMARKS:
 		if p.distance_to(Vector2(zone.x,zone.y)) < zone.z:
 			return false
-	for key in ["MAIN_PATH","PASS_PATH","TOWN_PATH","DINING_TOWN_PATH"]:
+	for key in ["MAIN_PATH","PASS_PATH","TOWN_PATH","DINING_TOWN_PATH","SPRING_PATH"]:
 		var path: Array = routes.get(key,[])
 		for i in range(path.size()-1):
 			var a: Vector3 = path[i]

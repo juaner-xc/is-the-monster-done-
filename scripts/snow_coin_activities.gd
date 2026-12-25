@@ -14,6 +14,7 @@ const LOST_ITEMS := [
 ]
 const BUCKET_X := [-2.5, 0.0, 2.5]
 const BUCKET_REWARDS := [3, 5, 8]
+const BUCKET_TICKET_REWARD := "snow_bucket_ticket"
 const BUCKET_DEPTHS := [6.3, 6.55, 7.0]
 const SNOWBALL_RADIUS := 0.29
 const SNOWBALL_REST := Vector3(0, 0.34, 0)
@@ -190,9 +191,9 @@ func _build_ticket_counter() -> void:
 	clerk.rotation.y = .26
 	clerk.prompt_text = "F · 和耄耋聊聊"
 	clerk.dialogue = [
-		"叫我耄耋就好。想坐摩天轮？有票就去轮子底下按 Enter。还没买到的话，扭蛋机里也能摇出门票。",
+		"叫我耄耋就好。想坐摩天轮？有票就去轮子底下按 Enter。还没买到的话，把我这三只桶全打响，我送你一张。",
 		"旁边的雪球滚桶是我开的。等客人时我自己做的，铜铃一响，我在这儿都听得见。",
-		"第一回打响一个桶，我就给你金币。三只桶都有奖，拿锅把雪球往桶里拍就行，玩这个不用买票。",
+		"第一回打响一个桶，我就给你金币。三只桶全打响，我送你一张门票。拿锅把雪球往桶里拍就行，玩这个不用买票。",
 	]
 	add_child(clerk)
 
@@ -314,9 +315,26 @@ func _ring_bucket(index: int) -> void:
 		bounce.tween_property(coins, "position:y", 0.56, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		bounce.tween_property(coins, "scale", Vector3.ZERO, 0.24)
 		bounce.tween_callback(coins.queue_free)
-		host.hud.show_notice("叮！获得 %d 枚金币。" % BUCKET_REWARDS[index], "耄耋的滚桶奖赏")
+		if _grant_bucket_ticket():
+			UiSfx.play_reward(self, "bonus_earned")
+			host.hud.show_notice("叮！获得 %d 枚金币。三只桶全响过了，再送你一张摩天轮门票！" % BUCKET_REWARDS[index], "耄耋的滚桶奖赏")
+		else:
+			host.hud.show_notice("叮！获得 %d 枚金币。" % BUCKET_REWARDS[index], "耄耋的滚桶奖赏")
 	else:
 		host.hud.show_notice("铃响了，再试一次就能领赏。")
+
+
+func _grant_bucket_ticket() -> bool:
+	for i in BUCKET_X.size():
+		if not RunState.snow_side_rewards.has("snow_bucket_%d" % i):
+			return false
+	if RunState.has_item("ferris_ticket"):
+		return false
+	if not RunState.claim_snow_side_reward(BUCKET_TICKET_REWARD, 0):
+		return false
+	RunState.give_item("ferris_ticket")
+	RunState.save_progress()
+	return true
 
 
 func _coin_cluster(parent: Node3D, at: Vector3) -> Node3D:

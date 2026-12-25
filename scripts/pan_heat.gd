@@ -7,9 +7,12 @@ const OVERHEAT_SECONDS := 1.5
 const SWING_FEEDBACK_SECONDS := 0.55
 const WOK_HEAT := 60.0
 const COLD_LIMIT := 25.0
-const SWING_HEAT := 10
-const HEAT_PER_HIT := 2
-const MAX_SWING_HEAT := 16
+const SWING_HEAT := 14
+const HEAT_PER_HIT := 3
+const MAX_SWING_HEAT := 23
+const COLD_DAMAGE_SCALE := 0.8
+const WARM_DAMAGE_SCALE := 1.15
+const WOK_DAMAGE_SCALE := 1.5
 const FLAME_SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
@@ -54,6 +57,10 @@ var value := 0.0
 var wash_left := 0.0
 var overheat_left := OVERHEAT_SECONDS
 var cooling_rate := 11.0
+## 料理对锅温的两个兼容系数。
+## 每帧由 DishCombat.tick 写入，这里只负责用，别在锅自己身上判断是哪道菜。
+var heat_gain_mult := 1.0
+var cooling_mult := 1.0
 var _label: Label
 var _bar: ProgressBar
 var _gain_label: Label
@@ -77,6 +84,17 @@ var _show_pan_effects := true
 var volcano_hud := false
 var _snow_embedded := false
 var _panel: PanelContainer
+var _cooking_box: VBoxContainer
+var _cooking_title: Label
+var _cooking_status: Label
+var _cooking_track: Control
+var _cooking_progress := 0.0
+var _cooking_low := 45.0
+var _cooking_high := 70.0
+var _cooking_ready := false
+var _cooking_unlocked := false
+var _cooking_active := false
+var _cooking_hint: Label
 
 
 func bind_pan(pan: Node3D) -> void:
@@ -151,9 +169,95 @@ func _ready() -> void:
 	_hint = Label.new()
 	_hint.add_theme_font_size_override("font_size", 14)
 	column.add_child(_hint)
+	_build_cooking_meter(column)
 	if is_instance_valid(_pan):
 		_build_pan_effects()
 	_update_display()
+
+
+func _build_cooking_meter(parent: VBoxContainer) -> void:
+	_cooking_box = VBoxContainer.new()
+	_cooking_box.name = "CookingProgress"
+	_cooking_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cooking_box.add_theme_constant_override("separation", 3)
+	parent.add_child(_cooking_box)
+	_cooking_title = Label.new()
+	_cooking_title.add_theme_font_size_override("font_size", 14)
+	_cooking_title.add_theme_color_override("font_color", Color("fff2d3"))
+	_cooking_box.add_child(_cooking_title)
+	_cooking_track = Control.new()
+	_cooking_track.custom_minimum_size.y = 16.0
+	_cooking_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cooking_track.draw.connect(_draw_cooking_meter)
+	_cooking_box.add_child(_cooking_track)
+	_cooking_status = Label.new()
+	_cooking_status.add_theme_font_size_override("font_size", 13)
+	_cooking_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cooking_box.add_child(_cooking_status)
+	_cooking_hint = Label.new()
+	_cooking_hint.text = "左键炒 · 右键出餐 · Esc取消"
+	_cooking_hint.add_theme_font_size_override("font_size", 12)
+	_cooking_hint.add_theme_color_override("font_color", Color("ddd5bd"))
+	_cooking_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cooking_box.add_child(_cooking_hint)
+	_cooking_box.hide()
+
+
+func show_cooking_progress(progress: float, low: float, high: float, status: String, ready: bool) -> void:
+	if not is_instance_valid(_cooking_box):
+		return
+	_cooking_active = true
+	_cooking_hint.show()
+	_cooking_progress = clampf(progress, 0.0, 100.0)
+	_cooking_low = low
+	_cooking_high = high
+	_cooking_ready = ready
+	_cooking_title.text = "熟度  %d%%" % floori(_cooking_progress)
+	_cooking_status.text = status
+	_cooking_status.add_theme_color_override("font_color", Color("baf5bd") if ready else Color("ffb193") if progress > high else Color("f5dfb4"))
+	_cooking_box.show()
+	_cooking_track.queue_redraw()
+
+
+func set_cooking_meter_unlocked(unlocked: bool, low: float, high: float) -> void:
+	if _cooking_unlocked == unlocked:
+		return
+	_cooking_unlocked = unlocked
+	_cooking_low = low
+	_cooking_high = high
+	if not _cooking_active:
+		hide_cooking_progress()
+
+
+func hide_cooking_progress() -> void:
+	_cooking_active = false
+	if is_instance_valid(_cooking_box):
+		_cooking_progress = 0.0
+		_cooking_ready = false
+		_cooking_title.text = "料理熟度"
+		_cooking_status.text = "R  备餐"
+		_cooking_status.add_theme_color_override("font_color", Color("ddd5bd"))
+		_cooking_hint.hide()
+		_cooking_box.visible = _cooking_unlocked
+		_cooking_track.queue_redraw()
+		# Canvas-layer HUD uses a fixed width; return to its compact height.
+		if _panel.get_parent() == _display:
+			_panel.size.y = _panel.get_combined_minimum_size().y
+
+
+func _draw_cooking_meter() -> void:
+	var w := maxf(1.0, _cooking_track.size.x - 8.0)
+	var left := 4.0
+	var low := w * _cooking_low / 100.0
+	var high := w * _cooking_high / 100.0
+	var current := w * _cooking_progress / 100.0
+	_cooking_track.draw_rect(Rect2(left - 1, 2, w + 2, 12), Color("18262d"))
+	_cooking_track.draw_rect(Rect2(left, 3, low, 10), Color("b39867"))
+	_cooking_track.draw_rect(Rect2(left + low, 3, high - low, 10), Color("77bd85") if not _cooking_ready else Color("a8efaf"))
+	_cooking_track.draw_rect(Rect2(left + high, 3, w - high, 10), Color("ad6057"))
+	# Distinct white cursor shows current doneness without obscuring the success band.
+	if _cooking_active:
+		_cooking_track.draw_rect(Rect2(left + current - 2, 0, 4, 16), Color("fff9e8"))
 
 
 func tick(delta: float, show_pan_effects := true) -> void:
@@ -169,7 +273,7 @@ func tick(delta: float, show_pan_effects := true) -> void:
 		else:
 			_update_display()
 		return
-	var rate := cooling_rate * (1.5 if is_cold() else 1.0)
+	var rate := cooling_rate * cooling_mult * (1.5 if is_cold() else 1.0)
 	adjust(-rate * delta)
 
 
@@ -188,7 +292,7 @@ func stir(hits: int) -> void:
 		_spark_left = 0.34
 	_swing_gain = mini(MAX_SWING_HEAT, SWING_HEAT + HEAT_PER_HIT * hits)
 	_swing_feedback_left = SWING_FEEDBACK_SECONDS
-	adjust(_swing_gain)
+	adjust(float(_swing_gain) * heat_gain_mult)
 
 
 func is_cold() -> bool:
@@ -201,8 +305,8 @@ func has_wok_breath() -> bool:
 
 func damage_scale() -> float:
 	if is_cold():
-		return 0.6
-	return 1.25 if value >= WOK_HEAT else 1.0
+		return COLD_DAMAGE_SCALE
+	return WOK_DAMAGE_SCALE if value >= WOK_HEAT else WARM_DAMAGE_SCALE
 
 
 func _burn() -> void:
@@ -329,7 +433,7 @@ func _update_display() -> void:
 
 func set_display_visible(enabled: bool) -> void:
 	_display.visible = enabled
-	if _snow_embedded:
+	if _panel.get_parent() != _display:
 		_panel.visible = enabled
 
 
@@ -344,4 +448,14 @@ func attach_snow_meter(parent: VBoxContainer) -> void:
 	_bar.add_theme_stylebox_override("background", track)
 	_bar.custom_minimum_size.y = 6
 	_label.add_theme_font_size_override("font_size", 15)
+	_update_display()
+
+
+func attach_volcano_meter(parent: VBoxContainer) -> void:
+	attach_snow_meter(parent)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("47332b")
+	track.set_corner_radius_all(2)
+	_bar.add_theme_stylebox_override("background", track)
+	_bar.custom_minimum_size.y = 6
 	_update_display()

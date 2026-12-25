@@ -71,7 +71,7 @@ func present(options: Array[Dictionary], discovery: bool, reward_level: int) -> 
 	for index in options.size():
 		var option := options[index]
 		var id := String(option["id"])
-		var accent := Color(ACCENTS.get(id, "e2c6fa"))
+		var accent := FoodData.ingredient_color(id) if FoodData.volcano_ingredient_ids().has(id) else Color(ACCENTS.get(id, "e2c6fa"))
 		_stage.accents.append(accent)
 		var center_x := Stage.slot_x(index, options.size())
 		var button := Button.new()
@@ -88,7 +88,7 @@ func present(options: Array[Dictionary], discovery: bool, reward_level: int) -> 
 		icon.position = Vector2(44, 12)
 		icon.size = Vector2(136, 136)
 		button.add_child(icon)
-		icon.show_model(String(IngredientModels.MODEL_PATHS.get(id, FoodData.ingredient_model(id))))
+		icon.show_ingredient(id, String(IngredientModels.MODEL_PATHS.get(id, FoodData.ingredient_model(id))))
 		_label(button, option["name"], 26, INK, Rect2(0, 168, 224, 36))
 		var stock := inventory.ingredient_count(id)
 		_label(button, "背包  %d → %d" % [stock, stock + 1], 16,

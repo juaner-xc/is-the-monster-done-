@@ -33,6 +33,15 @@ var _bubble_cursor := 0
 var _near_camera := false
 var _relic_steam: GPUParticles3D
 var _rng := RandomNumberGenerator.new()
+const HEAL_PER_SECOND := 5.0
+var _heal_elapsed := 0.0
+var _full_notified := false
+var _full_feedback_delay := 0.0
+var _pending_first_heal := false
+var _first_heal_retry_left := 0.0
+var _heal_feedback: Label3D
+var _feedback_tween: Tween
+var _healing_steam: GPUParticles3D
 
 @onready var _shelf: Marker3D = $WarmShelf
 @onready var _bush: Marker3D = $FrostberryBush
@@ -80,6 +89,18 @@ func _ready() -> void:
 	_vent_puff = _steam_at(_vent.position + Vector3.UP * 0.13, 13, 1.25, Vector3(0.21, 0.05, 0.18), Vector2(1.65, 1.62), 0.78, Vector3(0.34, 1.0, 0.13))
 	_vent_puff.one_shot = true
 	_vent_puff.explosiveness = 0.88
+	_healing_steam = _steam_at(Vector3.ZERO, 5, 1.3, Vector3(0.22, 0.05, 0.22), Vector2(0.65, 0.85), 0.4, Vector3(0.09, 0.46, 0.08))
+	_healing_steam.emitting = false
+	var warm_steam_material := _healing_steam.draw_pass_1.material as ShaderMaterial
+	warm_steam_material.set_shader_parameter("tint", Color(1.0, 0.91, 0.73, 0.40))
+	_heal_feedback = Label3D.new()
+	_heal_feedback.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_heal_feedback.font_size = 32
+	_heal_feedback.pixel_size = 0.005
+	_heal_feedback.outline_size = 5
+	_heal_feedback.modulate = Color("d7f5ba")
+	add_child(_heal_feedback)
+	_heal_feedback.hide()
 	_splash = _build_splash()
 	_build_bubbles()
 	_build_berries()
@@ -173,6 +194,74 @@ func launch_at(point: Vector3) -> bool:
 	ripple(to_global(_vent.position - Vector3(0.34, 0.0, 0.8)), 0.76)
 	return true
 
+
+func healing_target() -> Vector3:
+	return to_global(Vector3(0, SURFACE_Y, 0))
+
+func is_in_healing_water(hero: Node3D) -> bool:
+	var depth := depth_at(hero.global_position)
+	return depth > 0.08 and hero.global_position.y <= surface_height() + 0.07 and hero.global_position.y >= surface_height() - 1.05
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(host) or host.startup_initializing or not is_instance_valid(host.player):
+		return
+	_tick_healing(host.player, delta)
+
+func _tick_healing(hero, delta: float) -> void:
+	var water: bool = is_in_healing_water(hero) and not hero.has_meta("steam_pan_trial") and not hero.has_meta("opening_combat") and hero.get("_curio_mode") != "clockwork_deer"
+	_full_feedback_delay = maxf(0.0, _full_feedback_delay - delta)
+	_first_heal_retry_left = maxf(0.0, _first_heal_retry_left - delta)
+	if _pending_first_heal and _first_heal_retry_left <= 0.0 and RunState.spring_story_stage == RunState.SpringStory.SPRING:
+		_pending_first_heal = not RunState.advance_spring_story(RunState.SpringStory.REST)
+		_first_heal_retry_left = 1.0
+	var safe: bool = water and hero.health > 0.0 and not DeathRespawn.active and hero.spring_combat_lock <= 0.0 and host.can_use_snow_side_activity()
+	if safe:
+		for enemy in get_tree().get_nodes_in_group("enemies"):
+			if enemy.has_method("threatens_spring_rest") and enemy.threatens_spring_rest(hero):
+				safe = false
+				break
+	if not safe or hero.health >= hero.max_health:
+		_heal_elapsed = 0.0
+		_healing_steam.emitting = false
+		if not safe:
+			_full_notified = false
+		elif not _full_notified and _full_feedback_delay <= 0.0:
+			_full_notified = true
+			_show_heal_feedback(hero, "生命值已恢复")
+		return
+	_full_notified = false
+	_healing_steam.global_position = Vector3(hero.global_position.x, surface_height(), hero.global_position.z)
+	_healing_steam.emitting = true
+	_heal_elapsed += delta
+	while _heal_elapsed + 0.000001 >= 1.0 and hero.health < hero.max_health:
+		_heal_elapsed = maxf(0.0, _heal_elapsed - 1.0)
+		var before: float = hero.health
+		hero.heal(HEAL_PER_SECOND)
+		var gained: float = hero.health - before
+		if gained > 0.0:
+			if RunState.chapter_mode and RunState.chapter_id == "snow":
+				RunState.record_snow_spring_heal(gained)
+			ripple(hero.global_position, 0.35)
+			_show_heal_feedback(hero, "+%s HP" % str(snappedf(gained, 0.1)))
+			_full_feedback_delay = 1.0
+			if RunState.chapter_mode and RunState.spring_story_stage == RunState.SpringStory.SPRING:
+				_pending_first_heal = not RunState.advance_spring_story(RunState.SpringStory.REST)
+				_first_heal_retry_left = 1.0
+	if hero.health >= hero.max_health:
+		_heal_elapsed = 0.0
+		_healing_steam.emitting = false
+
+func _show_heal_feedback(hero: Node3D, message: String) -> void:
+	if is_instance_valid(_feedback_tween):
+		_feedback_tween.kill()
+	_heal_feedback.text = message
+	_heal_feedback.global_position = hero.global_position + Vector3.UP * 1.5
+	_heal_feedback.modulate.a = 1.0
+	_heal_feedback.show()
+	_feedback_tween = create_tween().set_parallel()
+	_feedback_tween.tween_property(_heal_feedback, "position:y", _heal_feedback.position.y + 0.34, 0.85)
+	_feedback_tween.tween_property(_heal_feedback, "modulate:a", 0.0, 0.85).set_delay(0.15)
+	_feedback_tween.chain().tween_callback(_heal_feedback.hide)
 
 func _process(delta: float) -> void:
 	_jump_lock = maxf(0.0, _jump_lock - delta)

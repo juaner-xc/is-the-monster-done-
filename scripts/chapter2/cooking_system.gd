@@ -11,6 +11,7 @@ const FAIL_SAME := "same"
 const FAIL_MISSING := "missing"
 const FAIL_NO_RECIPE := "no_recipe"
 const FAIL_BURNT := "burnt"
+const FAIL_LOCKED := "locked"
 ## 表针最多再走两格：一格多出一份，第二格必糊
 const MAX_NOTCHES := 2
 
@@ -32,6 +33,8 @@ func preview(id_a: String, id_b: String) -> Dictionary:
 	var recipe := FoodData.find_recipe(id_a, id_b)
 	if recipe.is_empty():
 		return _failure(id_a, id_b, FAIL_NO_RECIPE)
+	if not Ch02State.recipe_unlocked(String(recipe.get("id", ""))):
+		return _failure(id_a, id_b, FAIL_LOCKED)
 	return {
 		"ok": true,
 		"recipe_id": String(recipe.get("id", "")),
@@ -46,6 +49,8 @@ func preview(id_a: String, id_b: String) -> Dictionary:
 func craft(id_a: String, id_b: String, notches: int = 0) -> Dictionary:
 	var result := preview(id_a, id_b)
 	var reason := String(result["reason"])
+	if reason == FAIL_LOCKED:
+		return result
 	var overdone := notches >= MAX_NOTCHES
 	if reason == FAIL_NO_RECIPE or overdone:
 		if inventory.take_pair(id_a, id_b):
@@ -62,7 +67,7 @@ func craft(id_a: String, id_b: String, notches: int = 0) -> Dictionary:
 	if not inventory.take_pair(id_a, id_b):
 		return _failure(id_a, id_b, FAIL_MISSING)
 	var dish_id := String(result["dish_id"])
-	var base := 6 if dish_id == "ice_shot" else (3 if dish_id == "fire_ring" else 1)
+	var base := FoodData.batch_yield(dish_id)
 	var lucky := RunState.consume_lucky_cooking_bonus()
 	var amount := base + (1 if notches == 1 else 0) + (1 if lucky else 0)
 	inventory.add_dish(dish_id, amount)
@@ -88,6 +93,8 @@ func failure_text(reason: String) -> String:
 			return "背包里没有足够的食材。"
 		FAIL_NO_RECIPE:
 			return "试做失败会消耗两份食材，得到「糊掉的东西」。"
+		FAIL_LOCKED:
+			return "尚未解锁：请调查紫帐篷旧料理手稿，食材未消耗。"
 		FAIL_BURNT:
 			return "火候过了，整锅糊了。糊掉的东西还能当配料。"
 	return "合成失败。"

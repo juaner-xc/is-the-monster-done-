@@ -224,7 +224,11 @@ func _travel_to_cave() -> void:
 	_close_menu()
 	RunState.select_chapter("second")
 	RunState.save_progress()
-	get_tree().change_scene_to_file(CAVE_SCENE)
+	if Ch02State.has("met_taotao"):
+		get_tree().change_scene_to_file(CAVE_SCENE)
+	else:
+		CinematicFlow.pending_scene = CAVE_SCENE
+		get_tree().change_scene_to_file("res://scenes/chapter2_film.tscn")
 
 
 func _reset_camera() -> void:

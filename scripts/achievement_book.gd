@@ -10,7 +10,7 @@ const SHORTCUT_SCENES := [
 	"res://scenes/chapter2/volcano_cave.tscn",
 	"res://scenes/final_banquet_hall.tscn",
 ]
-const ENDINGS := ["feast", "confused", "atonement", "upright", "true_feast"]
+const ENDINGS := ["opening", "return", "long_wait", "feast", "confused", "atonement", "upright", "true_feast"] # Legacy IDs recognize existing achievements only.
 
 # Alternate between two complete snapshots. An interrupted write leaves the other slot usable.
 const SAVE_SLOTS := ["user://achievements.cfg", "user://achievements.backup.cfg"]
@@ -73,6 +73,8 @@ func open() -> void:
 	if is_open() or get_tree().current_scene == null or get_tree().paused:
 		return
 	_was_paused = get_tree().paused
+	# Release the menu cursor before saving the underlying mouse mode.
+	get_tree().call_group("menu_fireworks_cursor", "set_overlay_blocked", true)
 	_mouse_mode = Input.mouse_mode
 	_previous_focus = get_viewport().gui_get_focus_owner()
 	get_tree().paused = true
@@ -86,6 +88,7 @@ func close() -> void:
 	_board.close_book()
 	get_tree().paused = _was_paused
 	Input.mouse_mode = _mouse_mode
+	get_tree().call_group("menu_fireworks_cursor", "set_overlay_blocked", false)
 	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree():
 		_previous_focus.grab_focus()
 	_previous_focus = null
@@ -108,13 +111,15 @@ func _input(event: InputEvent) -> void:
 
 
 func _sync_adventure(announce: bool) -> void:
+	if RunState.snow_penguin_count() >= 3:
+		_mark("snow_penguin_friend", announce)
 	if RunState.ice_castle_keys_returned:
 		_mark("snow_keys", announce)
 	if RunState.magic_recipe_received:
 		_mark("snow_recipe", announce)
 	if RunState.snow_town_lights_stage >= 4:
 		_mark("snow_lights", announce)
-	if RunState.snow_core_use in ["hearth", "pot"]:
+	if RunState.snow_core_use in ["hearth", "pot", "staff"]:
 		_mark("snow_hearth", announce)
 	if RunState.has_item("_luck_milkfish_met"):
 		_mark("snow_milkfish", announce)
@@ -123,7 +128,7 @@ func _sync_adventure(announce: bool) -> void:
 	if not is_unlocked("cooking_three") and RunState.cooking_journal.size() >= 3:
 		var made := 0
 		for id in RunState.cooking_journal:
-			if not FoodData.recipe_by_id(id).is_empty() or Recipes.RECIPE_DETAILS.has(id):
+			if not FoodData.recipe_by_id(id).is_empty() or Recipes.RECIPE_DETAILS.has(id) or Recipes.COOKED_RECIPE_DETAILS.has(id):
 				made += 1
 		if made >= 3:
 			_mark("cooking_three", announce)

@@ -49,6 +49,8 @@ func _input(event):
 
 func return_home() -> Error:
 	if returning: return ERR_BUSY
+	var saved := RunState.save_progress()
+	if saved != OK: return saved
 	returning = true
 	get_tree().paused = false
 	var flow = get_node_or_null("/root/CinematicFlow")

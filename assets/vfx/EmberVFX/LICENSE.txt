@@ -1,0 +1,29 @@
+Ember VFX 3D Lite - Licence
+Copyright (c) 2026 Inkharbor Studio. All rights reserved except as granted below.
+
+You may:
+  1. Use Ember VFX 3D Lite in commercial and non-commercial games and apps, in an
+     unlimited number of projects, free of charge, with no royalties and no
+     attribution required (credit is welcome but optional).
+  2. Modify the files for your own projects.
+  3. Ship the unmodified or modified files inside your own games and apps,
+     including exported builds.
+
+You may not:
+  1. Redistribute or resell Ember VFX 3D Lite, in source form or as a modified
+     copy, on its own as a standalone asset (including re-uploading it to asset
+     stores, file hosts or public repositories as an asset).
+  2. Include Ember VFX 3D Lite (modified or not) in another asset pack, template,
+     starter kit, tutorial pack or course material that is distributed or sold
+     to other developers.
+
+Sharing the itch.io page link with other people is welcome.
+
+The effects are drawn by shader code and particle settings; the package contains
+no third-party code, textures, models or audio. All code and text were written
+for Inkharbor Studio with AI assistance.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.

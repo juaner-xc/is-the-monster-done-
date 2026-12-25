@@ -4,8 +4,23 @@ var kind = "fire_ring"
 var _icon_scale=1.0
 var _icon_origin=Vector2.ZERO
 const INK = Color("493a2c")
+const ICON_DIR := "res://assets/ui/inventory_icons/"
+## 这几道老配方保留手绘矢量图；其余食材 / 灶台料理直接用背包同款建模图标。
+const VECTOR_RECIPES := ["fire_ring", "ice_shot", "cream_guard", "pastry_shield", "dark_dish", "baked_sweet_potato"]
+var _icons := {}
 func _ready():mouse_filter=Control.MOUSE_FILTER_IGNORE
 func set_kind(value):kind=value;queue_redraw()
+func _png_icon(k):
+ if _icons.has(k):return _icons[k]
+ var path:=ICON_DIR+String(k)+".png"
+ var tex:Texture2D=null
+ if ResourceLoader.exists(path):tex=load(path) as Texture2D
+ _icons[k]=tex
+ return tex
+func _draw_png(tex:Texture2D):
+ var side:=minf(size.x,size.y)*0.98
+ var pos:=(size-Vector2(side,side))*0.5
+ draw_texture_rect(tex,Rect2(pos,Vector2(side,side)),false)
 func polygon(points,color):
  var p=PackedVector2Array(points);draw_colored_polygon(p,color)
  var outline=p.duplicate();outline.append(p[0]);draw_polyline(outline,INK,2.6,true)
@@ -102,10 +117,15 @@ func _draw():
  draw_set_transform(_icon_origin,0,Vector2.ONE*_icon_scale)
  # Helpers draw in the same centered design space through a child canvas transform.
  # Draw helpers locally on a temporary transform canvas; oval restores this transform below.
- if kind in ["fire_ring","ice_shot","cream_guard","pastry_shield","dark_dish","baked_sweet_potato"]:
+ if kind in VECTOR_RECIPES:
   _recipe_icon()
  else:
-  ingredient()
+  var tex:Texture2D=_png_icon(kind)
+  if tex!=null:
+   draw_set_transform(Vector2.ZERO)
+   _draw_png(tex)
+  else:
+   ingredient()
  draw_set_transform(Vector2.ZERO)
 func _recipe_icon():
  # Each helper restores the centered coordinate system.

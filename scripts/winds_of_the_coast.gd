@@ -8,11 +8,15 @@ const MAPLE := Color("c68a47")
 const TRIM := Color("e5d6ac")
 const BRASS := Color("cda552")
 const EYE := Color("2f211b")
-const MUSIC_FULL_DISTANCE := 5.0
-const MUSIC_FADE_DISTANCE := 44.0
-const MUSIC_VOLUME_DB := -10.0
-const TOWN_MUSIC_GAIN := 0.40
+const MUSIC_FULL_DISTANCE := 10.0
+const MUSIC_FADE_DISTANCE := 52.0
+const MUSIC_VOLUME_DB := -2.0
+const TOWN_MUSIC_GAIN := 0.55
 const PERFORMANCE_DETAIL_RANGE := 20.0
+const INVITE_DISTANCE := 10.0
+const INVITE_RESET_DISTANCE := 13.0
+const INVITE_VOICE := preload("res://assets/Audio/Voice/WindsOfTheCoast/invite.mp3")
+const PRAISE_VOICE := preload("res://assets/Audio/Voice/WindsOfTheCoast/praise.mp3")
 const MEMBERS := [
 	{ "name": "Bandleader", "at": Vector3(-2.90, 0.0, 0.12), "yaw": 0.12,
 		"skin": Color("edb92f"), "coat": Color("843037"), "hat": Color("4b5a36") },
@@ -32,6 +36,12 @@ var _listener: Node3D
 var _town_music_gain := 0.0
 var _piano_mix := 1.0
 var _piano_performing := false
+var _invited_on_approach := false
+var _voice := AudioStreamPlayer3D.new()
+var _side_prompt: Label3D
+var _side_listening := false
+var _ambient_stream: AudioStream
+
 @onready var _music: AudioStreamPlayer3D = $BandMusic
 
 
@@ -54,11 +64,31 @@ func _ready() -> void:
 		"多谢阿斯代伦、盖尔和威尔。\n今晚压轴，留给钢琴边的客人。",
 	]
 	add_child(leader)
+	_voice.name = "BandLeaderVoice"
+	_voice.position = MEMBERS[0]["at"] + Vector3.UP * 1.35
+	_voice.unit_size = 16.0
+	_voice.max_distance = 28.0
+	_voice.attenuation_filter_db = -4.0
+	_voice.volume_db = 3.0
+	add_child(_voice)
+	_side_prompt = Label3D.new()
+	_side_prompt.text = "F · 聆听演奏"
+	_side_prompt.position = Vector3(0, 1.8, 7.5)
+	_side_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_side_prompt.font_size = 32
+	_side_prompt.pixel_size = 0.006
+	_side_prompt.outline_size = 5
+	_side_prompt.modulate = Color("ffe5b0")
+	add_child(_side_prompt)
+	_side_prompt.hide()
+	_music.finished.connect(_finish_side_music)
 
 
 func _process(delta: float) -> void:
 	_piano_mix = move_toward(_piano_mix, 0.20 if _piano_performing else 1.0, delta * 3.0)
 	_update_music(delta)
+	_update_side_music()
+	_update_approach_voice()
 	if not is_instance_valid(_listener) or _listener.global_position.distance_squared_to(global_position) > PERFORMANCE_DETAIL_RANGE * PERFORMANCE_DETAIL_RANGE:
 		return
 	_time += delta
@@ -70,6 +100,76 @@ func _process(delta: float) -> void:
 
 func set_piano_performing(performing: bool) -> void:
 	_piano_performing = performing
+	if performing and _side_listening: _restore_ambient_music()
+
+func _side_music_available() -> bool:
+	var game := get_tree().current_scene
+	return RunState.snow_exploration_open and not RunState.town_first_performance_done and not _piano_performing and is_instance_valid(_listener) and game != null and game.has_method("can_use_snow_side_activity") and game.can_use_snow_side_activity() and _listener.is_physics_processing() and _listener.health > 0.0 and not DeathRespawn.active
+
+func _update_side_music() -> void:
+	if _side_prompt == null: return
+	var near: bool = _side_music_available() and _listener.global_position.distance_to(to_global(Vector3(0, 0, 7.5))) < 3.0
+	_side_prompt.visible = near and not _side_listening
+	if _side_listening and (not is_instance_valid(_listener) or _listener.global_position.distance_to(global_position) > 20.0 or _listener.health <= 0.0 or DeathRespawn.active):
+		_restore_ambient_music()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_echo() and event.is_action_pressed("interact") and is_instance_valid(_side_prompt) and _side_prompt.visible and _side_music_available():
+		get_viewport().set_input_as_handled()
+		_ambient_stream = _music.stream
+		var once := _ambient_stream.duplicate() as AudioStream
+		if once is AudioStreamOggVorbis: once.loop = false
+		elif once is AudioStreamMP3: once.loop = false
+		else: return
+		_side_listening = true
+		_music.stop()
+		_music.stream = once
+		_music.stream_paused = false
+		_music.play()
+		var audience := get_parent().get_node_or_null("StageAudience")
+		if audience != null: audience.gather()
+		_side_prompt.hide()
+		var game := get_tree().current_scene
+		game.hud.show_notice("留在演奏场附近，聆听完整曲目。", "风雪中的旋律")
+
+func _restore_ambient_music(disperse := true) -> void:
+	var audience := get_parent().get_node_or_null("StageAudience")
+	if disperse and audience != null: audience.disperse()
+	_side_listening = false
+	_music.stop()
+	_music.stream = _ambient_stream
+	_ambient_stream = null
+
+func _finish_side_music() -> void:
+	if not _side_listening: return
+	_restore_ambient_music(false)
+	if RunState.record_town_performance():
+		# The original audience and coin drop are used, just as after the piano.
+		var audience := get_parent().get_node_or_null("StageAudience")
+		if audience != null: audience.celebrate(RunState.TOWN_PERFORMANCE_TIP)
+		var game := get_tree().current_scene
+		if game != null and game.has_method("can_use_snow_side_activity"):
+			game.hud.show_notice("演奏结束 · 台前可领取金币", "风雪中的旋律")
+
+
+
+func _update_approach_voice() -> void:
+	if not is_instance_valid(_listener):
+		return
+	var distance := _listener.global_position.distance_to(global_position)
+	if distance >= INVITE_RESET_DISTANCE:
+		_invited_on_approach = false
+	elif distance <= INVITE_DISTANCE and not _invited_on_approach and not _piano_performing and not _voice.playing:
+		_invited_on_approach = true
+		_voice.stream = INVITE_VOICE
+		_voice.play()
+
+
+func play_performance_praise(_amount: int) -> void:
+	_invited_on_approach = true
+	_voice.stop()
+	_voice.stream = PRAISE_VOICE
+	_voice.play()
 
 
 func _update_music(delta: float) -> void:
@@ -84,8 +184,9 @@ func _update_music(delta: float) -> void:
 	var town_target := TOWN_MUSIC_GAIN if in_town else 0.0
 	_town_music_gain = move_toward(_town_music_gain, town_target, TOWN_MUSIC_GAIN * delta / 0.8)
 	gain = maxf(gain, _town_music_gain)
-	_music.volume_linear = db_to_linear(MUSIC_VOLUME_DB) * gain * _piano_mix
+	_music.volume_linear = db_to_linear(MUSIC_VOLUME_DB) * gain * _piano_mix * (0.40 if _voice.playing else 1.0)
 
+	if _side_listening: return
 	if gain > 0.0:
 		if _music.stream_paused:
 			_music.stream_paused = false

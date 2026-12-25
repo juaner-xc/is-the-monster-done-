@@ -143,6 +143,45 @@ func _fade_item(item: Node3D, enabled: bool, seconds: float) -> void:
 		item.set_indexed("modulate:a", alpha)
 
 
+# The fourteen memories use their own continuous lighting curve. Combat and the
+# restored hall keep the original discrete lighting states.
+func apply_reveal_lighting(opened: int, total: int) -> Tween:
+	var progress := clampf(float(opened) / maxf(1.0, float(total)), 0.0, 1.0)
+	var motion := create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var ambient := lerpf(0.29, 0.105, progress)
+	var factor := lerpf(0.42, 0.15, progress)
+	motion.tween_property(environment, "ambient_light_color", Color("c6a789").lerp(Color("8b91a7"), progress), 0.75)
+	_value(motion, environment, "ambient_light_energy", ambient, 0.75)
+	for i in hall.hall_lights.size():
+		var lamp: Light3D = hall.hall_lights[i]
+		var local_factor := factor * (0.66 if lamp is DirectionalLight3D else 1.0)
+		_value(motion, lamp, "light_energy", hall.light_levels[i] * local_factor, 0.75)
+	# Each third of the story extinguishes another candelabrum. The final one
+	# stays faintly lit so the table and host remain legible.
+	for i in candle_lights.size():
+		var remaining := clampf(1.0 - (progress * 4.0 - float(i)), 0.0, 1.0)
+		if i == candle_lights.size() - 1:
+			remaining = maxf(remaining, 0.22)
+		_value(motion, candle_lights[i], "light_energy", 0.65 * remaining, 0.72)
+	for i in hall.seat_flames.size():
+		var group := floori(float(i) / 3.0)
+		var remaining := clampf(1.0 - (progress * 4.0 - float(group)), 0.0, 1.0)
+		if group == candle_lights.size() - 1:
+			remaining = maxf(remaining, 0.22)
+		var flame: MeshInstance3D = hall.seat_flames[i]
+		flame.show()
+		_value(motion, flame.material_override, "albedo_color:a", remaining, 0.7)
+	for material in roof_glow:
+		_value(motion, material, "albedo_color:a", 0.0, 0.65)
+	if wall_glow != null:
+		_value(motion, wall_glow, "albedo_color:a", 0.0, 0.65)
+	# Do not let the older archive stage brighten the room mid-reveal.
+	_value(motion, memory_light, "light_energy", 0.0, 0.7)
+	_value(motion, lab_light, "light_energy", 0.0, 0.7)
+	_value(motion, final_light, "light_energy", 0.0, 0.7)
+	return motion
+
+
 func apply_lighting(rows: int, shutdown: bool, animate := true) -> Tween:
 	var motion := create_tween().set_parallel().set_trans(Tween.TRANS_SINE) if animate else null
 	var restored := current_stage >= HallStage.MAGIC_RESTORED
@@ -271,14 +310,12 @@ func _build_projections() -> void:
 	<circle cx="128" cy="128" r="101"/><path d="M128 34l81 141H47zM128 222L47 81h162z"/>
 	<circle cx="128" cy="128" r="39"/><path d="M128 97l19 31-19 31-19-31z"/>
 	<path d="M128 8v25m0 190v25M8 128h25m190 0h25" stroke-width="4"/>""")
-	for i in [0, 4, 8, 13]:
+	for i in [0, 2, 9, 13]:
 		var cover: MeshInstance3D = hall.dish_covers[i]
 		var mark := _projection(memory, seal, Vector3(0, 0.45, 0), 0.64, GOLD, 0.85)
 		mark.reparent(cover, false)
 		cloche_marks.append(mark)
 		mark.rotation.x = -PI * 0.5
-	var portrait: Texture2D = hall.ANCESTOR_PHOTO
-	_projection(memory, portrait, Vector3(6.5, 3.0, 10.65), 2.45, Color("e5c4a1"), 0.62).billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
 	var archive: Node3D = hall.points.history
 	_projection(memory, seal, archive.position + Vector3(0, 0.083, 0), 2.65, GOLD, 0.60).rotation.x = -PI * 0.5
 	memory_light = _lamp(archive.position + Vector3(0.9, 1.6, 0.75), GOLD, 4.0)

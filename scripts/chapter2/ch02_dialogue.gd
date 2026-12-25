@@ -13,6 +13,7 @@ const PANEL_BG := Color(0.09, 0.06, 0.04, 0.94)
 
 const CHARS_PER_SECOND := 46.0
 
+var _thought_shade: ColorRect
 var _panel: PanelContainer
 var _name_label: Label
 var _text_label: Label
@@ -31,6 +32,9 @@ var _previous_mouse_mode := Input.MOUSE_MODE_CAPTURED
 
 func _ready() -> void:
 	layer = 12
+	# 让玩家脚本能问「场上还有没有对白在播」——对白是左键翻页，
+	# 不拦的话翻页会顺带挥锅、扣掉一份菜。
+	add_to_group("ch02_dialogue_layer")
 	_build_ui()
 	_set_visible_panel(false)
 
@@ -61,8 +65,8 @@ func _frame_nearby_speaker() -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
 		return
-	var best: Node3D = null
-	var best_distance := 7.0
+	var best: Node3D = _taotao if is_instance_valid(_taotao) and _taotao.global_position.distance_to(player.global_position) < 7.0 else null
+	var best_distance := 0.0 if best != null else 7.0
 	for n in get_tree().get_nodes_in_group("interactable"):
 		var other := n as Node3D
 		if other == null or other == player or not other.is_inside_tree():
@@ -87,6 +91,7 @@ func stop() -> void:
 	if not _playing:
 		return
 	_playing = false
+	_thought_shade.hide()
 	CharacterVoiceManager.end_dialogue(self)
 	_lines = []
 	_actor = null
@@ -133,6 +138,7 @@ func _next_line() -> void:
 	var line: Dictionary = _lines[_index]
 	var who := String(line.get("who", line.get("title", "")))
 	var text := String(line.get("text", line.get("body", "")))
+	_thought_shade.visible = who == "奶蛙（心想）"
 	_name_label.text = who
 	CharacterVoiceManager.speak_line(self, who)
 	_name_label.visible = not who.is_empty()
@@ -177,10 +183,24 @@ func _position_line() -> void:
 	var x := clampf(point.x, half + 20.0, view.x - half - 20.0) if bubble else view.x * 0.5
 	var y := point.y - 12.0 if bubble else view.y - 30.0
 	_panel.position = Vector2(x - half, y - _panel.size.y)
+	# Keep an actor bubble clear of the live health/cooking/magic stack.
+	var player := get_tree().get_first_node_in_group("player") as CavePlayer
+	if bubble and is_instance_valid(player) and is_instance_valid(player.status_frame):
+		var bounds := player.status_frame.get_global_rect().grow(12.0)
+		if bounds.intersects(_panel.get_rect()) or _panel.position.y < 12.0:
+			bubble = false
+			_panel.size = Vector2(minf(view.x * 0.76, 620.0), 0)
+			_panel.position = Vector2((view.x - _panel.size.x) * 0.5, view.y - 30.0 - _panel.size.y)
 	_style.bg_color = Color("211612bb") if bubble else Color("211612eb")
 
 
 func _build_ui() -> void:
+	_thought_shade = ColorRect.new()
+	_thought_shade.color = Color(0.04, 0.025, 0.015, 0.32)
+	_thought_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_thought_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_thought_shade)
+	_thought_shade.hide()
 	_panel = PanelContainer.new()
 	_panel.name = "StoryLine"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE

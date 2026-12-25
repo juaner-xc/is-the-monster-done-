@@ -94,6 +94,11 @@ func play_once(id: String) -> void:
 	RunState.character_voices_seen[id] = true
 	RunState.save_progress()
 
+## The goddess greets the player every time a new guide card appears.
+## Unlike story reactions, this must not be gated by the saved voice history.
+func play_milkfish_appearance() -> void:
+	_play_clip("milkfish")
+
 ## Repeatable action reactions never interrupt dialogue or story lines.
 func play_reaction(id: String) -> void:
 	if is_instance_valid(_dialogue_owner) or not _reaction_streams.has(id):

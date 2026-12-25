@@ -3,6 +3,8 @@ const UiSfx := preload("res://scripts/ui_sfx.gd")
 const Syrup := preload("res://scripts/cooking_syrup.gd")
 ## 战斗数值统一在 combat_balance.gd 里调，不要在本地写死。
 const Balance := preload("res://scripts/combat_balance.gd")
+const DishRules := preload("res://scripts/chapter2/dish_combat.gd")
+const DishVisual := preload("res://scripts/chapter2/dish_fx.gd")
 
 const HeroInput = preload("res://scripts/hero_input.gd")
 var unstuck := preload("res://scripts/player_unstuck.gd").new()
@@ -11,7 +13,7 @@ var _jumping := false
 var _curio_mode := ""
 var _curio_model: Node3D
 var _curio_air_jump := false
-var _curio_stride := 0.0
+var _deer_motion: RefCounted
 var _curio_rider_height := 0.85
 
 
@@ -40,7 +42,7 @@ const DODGE_JUMP_SPEED := 5.8     # 轻跃起速：身体直立完成水平转�
 const DODGE_SPEED_MULT := 3.2     # 起跳段水平速度倍率
 const DODGE_MIN_LAND := 0.86      # 翻滚进度超过此比例后允许提前落地
 
-var move_speed := 6.2
+var move_speed := Balance.HERO_MOVE_SPEED
 var basic_damage := Balance.MELEE_BASE
 var attack_radius := 2.35
 var projectile_damage := Balance.SHOT_BASE
@@ -50,6 +52,7 @@ var health := 100.0
 var damage_reduction := 0.0
 var damage_multiplier := 1.0
 var health_regeneration := 0.0
+var spring_combat_lock := 0.0
 var active_recipes: Array[String] = []
 
 var travel_combat := false
@@ -168,6 +171,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	respawn_grace = maxf(0.0, respawn_grace - delta)
+	spring_combat_lock = maxf(0.0, spring_combat_lock - delta)
 	pan_heat.tick(delta, not staff_mode)
 	if has_meta("steam_pan_trial") and health > 0.0:
 		var trial: Node = get_meta("steam_pan_trial")
@@ -295,8 +299,8 @@ func _physics_process(delta: float) -> void:
 		var progress := clampf(1.0 - dodge_time / DODGE_DURATION, 0.0, 1.0)
 		# 位移曲线：起跳段最快，展体落地时收力
 		var mult := lerpf(DODGE_SPEED_MULT, 0.9, smoothstep(0.30, 1.0, progress))
-		velocity.x = dodge_direction.x * move_speed * mult
-		velocity.z = dodge_direction.z * move_speed * mult
+		velocity.x = dodge_direction.x * move_speed * (Balance.HERO_DODGE_REFERENCE_SPEED / Balance.HERO_MOVE_SPEED) * mult
+		velocity.z = dodge_direction.z * move_speed * (Balance.HERO_DODGE_REFERENCE_SPEED / Balance.HERO_MOVE_SPEED) * mult
 
 	else:
 		var ground_speed := move_speed * (LAKE_WET_SLOW if _lake_wet_time > 0.0 else 1.0)
@@ -370,7 +374,7 @@ func _physics_process(delta: float) -> void:
 		_tick_kitchen(delta)
 		if hero_motion != null and not hero_motion.wardrobe.pan_received:
 			return
-		if cooking or input_latch:
+		if cooking or input_latch or (is_instance_valid(camera) and bool(camera.get_meta("settings_cursor", false)) and Input.is_physical_key_pressed(KEY_ALT)):
 			return
 	if health > 0.0 and dodge_time <= 0.0 and pan_heat.wash_left <= 0.0 and Input.is_action_pressed("basic_attack") and attack_cooldown <= 0.0:
 		attack_cooldown = Balance.SWING_INTERVAL
@@ -393,7 +397,7 @@ func _physics_process(delta: float) -> void:
 			var wave := FIRE_RING_WAVE.instantiate()
 			wave.heats_cooking_surfaces = true
 			get_tree().current_scene.add_child(wave)
-			wave.configure(global_position, basic_damage * meal_power(), 4.25, 0.45)
+			wave.configure(global_position, basic_damage * meal_power() * RunState.snow_core_damage_scale("pot"), 4.25, 0.45)
 		elif not staff_mode and Input.is_action_just_pressed("main_skill"):
 			attack_dish_missing.emit("fire_ring")
 
@@ -422,14 +426,16 @@ var _energy_shield: Node3D = null
 
 
 func take_damage(amount: float) -> void:
-	if health <= 0.0 or has_meta("snow_shelter"):
+	if health <= 0.0 or has_meta("snow_shelter") or has_meta("dounai_flight"):
 		return
 	if respawn_grace > 0.0: return
 	if invulnerable_time > 0.0:
 		if amount > 0.0 and dodge_time > 0.0 and dodge_invulnerable_time > 0.0:
 			dodge_presentation.confirm_evade()
 		return
-	cooking = false
+	if amount > 0.0:
+		spring_combat_lock = 4.0
+	# A hit changes HP and pan heat, but does not silently discard an active recipe.
 	if travel_combat and crust_hits > 0:
 		amount *= 0.7
 		crust_hits -= 1
@@ -441,6 +447,7 @@ func take_damage(amount: float) -> void:
 	camera_shake_requested.emit(0.34, 0.24)
 	health_changed.emit(maxf(health, 0.0), max_health)
 	if health <= 0.0:
+		cooking = false
 		_cancel_lake_state()
 		died.emit()
 	elif amount > 0.0:
@@ -532,7 +539,7 @@ func _basic_attack() -> void:
 		offset.y = 0.0
 		var reach := attack_radius + (1.25 if enemy.is_boss else 0.0)
 		if offset.length() <= reach and forward.dot(offset.normalized()) > -0.05:
-			var damage := basic_damage * damage_multiplier * heat_damage
+			var damage := basic_damage * damage_multiplier * heat_damage * RunState.snow_core_damage_scale("pot")
 			var knockback := offset.normalized() * 5.5
 			if wok_breath and enemy.has_method("take_wok_hit"):
 				enemy.take_wok_hit(damage, knockback)
@@ -546,7 +553,7 @@ func _basic_attack() -> void:
 		wave.enemy_hit.connect(func(_enemy):
 			pan_heat.stir(1)
 			camera_shake_requested.emit(0.12, 0.1))
-		wave.configure(global_position, basic_damage * 0.42 * damage_multiplier * heat_damage, 6.5, 0.45)
+		wave.configure(global_position, basic_damage * 0.42 * damage_multiplier * heat_damage * RunState.snow_core_damage_scale("pot"), 6.5, 0.45)
 	var hit_count := hit_targets.size()
 	pan_heat.stir(hit_count)
 	if hit_count > 0:
@@ -561,7 +568,7 @@ func can_board_steam_pan() -> bool:
 
 
 func staff_ammo_available(id: String) -> bool:
-	return id in ["ice_shot", FoodData.HEAT_SHOT] and RunState.cooking_inventory.dish_count(id) > 0
+	return (id in ["ice_shot", FoodData.HEAT_SHOT] or DishRules.is_ammo(id)) and RunState.cooking_inventory.dish_count(id) > 0
 
 
 func load_staff_ammo(id: String) -> bool:
@@ -600,12 +607,39 @@ func _fire_staff_ammo() -> bool:
 		if Input.is_action_just_pressed("basic_attack"):
 			attack_dish_missing.emit("heat_shot_target")
 		return true
+	if DishRules.is_ammo(staff_ammo):
+		if spend_dish(staff_ammo):
+			_fire_dish_ammo(staff_ammo)
+			_staff_ammo_fired()
+		elif Input.is_action_just_pressed("basic_attack"):
+			attack_dish_missing.emit(staff_ammo)
+		return true
 	if spend_dish("ice_shot"):
 		_fire_projectile()
 		_staff_ammo_fired()
 	elif Input.is_action_just_pressed("basic_attack"):
 		attack_dish_missing.emit("ice_shot")
 	return false
+
+
+func _fire_dish_ammo(id: String) -> void:
+	var info := DishRules.fire_ammo(self, id)
+	if info.is_empty():
+		return
+	play_hero_action(&"Cast")
+	DishVisual.ammo_cast(self, id)
+	var muzzle := staff_shot_origin()
+	var forward := _aim_direction(muzzle)
+	var shots := int(info["shots"])
+	var spread := deg_to_rad(float(info["spread"]))
+	for i in shots:
+		var angle := spread * (float(i) - float(shots - 1) * 0.5)
+		var direction := forward.rotated(Vector3.UP, angle)
+		var projectile := PROJECTILE_SCENE.instantiate()
+		get_tree().current_scene.add_child(projectile)
+		projectile.configure(muzzle + direction * 0.9, direction, float(info["damage"]) * RunState.snow_core_damage_scale("staff"), float(info["slow"]), false)
+		projectile.set_pierce(int(info["pierce"]))
+		projectile.set_dish(id)
 
 
 func _try_steam_pan_heat_shot() -> bool:
@@ -669,7 +703,7 @@ func _fire_projectile() -> void:
 	var recipe_slow := 0.4 if travel_combat else slow_strength
 	if can_trigger_recipe and active_recipes.has("ice_shot"):
 		recipe_slow = maxf(recipe_slow, 0.4)
-	var shot_damage := projectile_damage * damage_multiplier * ember_power * heat_damage
+	var shot_damage := projectile_damage * damage_multiplier * ember_power * heat_damage * RunState.snow_core_damage_scale("staff")
 	if recipe_slow > 0.0:
 		_ice_shot_count += 1
 		if _ice_shot_count % 3 == 0:
@@ -1135,6 +1169,7 @@ func _clear_curio() -> void:
 	if is_instance_valid(_curio_model):
 		_curio_model.queue_free()
 	_curio_model = null
+	_deer_motion = null
 	_curio_mode = ""
 	_curio_air_jump = false
 	if is_instance_valid(visual_root):
@@ -1147,31 +1182,30 @@ func _curio_allowed(id: String) -> bool:
 		return host.snow_curio_allowed(id)
 	return has_meta("snow_town_safe")
 
-func _toggle_curio(id: String) -> void:
-	if id == "flying_pan":
-		return # One shared steam controller handles all flight.
+func _toggle_curio(id: String) -> bool:
+	if id not in ["spring_boots", "clockwork_deer"]:
+		return false
 	if _lake_state != LakeState.NONE:
-		return
-	if not is_physics_processing() or not _curio_allowed(id) or not RunState.curio_owned.has(id):
-		return
+		return false
+	if get_tree().paused or has_meta("steam_pan_trial") or has_meta("dounai_flight") or not is_physics_processing() or not _curio_allowed(id) or not RunState.curio_owned.has(id):
+		return false
 	if cooking or climbing or dodge_time > 0.0 or health <= 0.0:
-		return
+		return false
 	if _curio_mode == id:
 		_clear_curio()
-		return
+		return true
 	if not is_on_floor():
-		return
+		return false
 	_clear_curio()
-	var filenames := {"spring_boots":"spring_frog_boots.glb", "clockwork_deer":"caramel_clockwork_deer.glb"}
+	var filenames := {"spring_boots":"spring_frog_boots.glb", "clockwork_deer":"caramel_clockwork_deer_riding.glb"}
 	var packed := load("res://assets/town_props/curio/" + str(filenames[id])) as PackedScene
 	if packed == null:
-		return
+		return false
 	_curio_mode = id
 	_curio_model = packed.instantiate() as Node3D
 	_curio_model.name = "EquippedCurio"
 	_curio_model.rotation.y = PI
 	add_child(_curio_model)
-	_curio_stride = 0.0
 	if id == "spring_boots":
 		_curio_model.scale = Vector3.ONE * 0.46
 		_curio_model.position = Vector3(0, -0.05, 0.08)
@@ -1179,6 +1213,8 @@ func _toggle_curio(id: String) -> void:
 	elif id == "clockwork_deer":
 		_curio_model.scale = Vector3.ONE * 0.78
 		visual_root.position.y = 2.43
+		_deer_motion = preload("res://scripts/clockwork_deer_motion.gd").new()
+		_deer_motion.bind(_curio_model)
 	if id == "clockwork_deer" and hero_motion != null:
 		hero_motion.action = &""
 		hero_motion.perform(&"PianoRest")
@@ -1190,6 +1226,20 @@ func _toggle_curio(id: String) -> void:
 			var seat := 2.01 * 0.78
 			visual_root.position.y += clampf(global_position.y + seat + 0.13 - hip.y, -0.55, 0.55)
 	_curio_rider_height = visual_root.position.y
+	return true
+
+
+func use_curio(id: String) -> bool:
+	var removing := _curio_mode == id
+	var ok := _toggle_curio(id)
+	var host := get_tree().current_scene
+	if host != null and host.get("hud") != null:
+		var name_text := "弹簧蛙靴" if id == "spring_boots" else "焦糖机械鹿"
+		var message := "已收回 · " + name_text if removing else ("蛙靴已穿戴 · Space 高跳 / 空中再按一次" if id == "spring_boots" else "机械鹿已骑乘 · WASD 移动 / Space 跳跃")
+		if not ok:
+			message = "请在雪原安全的地面上使用" if not _curio_allowed(id) or not is_on_floor() else "当前状态不能使用奇物"
+		host.hud.show_notice(message)
+	return ok
 
 
 func _curio_move(movement: Vector3, delta: float) -> void:
@@ -1205,9 +1255,9 @@ func _curio_move(movement: Vector3, delta: float) -> void:
 	if movement.length_squared() > 0.02:
 		var angle := atan2(-movement.x, -movement.z)
 		rotation.y = lerp_angle(rotation.y, angle, 1.0-exp(-8.0*delta))
-	_curio_stride += delta * (7.0 if movement.length_squared() > 0.05 else 2.0)
-	if is_instance_valid(_curio_model):
-		var bounce := 0.045 * absf(sin(_curio_stride))
+	if is_instance_valid(_curio_model) and _deer_motion != null:
+		var actual_speed := Vector2(get_real_velocity().x, get_real_velocity().z).length()
+		var bounce: float = _deer_motion.step(actual_speed, is_on_floor(), velocity.y, delta)
 		_curio_model.position.y = bounce
 		visual_root.position.y = _curio_rider_height + bounce
 	if hero_motion != null:
@@ -1217,12 +1267,14 @@ func _curio_move(movement: Vector3, delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if has_meta("steam_pan_trial"):
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Z, KEY_X]:
-		var item: String = {KEY_Z:"spring_boots", KEY_X:"clockwork_deer"}[event.physical_keycode]
-		if has_meta("snow_town_safe") and RunState.curio_owned.has(item):
-			_toggle_curio(item)
-			get_viewport().set_input_as_handled()
-			return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var code: Key = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+		if code in [KEY_Z, KEY_X]:
+			var item: String = "spring_boots" if code == KEY_Z else "clockwork_deer"
+			if RunState.curio_owned.has(item):
+				use_curio(item)
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_V:
 		if is_physics_processing() and not climbing and dodge_time <= 0.0 and play_hero_action(&"Wave"):
 			if camera != null:
@@ -1576,20 +1628,20 @@ func _tick_kitchen(delta: float) -> void:
 		input_latch = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	for id in timed.keys():
 		var step := minf(delta, float(timed[id]))
-		if id == "dish_lava_pudding" or id == "bitter":
-			heal(max_health * (0.05 if id == "dish_lava_pudding" else 0.0625) * step)
+		if id == "bitter":
+			heal(max_health * 0.0625 * step)
 		timed[id] -= step
 		if timed[id] <= 0:
 			timed.erase(id)
 			if id == "crust":
 				crust_hits = 0
 	var guards := RunState.guards
-	max_health = 100 + 8 * int("cream_guard" in guards) + 10 * int("baked_sweet_potato" in guards) - 8 * int("dark_dish" in guards)
+	max_health = 100 + 10 * int("baked_sweet_potato" in guards) - 8 * int("dark_dish" in guards)
 	health = minf(health, max_health)
-	health_regeneration = 0.35 if "cream_guard" in guards else 0.0
-	damage_reduction = 0.08 * (int("pastry_shield" in guards) + int("baked_sweet_potato" in guards)) + 0.2 * int(timed.has("dish_smooth_sauce"))
-	damage_multiplier = 1.0 + 0.28 * int("dark_dish" in guards) + 0.15 * int(timed.has("dish_lava_candy"))
-	move_speed = 6.2 * (1.15 if timed.has("dish_caramel_oil") else 1.0) * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
+	health_regeneration = 0.0
+	damage_reduction = 0.08 * (int("pastry_shield" in guards) + int("baked_sweet_potato" in guards))
+	damage_multiplier = 1.0 + 0.28 * int("dark_dish" in guards)
+	move_speed = Balance.HERO_MOVE_SPEED * (0.9 if timed.has("bitter") or crust_hits > 0 else 1.0)
 	if hero_motion != null:
 		hero_motion.wardrobe.combat_mode = "staff" if staff_mode else "pan"
 		hero_motion.wardrobe.update(hero_motion.current, false)
@@ -1602,7 +1654,7 @@ func _tick_kitchen(delta: float) -> void:
 
 
 func _guard_foot_dust_enabled() -> bool:
-	return RunState.guards.has("cream_guard")
+	return false
 
 
 func _setup_guard_foot_dust() -> void:

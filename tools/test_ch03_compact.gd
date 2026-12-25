@@ -26,8 +26,10 @@ func run() -> void:
 	for i in 8: press()
 	check(hall.phase == hall.Phase.INVESTIGATE, "arrival leads to investigation")
 	check(not hall.points.final_boss.visible, "host locked until clues complete")
-	for i in [2,4,9,13]:
+	for i in hall.COURSES.size():
 		hall.interact("banquet_plate_%d" % i)
+		hall._open_course()
+		await create_timer(1.4).timeout
 		hall.close_panel()
 	check(hall.new_story.key_count() == 4, "four key meals registered")
 	check(not hall.points.history.visible and not hall.points.laboratory.visible, "old mandatory minigames hidden")

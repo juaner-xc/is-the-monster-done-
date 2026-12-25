@@ -170,6 +170,8 @@ func interact() -> bool:
 		_apply_cooking(index, LEVER)
 		return true
 	if not element.is_empty():
+		if not RunState.has_item("_milkfish_mechanism_seen") and not RunState.has_item("_milkfish_mechanism_pending"):
+			RunState.give_item("_milkfish_mechanism_pending")
 		var step := int(RunState.snow_chest_lock_steps.get(site.id, 0))
 		host.hud.show_notice(site.hints[step], site.title)
 		return true
@@ -191,6 +193,8 @@ func interact() -> bool:
 	opening.parallel().tween_property(light, "light_energy", 0.0, 0.72).set_delay(0.12)
 	opening.tween_callback(light.queue_free)
 	var rare := site.has("note") or int(site.coins) >= 20
+	if rare and not RunState.has_item("_milkfish_rare_seen") and not RunState.has_item("_milkfish_rare_pending"):
+		RunState.give_item("_milkfish_rare_pending")
 	var opening_sound := "treasure_chest_reveal" if rare else ("material_chest_open" if site.has("locks") else "chest_opening")
 	var reward_sound := "reward_notification" if rare else ("collected_item" if site.has("ingredient") else "bonus_earned")
 	UiSfx.play_chest(self, opening_sound, reward_sound)

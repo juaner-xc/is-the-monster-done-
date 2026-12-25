@@ -7,10 +7,10 @@ extends Node3D
 ##  · 食谱解锁后回到门房，保留可选买火柴支线。
 ##  · 普通对话面板样式同食堂肯德齐，F/Enter 逐句推进，对话期间暂停游戏
 const INTERACT_RANGE := 3.4
-const WALK_SPEED := 1.65
+const WALK_SPEED := 4.2
 const TURN_SPEED := 8.0
 const PORTRAIT_FACE_RANGE := 5.0
-const STRIDE_LENGTH := 0.93
+const STRIDE_LENGTH := 1.35
 const WALK_SHADER := preload("res://assets/shaders/dounai_walk.gdshader")
 
 var _prompt: Label3D
@@ -40,6 +40,8 @@ var _walk_done := false
 var _dialogue_kind := ""
 var _choices: HBoxContainer
 var _hearth_fire: OmniLight3D
+var _stove: Node3D
+var _stove_prompt: Label3D
 var _doorway := Vector3.ZERO
 var _reward_layer: CanvasLayer
 var _reward_video: VideoStreamPlayer
@@ -115,33 +117,25 @@ func _build_ui() -> void:
 	_hint_label.add_theme_font_size_override("font_size", 15)
 	_hint_label.add_theme_color_override("font_color", Color("fff2d3"))
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel = PanelContainer.new()
+	_panel = preload("res://scripts/snow_dialogue_panel.gd").new()
 	_panel.offset_left = 0
 	_panel.offset_right = 0
 	_panel.offset_top = 0
 	_panel.offset_bottom = 0
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("263c3df5")
-	style.border_color = Color("b3a27b")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 14
-	style.content_margin_bottom = 10
-	_panel.add_theme_stylebox_override("panel", style)
 	root.add_child(_panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 7)
 	_panel.add_child(column)
 	_name_label = Label.new()
 	_name_label.add_theme_font_size_override("font_size", 22)
 	_name_label.add_theme_color_override("font_color", Color("efd9a8"))
+	preload("res://scripts/snow_dialogue_panel.gd").decorate_name(_name_label)
 	column.add_child(_name_label)
 	_text_label = Label.new()
 	_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text_label.add_theme_font_size_override("font_size", 20)
 	_text_label.add_theme_constant_override("line_spacing", 3)
+	preload("res://scripts/snow_dialogue_panel.gd").decorate_text(_text_label)
 	column.add_child(_text_label)
 	_choices = HBoxContainer.new()
 	column.add_child(_choices)
@@ -158,11 +152,11 @@ func _fit_dialogue() -> void:
 	if not is_instance_valid(_panel):
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
-	var width := minf(620.0, viewport_size.x * 0.76)
+	var width := minf(640.0, viewport_size.x * 0.84)
 	_panel.size = Vector2(width, 0.0)
 	_panel.position = Vector2(
 		(viewport_size.x - _panel.size.x) * 0.5,
-		viewport_size.y - _panel.size.y - 30.0
+		viewport_size.y - _panel.size.y - 24.0
 	).round()
 
 
@@ -182,6 +176,8 @@ func _process(delta: float) -> void:
 		if _reward_clock > 22.0 or (_reward_clock > 4.0 and _reward_video.stream_position < 0.01):
 			_finish_recipe_video()
 	_update_prompts()
+	if is_instance_valid(_stove_prompt):
+		_stove_prompt.visible = RunState.has_item("_dounai_cook_pending") and not RunState.has_item("_dounai_first_cooked") and not get_tree().paused and near_cooking_stove()
 	if _walking and not get_tree().paused:
 		_advance_walk(delta)
 	elif awaiting_portrait_dialogue() and not get_tree().paused:
@@ -190,6 +186,49 @@ func _process(delta: float) -> void:
 
 func task_target() -> Vector3:
 	return global_position
+
+
+func cooking_target() -> Vector3:
+	return _stove.global_position if is_instance_valid(_stove) else _doorway + Vector3(4.3, 0, 1)
+
+
+func near_cooking_stove() -> bool:
+	var hero := get_tree().get_first_node_in_group("Player") as Node3D
+	return is_instance_valid(hero) and hero.global_position.distance_to(cooking_target()) < 3.0
+
+
+func prepare_first_cooking() -> void:
+	var inv := RunState.cooking_inventory
+	for ingredient in ["fruit", "ice"]:
+		if inv.ingredient_count(ingredient) < 1:
+			inv.add_ingredient(ingredient)
+	RunState.save_progress()
+
+
+func first_cooking_finished() -> void:
+	if RunState.has_item("_dounai_first_cooked") and RunState.has_item("_dounai_cook_pending") and not _open:
+		_start_town_invitation()
+
+
+func _set_wok_preview(enabled: bool) -> void:
+	var hero := get_tree().get_first_node_in_group("Player")
+	if is_instance_valid(hero) and hero.get("pan_heat") != null:
+		hero.pan_heat.set_wok_preview(enabled)
+
+
+func _start_town_invitation() -> void:
+	_set_wok_preview(true)
+	_dialogue_kind = "town_invite"
+	_start_dialogue([
+		"哇！看起来不错嘛！看来你很有天赋呢！",
+		"嘿嘿，谢谢！",
+		"对了，圣诞小镇最近可热闹了！那里有不少商铺，卖着各种各样有趣的东西。",
+		"如果你还需要什么，不妨去那里逛逛，说不定能找到惊喜呢！",
+		"圣诞小镇？听起来不错！",
+		"正好，我的车就在门口。要不要我送你过去？",
+		"那就麻烦你啦！",
+	], ["豆奶", "奶蛙", "豆奶", "豆奶", "奶蛙", "豆奶", "奶蛙"])
+
 
 
 func awaiting_portrait_dialogue() -> bool:
@@ -223,6 +262,15 @@ func _build_door_hearth() -> void:
 	var hearth := Node3D.new()
 	get_parent().add_child(hearth)
 	hearth.global_position = _doorway + Vector3(4.3, 0, 1)
+	_stove = hearth
+	_stove_prompt = Label3D.new()
+	_stove_prompt.text = "门口灶台 · R 备餐"
+	_stove_prompt.position = Vector3(0, 1.65, 0)
+	_stove_prompt.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_stove_prompt.font_size = 40
+	_stove_prompt.pixel_size = 0.008
+	_stove_prompt.hide()
+	hearth.add_child(_stove_prompt)
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(1.18, 1.04, 0.82)
 	var base := MeshInstance3D.new()
@@ -238,7 +286,7 @@ func _build_door_hearth() -> void:
 	opening.mesh = grille
 	opening.position = Vector3(0, 0.48, 0.43)
 	var ember := StandardMaterial3D.new()
-	var lit := RunState.match_girl_stage == 3
+	var lit := RunState.match_girl_stage == 3 or RunState.has_item("_dounai_cook_pending") or RunState.has_item("_dounai_first_cooked")
 	ember.albedo_color = Color("e48a42") if lit else Color("22272b")
 	ember.emission_enabled = lit
 	ember.emission = Color("ff852a")
@@ -301,7 +349,12 @@ func _face_direction(offset: Vector3, max_turn: float) -> void:
 	global_rotation.y = rotate_toward(global_rotation.y, target_yaw, max_turn)
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	if not _open and not is_instance_valid(_reward_layer):
+		return
+	var game := get_tree().current_scene
+	if game != null and game.get("kitchen") != null and not game.kitchen.page.is_empty():
+		return
 	if event is InputEventKey and event.echo:
 		return
 	if is_instance_valid(_reward_layer):
@@ -313,11 +366,23 @@ func _unhandled_input(event: InputEvent) -> void:
 				_close_recipe_reward()
 		return
 	if _open:
+		if event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			if _dialogue_kind == "offer":
+				_choose_offer(false)
+			else:
+				_close(true)
+			return
 		if _choices.visible:
 			return
-		if event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
+		if event.is_action_pressed("interact") or event.is_action_pressed("ui_accept") or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			get_viewport().set_input_as_handled()
 			_advance()
+		return
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _open or is_instance_valid(_reward_layer):
 		return
 	if Engine.is_editor_hint() or get_tree().paused or not _player_in_talk_range():
 		return
@@ -332,26 +397,38 @@ func _talk() -> void:
 	if _walking:
 		return
 	if not _after_key:
+		if RunState.chapter_mode and not RunState.holiday_coins_claimed:
+			_dialogue_kind = ""
+			var reminder := "先和肯德齐聊聊吧。" if RunState.spring_story_stage == RunState.SpringStory.KENDEQI else ("去雪原温泉休息一下，再继续赶路吧。" if RunState.spring_story_stage < RunState.SpringStory.TREE else "两个雪人之间好像挂着只红绒袜，先去拿下来看看吧！")
+			_start_dialogue([reminder], ["豆奶"])
+			return
 		if RunState.has_item("ice_castle_keys"):
 			_dialogue_kind = "return"
 			_start_dialogue([
-				"你好，请问你是豆奶吗？肯德齐说你熟悉旧运输线，我想打听一下回家的路。",
-				"是我。路线图在堡里，我去拿……糟了，钥匙不在身上。",
-				"我来的路上从翻倒的运输车旁捡到一把。你看看，是这把吗？",
-				"对，就是它！我还以为今晚得在门外过夜呢。来，咱们进去看图。",
+				"你好，这是你的钥匙吗？",
+				"哇哦！是我的！谢谢你！你不是这个世界的人吧？",
+				"嗯，我正在寻找回家的路。请问你知道哪里能找到旧运输路线图吗？",
+				"原来如此！我叫豆奶！不介意的话，先进来坐坐吧！我这里正好有一张旧运输路线图。",
 			], ["奶蛙", "豆奶", "奶蛙", "豆奶"])
 		else:
-			_dialogue_kind = ""
+			_dialogue_kind = "key_search"
 			_start_dialogue([
-				"你好，请问你是豆奶吗？肯德齐说你熟悉旧运输线，我想打听一下回家的路。",
+				"你好，请问你是豆奶吗？我正在寻找回家的路。请问你知道哪里能找到旧运输路线图吗？",
 				"是我。旧图挂在礼堂里，我带你去看……糟了。我巡夜回来，在翻倒的运输车旁滑了一跤，还听见车轮底下响了一声。钥匙大概是那时候掉的。",
 			], ["奶蛙", "豆奶"])
 		return
 	if not RunState.magic_recipe_received:
-		_start_recipe_dialogue()
+		if not RunState.has_item("old_transport_map"):
+			_start_map_dialogue()
+		else:
+			_start_recipe_dialogue()
 		return
-	if not RunState.has_snow_hall_route_clue() and RunState.match_girl_stage == 0:
-		_start_dialogue(["礼堂的相框下露着一角旧纸。旧运输图在另一边，先看看那张纸，说不定有用。"], ["豆奶"])
+	if RunState.has_item("_dounai_cook_pending"):
+		if RunState.has_item("_dounai_first_cooked"):
+			_start_town_invitation()
+		else:
+			_dialogue_kind = "stove"
+			_start_dialogue(["对了，既然有了食谱，不如试着做一道料理吧！门口刚好有个灶台。", "好呀！我试试看。"], ["豆奶", "奶蛙"])
 		return
 	match RunState.match_girl_stage:
 		0, 4:
@@ -389,6 +466,9 @@ func _start_dialogue(lines: PackedStringArray, speakers: PackedStringArray) -> v
 	_speakers = speakers
 	_index = 0
 	_open = true
+	var game := get_tree().current_scene
+	if game != null and game.get("kitchen") != null:
+		game.shelter_dialogue_active = true
 	CharacterVoiceManager.begin_dialogue(self)
 	_saved_mouse = Input.mouse_mode
 	get_tree().paused = true
@@ -409,9 +489,9 @@ func _update_line() -> void:
 		_name_label.text = sp
 		_name_label.add_theme_color_override("font_color", Color("efd9a8"))
 	if _index < _lines.size() - 1:
-		_hint_label.text = "[F / Enter] 继续"
+		_hint_label.text = "Space / 左键 · 下一句    ESC · 跳过对话"
 	else:
-		_hint_label.text = "[F / Enter] 关闭"
+		_hint_label.text = "Space / 左键 · 结束    ESC · 跳过对话"
 	_hint_label.show()
 	_panel.show()
 	_fit_dialogue()
@@ -465,7 +545,7 @@ func _choose_offer(accept: bool) -> void:
 	_close()
 
 
-func _close() -> void:
+func _close(skipped := false) -> void:
 	_voice_revision += 1
 	CharacterVoiceManager.end_dialogue(self)
 	_open = false
@@ -473,7 +553,16 @@ func _close() -> void:
 	_hint_label.hide()
 	get_tree().paused = false
 	Input.mouse_mode = _saved_mouse
-	match _dialogue_kind:
+	var game := get_tree().current_scene
+	if game != null and game.get("kitchen") != null:
+		game.shelter_dialogue_active = false
+	var kind := _dialogue_kind
+	_dialogue_kind = ""
+	match kind:
+		"key_search":
+			if not RunState.has_item("_dounai_key_search"):
+				RunState.give_item("_dounai_key_search")
+				RunState.save_progress()
 		"return":
 			_resolve_castle()
 			if RunState.take_item("ice_castle_keys"):
@@ -482,6 +571,34 @@ func _close() -> void:
 				RunState.ice_castle_keys_returned = true
 				RunState.save_progress()
 				_begin_after_key_walk()
+		"map":
+			RunState.give_item("old_transport_map")
+			RunState.snow_portrait_seen = true
+			if RunState.save_progress() != OK:
+				RunState.take_item("old_transport_map")
+				RunState.snow_portrait_seen = false
+				game.hud.show_notice("路线图尚未领取，请再与豆奶交谈")
+				return
+			game.refresh_snow_minimap()
+			game.hud.show_notice("获得旧运输路线图 · 地图已解锁，按 M 查看")
+			_start_recipe_dialogue()
+		"stove":
+			_light_hearth()
+			if not _walking and global_position.distance_to(_doorway) > 3.0:
+				head_to_door()
+		"town_invite":
+			_set_wok_preview(false)
+			var old_stage := RunState.windward_stage
+			RunState.take_item("_dounai_cook_pending")
+			RunState.give_item("_dounai_town_invited")
+			RunState.windward_stage = 1
+			if RunState.save_progress() != OK:
+				RunState.give_item("_dounai_cook_pending")
+				RunState.take_item("_dounai_town_invited")
+				RunState.windward_stage = old_stage
+				game.hud.show_notice("请再与豆奶交谈，保存出发进度")
+			else:
+				game.hud.show_notice("锅气：挥锅蓄热，趁热备餐可加快制作并增加产量。", "首次料理完成")
 		"recipe":
 			if not RunState.magic_recipe_received:
 				var inventory := RunState.cooking_inventory
@@ -495,21 +612,24 @@ func _close() -> void:
 				if not had_map:
 					RunState.give_item("old_transport_map")
 				RunState.magic_recipe_received = true
-				if RunState.windward_stage == 0:
-					RunState.windward_stage = 2 if inventory.dish_count(FoodData.HEAT_SHOT) > 0 else 1
-					RunState.coins += RunState.HEAT_SHOT_PACK_PRICE
+				RunState.give_item("_dounai_cook_pending")
+				RunState.coins += RunState.HEAT_SHOT_PACK_PRICE
 				RunState.snow_portrait_seen = true
 				inventory.add_ingredient("fruit",2)
 				inventory.add_ingredient("ice",2)
 				if not RunState.cooking_journal.has("ice_shot"):
 					RunState.cooking_journal.append("ice_shot")
 				if RunState.save_progress() == OK:
-					_show_recipe_reward()
+					if skipped:
+						_start_stove_dialogue()
+					else:
+						_show_recipe_reward()
 				else:
 					RunState.take_item("old_recipe_book")
 					if not had_map:
 						RunState.take_item("old_transport_map")
 					RunState.magic_recipe_received = false
+					RunState.take_item("_dounai_cook_pending")
 					RunState.windward_stage = previous_stage
 					RunState.coins = previous_coins
 					RunState.snow_portrait_seen = portrait_seen
@@ -521,42 +641,36 @@ func _close() -> void:
 			if RunState.take_item("matches"):
 				RunState.match_girl_stage = 3
 				RunState.save_progress()
-				var game := get_tree().current_scene
 				if game != null and game.get("hud") != null:
 					game.hud.show_notice("火柴已交给豆奶 · 门房的炉火暖起来了")
-	_dialogue_kind = ""
+
+func _start_map_dialogue() -> void:
+	_face_portrait_visitor(PI)
+	_dialogue_kind = "map"
+	_start_dialogue([
+		"对了，你看那幅画。那是初代的画像，据说这座礼堂就是为了纪念他而建造的。",
+		"初代？",
+		"嗯！不过说起来，你和画像里的人好像有点像呢！",
+		"诶？是吗？",
+		"嘿嘿，可能是我看错啦！",
+		"对了，你说的运输路线图在哪里？",
+		"在这里！",
+	], ["豆奶", "奶蛙", "豆奶", "奶蛙", "豆奶", "奶蛙", "豆奶"])
 
 
 func _start_recipe_dialogue() -> void:
-	_face_portrait_visitor(PI)
-	reset_physics_interpolation()
 	_dialogue_kind = "recipe"
 	_start_dialogue([
-		"这座冰堡，是为了纪念一位很久以前来到这里的魔法师而建造的。",
-		"不过，那时候的事情，我也只知道一些传闻。",
-		"豆奶看看画像，又回头看看奶蛙。",
-		"等等……怎么越看越觉得，你和他有点像呢？",
-		"诶？有吗？",
-		"哈哈，说不定是我看走眼了。",
-		"豆奶注意到了奶蛙随身携带的锅。",
-		"你是个厨师？",
+		"咦？你是厨师？",
 		"嗯……不过，我还只是个见习厨师。",
-		"那这个东西，或许你用得上。",
-		"豆奶走向收藏柜，从几本旧书中抽出一本泛黄的手札。",
-		"这是……食谱？",
-		"嗯！据说是百年前留下来的。不过里面大部分都是空白的，只留下了一种料理的做法。",
-		"奶蛙小心地翻开手札。第一页记载着冰沙弹的合成配方，往后的书页几乎都是空白。",
-		"冰沙弹……原来还可以这样制作。",
-		"我一直把它当作收藏品。不过，比起在柜子里落灰，它应该更适合跟着一位厨师去旅行吧。",
-		"可是，我还只是个见习厨师……",
-		"那有什么关系？剩下的空白，就留给你慢慢写满吧！",
-		"……谢谢你！",
-		"等你研究出什么好吃的料理，记得回来请我尝尝哦！",
-		"这张雪原路线图也给你。图上的数字是以前的货运线路编号。要找通往山口的旧路，先看看礼堂相框下面那半张货签，再去对照墙上的原图。",
-		"谢谢你，奶蛙。这本旧食谱是我一直珍藏的东西，就送给你吧。",
-		"对了，圣诞小镇最近可热闹了，那里有不少商铺，卖着各种各样有趣的东西。",
-		"如果你还需要什么，不妨去那里逛逛，说不定能找到惊喜呢！",
-	], ["豆奶", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "豆奶", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "旁白", "奶蛙", "豆奶", "奶蛙", "豆奶", "奶蛙", "豆奶", "豆奶", "豆奶", "豆奶", "豆奶"])
+		"那你应该会喜欢这个！这是我收藏的一本旧食谱，据说已经有上百年历史了。送给你吧！",
+		"真的可以吗？谢谢你！",
+	], ["豆奶", "奶蛙", "豆奶", "奶蛙"])
+
+
+func _start_stove_dialogue() -> void:
+	_dialogue_kind = "stove"
+	_start_dialogue(["对了，既然有了食谱，不如试着做一道料理吧！门口刚好有个灶台。", "好呀！我试试看。"], ["豆奶", "奶蛙"])
 
 
 func _show_recipe_reward() -> void:
@@ -641,7 +755,7 @@ func _show_recipe_reward_card() -> void:
 	icon.set_kind("ice_shot")
 	_reward_text(book, "魔法水果 + 冰块", Vector2(635, 355), Vector2(420, 35), 22)
 	_reward_text(book, "故事还没有写完，\n剩下的每一页，都由你亲手书写。", Vector2(635, 399), Vector2(420, 80), 21)
-	_reward_text(book, "获得雪原路线图\n地图已解锁 · 按 M 打开", Vector2(150, 360), Vector2(420, 80), 24)
+	_reward_text(book, "旧运输路线图已收好\n地图已解锁 · 按 M 打开", Vector2(150, 360), Vector2(420, 80), 24)
 	_reward_text(book, "[F / Enter / Esc] 继续旅途", Vector2(300, 585), Vector2(570, 40), 22, Color("e9ce97"))
 	book.modulate.a = 0.0
 	var tween := create_tween()
@@ -675,8 +789,8 @@ func _close_recipe_reward() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = _saved_mouse
 	game.refresh_snow_minimap()
-	game.hud.show_notice("获得旧食谱与路线图 · 旅费 +5 金币 · 前往圣诞小镇")
-	head_to_door()
+	game.hud.show_notice("获得旧食谱 · 旅费 +5 金币")
+	_start_stove_dialogue()
 
 
 ## 门开后：豆包经门洞走人大厅到喷泉/画像前（无骨骼，整体滑行+颠簸）

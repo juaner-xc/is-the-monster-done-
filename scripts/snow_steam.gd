@@ -1,6 +1,8 @@
 extends RefCounted
 
 const BILLBOARD := preload("res://assets/vfx/steam/steam_billboard.tres")
+const DECK_SNOW_LAYER := 1 << 22
+const HEAT_RAY_MASK := 3 | DECK_SNOW_LAYER
 
 
 static func is_snow_hit(hit: Dictionary) -> bool:
@@ -8,6 +10,9 @@ static func is_snow_hit(hit: Dictionary) -> bool:
 		return false
 	var surface := hit.collider as StaticBody3D
 	var normal: Vector3 = hit.normal
+	# Soft snow piles are heat-only targets, including their exposed sides.
+	if surface != null and surface.is_in_group("windward_deck_snow"):
+		return true
 	if surface == null or normal.y < 0.65 or not surface.is_in_group("heat_reactive_snow"):
 		return false
 	var shape := surface.shape_owner_get_owner(surface.shape_find_owner(hit.shape)) as CollisionShape3D

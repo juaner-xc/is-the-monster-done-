@@ -2,8 +2,13 @@ extends "res://scripts/front_end.gd"
 ## Spatial bookroom menu. Original front-end remains available as the base class.
 
 const ART := "res://assets/ui/study/"
+const STUDY_EDGE_SHADER := preload("res://shaders/study_art_edge.gdshader")
 const HOVER_FONT := preload("res://assets/ui/arcane_display_font.tres")
 const ScrollMagic := preload("res://scripts/adventure_scroll_magic.gd")
+const PotGuideSwirl := preload("res://scripts/pot_guide_swirl.gd")
+## 锅旁金色引导光粒的椭圆轨道（StudyCanvas 坐标，锅体约在 270..590 × 450..610）。
+const POT_GUIDE_CENTER := Vector2(429.0, 538.0)
+const POT_GUIDE_RADIUS := Vector2(205.0, 82.0)
 const SCROLL_TITLE := "冒险时序"
 const SCROLL_HEIGHT := 240.0
 const CLOCK_UNROLL_TIMEOUT := 1.35
@@ -33,6 +38,11 @@ var clock_open_still: TextureRect
 var clock_animating := false
 var clock_open_elapsed := 0.0
 var pot_still: TextureRect
+var pot_guide_back: Control
+var pot_guide_front: Control
+var pot_guide_alpha := 0.0
+## 本局里玩家已经点过锅（或已经开始过第一道料理）：引导不再出现
+var pot_guide_done := false
 var archive_video: VideoStreamPlayer
 var archive_still: TextureRect
 var archive_hover_end: TextureRect
@@ -86,6 +96,9 @@ func _render_screen(target: String) -> void:
 		room = null
 		room_stage = null
 		pot_video = null
+		pot_guide_back = null
+		pot_guide_front = null
+		pot_guide_alpha = 0.0
 		clock_video = null
 		clock_open_still = null
 		clock_animating = false
@@ -119,6 +132,7 @@ func _render_screen(target: String) -> void:
 	_actor("door", Rect2(1002,270,204,336), Rect2(1002,270,204,336))
 	pot_still = _actor("pot", Rect2(269,452,320,193), Rect2(270,450,320,193))
 	_build_pot_video()
+	_build_pot_guide()
 	clock_actor = _actor("clock", Rect2(1257,126,376,402), Rect2(1257,126,376,402))
 	clock_origin = clock_actor.position
 	_build_clock_video()
@@ -163,6 +177,7 @@ func _actor(id: String, crop: Rect2, placement: Rect2) -> TextureRect:
 	var image := TextureRect.new()
 	image.name = id.capitalize() + "Artwork"
 	image.texture = atlas
+	image.material = _study_art_material()
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.position = placement.position
 	image.size = placement.size
@@ -170,6 +185,12 @@ func _actor(id: String, crop: Rect2, placement: Rect2) -> TextureRect:
 	room_stage.add_child(image)
 	actors[id] = image
 	return image
+
+func _study_art_material(packed_video := false) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = STUDY_EDGE_SHADER
+	mat.set_shader_parameter("packed_video", packed_video)
+	return mat
 
 func _build_pot_video() -> void:
 	if not ResourceLoader.exists(ART + "pot_idle.ogv"): return
@@ -187,7 +208,8 @@ void fragment(){
  vec4 c = texture(TEXTURE, UV);
  float brightness = max(c.r,max(c.g,c.b));
  float alpha = smoothstep(0.018,0.09,brightness);
- float edge = smoothstep(0.0,0.025,UV.x)*smoothstep(0.0,0.025,1.0-UV.x);
+ float edge = smoothstep(0.0,0.055,UV.x)*smoothstep(0.0,0.055,1.0-UV.x)
+              * smoothstep(0.0,0.16,UV.y)*smoothstep(0.0,0.07,1.0-UV.y);
  COLOR = vec4(c.rgb,alpha*edge);
 }"""
 	var mat := ShaderMaterial.new()
@@ -198,6 +220,62 @@ void fragment(){
 		if video_enabled and not reduced_motion: pot_video.play()
 	)
 	_refresh_video()
+
+## 开局引导：绕锅旋转的金色光粒。拆成前后两层——后层垫在锅图下面，
+## 前半圈由前层（z_index 1）画在锅上面，粒子才会像真的绕着锅转。
+func _build_pot_guide() -> void:
+	pot_guide_alpha = 0.0
+	# 每次重新进入书屋标题都重新引导；真正点过锅（_dismiss_pot_guide）后本屏不再出现。
+	pot_guide_done = false
+	pot_guide_back = _make_pot_guide_layer(false)
+	room_stage.add_child(pot_guide_back)
+	room_stage.move_child(pot_guide_back, pot_still.get_index())
+	pot_guide_front = _make_pot_guide_layer(true)
+	pot_guide_front.z_index = 1
+	room_stage.add_child(pot_guide_front)
+
+func _make_pot_guide_layer(front: bool) -> Control:
+	var layer := PotGuideSwirl.new()
+	layer.name = "PotGuideFront" if front else "PotGuideBack"
+	layer.layer_front = front
+	layer.center = POT_GUIDE_CENTER
+	layer.radius = POT_GUIDE_RADIUS
+	layer.size = FRAME
+	layer.position = Vector2.ZERO
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.visible = false
+	return layer
+
+## 只在「刚开局、还没开始过旅程」时引导：没有存档，或第一道料理（origin）还没做完。
+## 子类（story_bookroom）可扩展条件。
+func _should_show_pot_guide() -> bool:
+	return not RunState.has_profile()
+
+func _dismiss_pot_guide() -> void:
+	pot_guide_done = true
+	pot_guide_alpha = 0.0
+	for layer in [pot_guide_back, pot_guide_front]:
+		if is_instance_valid(layer):
+			layer.visible = false
+			layer.modulate.a = 0.0
+
+func _update_pot_guide(delta: float) -> void:
+	if not is_instance_valid(pot_guide_back) or not is_instance_valid(pot_guide_front):
+		return
+	var target := 0.0
+	var blocked: bool = transitioning or loading_chapter or is_instance_valid(modal) \
+			or (is_instance_valid(recipe_book) and bool(recipe_book.is_open()))
+	if not blocked and not pot_guide_done and _should_show_pot_guide():
+		target = 1.0
+		# 鼠标已经移到锅上（或键盘焦点落在锅上）：光粒让路变淡，不再抢视线。
+		if hovered == "pot":
+			target = 0.3
+	pot_guide_alpha = move_toward(pot_guide_alpha, target, delta * (0.95 if target > pot_guide_alpha else 3.2))
+	var shown := pot_guide_alpha > 0.004
+	for layer in [pot_guide_back, pot_guide_front]:
+		layer.visible = shown
+		layer.modulate.a = pot_guide_alpha
+		layer.motion_enabled = not reduced_motion
 
 func _build_clock_video() -> void:
 	clock_animating = false
@@ -256,6 +334,7 @@ func _build_recipe_hover_video() -> void:
 	recipe_hover_end.name = "RecipeHoverFinalFrame"
 	recipe_hover_end.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	recipe_hover_end.texture = load(ART + "recipes_hover_end.png")
+	recipe_hover_end.material = _study_art_material()
 	recipe_hover_end.position = RECIPE_ANIMATION_RECT.position
 	recipe_hover_end.size = RECIPE_ANIMATION_RECT.size
 	recipe_hover_end.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -270,18 +349,7 @@ func _build_recipe_hover_video() -> void:
 	recipe_video.size = RECIPE_ANIMATION_RECT.size
 	recipe_video.volume_db = -80.0
 	recipe_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var shader := Shader.new()
-	shader.code = """shader_type canvas_item;
-void fragment(){
- float half_texel = TEXTURE_PIXEL_SIZE.x * 0.5;
- float x = clamp(UV.x * 0.5, half_texel, 0.5 - half_texel);
- vec3 rgb = texture(TEXTURE, vec2(x, UV.y)).rgb;
- float alpha = texture(TEXTURE, vec2(0.5 + x, UV.y)).r;
- COLOR = vec4(rgb, smoothstep(0.04, 0.96, alpha));
-}"""
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
-	recipe_video.material = mat
+	recipe_video.material = _study_art_material(true)
 	recipe_video.hide()
 	room_stage.add_child(recipe_video)
 	recipe_video.set_deferred("size", RECIPE_ANIMATION_RECT.size)
@@ -318,6 +386,7 @@ func _build_archive_hover_video() -> void:
 	archive_hover_end.name = "ArchiveHoverFinalFrame"
 	archive_hover_end.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	archive_hover_end.texture = load(ART + "archive_hover_end.png")
+	archive_hover_end.material = _study_art_material()
 	archive_hover_end.position = ARCHIVE_ANIMATION_RECT.position
 	archive_hover_end.size = ARCHIVE_ANIMATION_RECT.size
 	archive_hover_end.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -332,18 +401,7 @@ func _build_archive_hover_video() -> void:
 	archive_video.size = ARCHIVE_ANIMATION_RECT.size
 	archive_video.volume_db = -80.0
 	archive_video.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var shader := Shader.new()
-	shader.code = """shader_type canvas_item;
-void fragment(){
- float half_texel = TEXTURE_PIXEL_SIZE.x * 0.5;
- float x = clamp(UV.x * 0.5, half_texel, 0.5 - half_texel);
- vec3 rgb = texture(TEXTURE, vec2(x, UV.y)).rgb;
- float alpha = texture(TEXTURE, vec2(0.5 + x, UV.y)).r;
- COLOR = vec4(rgb, smoothstep(0.04, 0.96, alpha));
-}"""
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
-	archive_video.material = mat
+	archive_video.material = _study_art_material(true)
 	archive_video.hide()
 	room_stage.add_child(archive_video)
 	archive_video.set_deferred("size", ARCHIVE_ANIMATION_RECT.size)
@@ -711,7 +769,8 @@ func _set_scroll(opened: bool, play_sound := true) -> void:
 
 
 func _start_from_pot() -> void:
-	if RunState.has_profile(): _open_debug_chapter(RunState.chapter_id, true)
+	_dismiss_pot_guide()
+	if RunState.has_profile(): _open_debug_chapter(RunState.chapter_id, RunState.chapter_id == "snow" and not RunState.snow_opening_seen)
 	else: _transition_to("identity")
 
 func _new_modal(title_text: String) -> VBoxContainer:
@@ -755,6 +814,10 @@ func _open_archive() -> void:
 	var col := _new_modal("旅人档案")
 	col.add_child(_label("署名：" + RunState.player_name if RunState.has_profile() else "这本手记，正等待你的署名。",20,Color("cbbf9f")))
 	if RunState.has_profile():
+		col.add_child(_label("当前章节：" + String(RunState.get_chapter(RunState.chapter_id).get("title", "")),18,Color("cbbf9f")))
+		if RunState.chapter_id == "second" and not RunState.second_checkpoint.is_empty():
+			col.add_child(_label("记录地点：" + String(RunState.second_checkpoint.get("name", "")),18,Color("cbbf9f")))
+		_modal_button(col,"继续旅程",func() -> void: _close_modal(); _start_from_pot())
 		_modal_button(col,"修改署名",func() -> void: _close_modal(); _transition_to("rename"))
 		_modal_button(col,"开始新的旅程",_confirm_new)
 	else:
@@ -849,6 +912,7 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if screen_name != "title" or not is_instance_valid(room_stage): return
+	_update_pot_guide(delta)
 	if loading_chapter or transitioning: return
 	if clock_animating:
 		clock_open_elapsed += delta
